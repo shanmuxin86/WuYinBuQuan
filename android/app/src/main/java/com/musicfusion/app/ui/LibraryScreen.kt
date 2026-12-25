@@ -1,6 +1,7 @@
 package com.musicfusion.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,7 +149,7 @@ fun LibraryScreen(
     }
     val visibleDownloads = state.downloads.filter { matches(it.title) }
     Column(
-        modifier = Modifier.fillMaxSize().padding(tokens.screenPadding),
+        modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
     ) {
         PageHeader(
@@ -218,6 +219,7 @@ fun LibraryScreen(
         ) { page ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = tokens.screenPadding),
                 verticalArrangement =
                     Arrangement.spacedBy(tokens.sectionSpacing),
             ) {

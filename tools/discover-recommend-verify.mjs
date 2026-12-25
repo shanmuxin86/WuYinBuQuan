@@ -143,7 +143,7 @@ check("六页播放胶囊深色半透明底整行外侧透明（fix50）", playe
   !player.includes("navigationBar ?: tokens.card") &&
   nav.includes("if (current != Tab.DISCOVER) miniPlayerBar(false)") &&
   nav.includes("miniPlayerBar(true)") &&
-  discover.includes("PaddingValues(bottom = 76.dp)"));
+  discover.includes("miniPlayerVisible) 76.dp"));
 check("搜索态可返回发现态", discover.includes("onClearSearch") &&
   discover.includes("clearSearchAndScrollTop") &&
   discoverVm.includes("fun clearSearch()") &&

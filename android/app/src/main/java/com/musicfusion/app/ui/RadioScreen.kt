@@ -2,6 +2,7 @@ package com.musicfusion.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -161,7 +162,7 @@ fun RadioScreen(
             station.tagsJson.contains(query, ignoreCase = true)
     val visibleStations = state.stations.filter(::stationMatches)
     val visibleRecent = state.recentStations.filter(::stationMatches)
-    Column(modifier = Modifier.fillMaxSize().padding(tokens.screenPadding)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding)) {
         // 六页统一页眉（fix37）：标题统一「电台」，
         // 「收音机」只作旋钮调台的设备隐喻描述
         PageHeader(
@@ -279,7 +280,7 @@ fun RadioScreen(
         TransientNotice(
             state.playbackError,
             Modifier.padding(vertical = tokens.chipSpacing))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = tokens.screenPadding), verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing)) {
             if (visibleRecent.isNotEmpty()) {
                 item(key = "radio-recent") {
                     Column(

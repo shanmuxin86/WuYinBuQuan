@@ -1,6 +1,7 @@
 package com.musicfusion.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -158,7 +159,7 @@ fun MvChannelScreen(
 ) {
     val tokens = LocalMusicFusionTokens.current
 
-    Column(modifier = Modifier.fillMaxSize().padding(tokens.screenPadding)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding)) {
         // 六页统一页眉（fix37）：问候+NAS三态+标题+搜MV；
         // 输入即过滤本机/NAS MV，点「搜 MV」向插件搜在线候选
         PageHeader(
@@ -194,6 +195,7 @@ fun MvChannelScreen(
         state.resolvingTitle?.let { LoadingRow("正在取链：$it…") }
 
         LazyColumn(
+            contentPadding = PaddingValues(bottom = tokens.screenPadding),
             verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
             modifier = Modifier.padding(top = tokens.sectionSpacing),
         ) {
@@ -558,7 +560,7 @@ fun MvCandidatePage(
             .themeGlowBackground(tokens)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(tokens.screenPadding),
+            modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding),
             verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -624,6 +626,7 @@ fun MvCandidatePage(
             }
             if (state.candidates.isNotEmpty()) {
                 LazyColumn(
+                    contentPadding = PaddingValues(bottom = tokens.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 ) {

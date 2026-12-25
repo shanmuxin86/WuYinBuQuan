@@ -416,6 +416,8 @@ fun DiscoverScreen(
     onDetailPlayMv: (Int) -> Unit = {},
     onDetailFavorite: (Int) -> Unit = {},
     onDetailEnqueueTrack: (Int) -> Unit = {},
+    // fix119 悬浮胶囊显隐联动底部预留：无当前曲不留空白
+    miniPlayerVisible: Boolean = false,
 ) {
     val tokens = LocalMusicFusionTokens.current
     val listState = rememberLazyListState()
@@ -430,7 +432,7 @@ fun DiscoverScreen(
     // fix43：外层 Box 全屏承载搜索结果页（覆盖页眉/搜索框/chips，
     // 只留结果页一套）；发现页 Column 保持组合，滚动位置保留
     Box(modifier = Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().padding(tokens.screenPadding)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding)) {
         // 六页统一页眉（fix37）：问候+NAS三态+标题；发现页搜索框
         // 带返回/清空两态，下方自行渲染（聚合搜索范围 chips 随其后）
         PageHeader(
@@ -611,7 +613,7 @@ fun DiscoverScreen(
         LazyColumn(
             state = listState,
             // 底部留出透明播放条高度，末尾内容可滚动到播放条上方完整点按
-            contentPadding = PaddingValues(bottom = 76.dp),
+            contentPadding = PaddingValues(bottom = if (miniPlayerVisible) 76.dp else tokens.screenPadding),
             verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
         ) {
             if (showRecommendations) {
@@ -914,6 +916,7 @@ fun DiscoverScreen(
             cards = state.chartCards,
             onBack = onCloseAllCharts,
             onOpenChart = onOpenChart,
+            miniPlayerVisible = miniPlayerVisible,
         )
     }
     // 歌单/榜单详情全屏页（fix46）：覆盖发现页页眉（问候/标题/
@@ -935,6 +938,7 @@ fun DiscoverScreen(
             onEnqueueTrack = onDetailEnqueueTrack,
             onKaraoke = onKaraoke,
             onDownload = onDownload,
+            miniPlayerVisible = miniPlayerVisible,
         )
     }
     // 搜索结果全屏单独页（fix43）：覆盖整个内容区含页眉位置，
@@ -954,6 +958,7 @@ fun DiscoverScreen(
             onPlayMv = onPlayMv,
             onKaraoke = onKaraoke,
             onDownload = onDownload,
+            miniPlayerVisible = miniPlayerVisible,
         )
     }
     }
@@ -1713,12 +1718,13 @@ private fun AllChartsPage(
     cards: List<ChartCardUi>,
     onBack: () -> Unit,
     onOpenChart: (Int) -> Unit,
+    miniPlayerVisible: Boolean = false,
 ) {
     val tokens = LocalMusicFusionTokens.current
     Column(
         modifier = Modifier.fillMaxSize()
             .themeGlowBackground(tokens)
-            .padding(tokens.screenPadding),
+            .padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) {
@@ -1736,7 +1742,7 @@ private fun AllChartsPage(
             )
         }
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 76.dp),
+            contentPadding = PaddingValues(bottom = if (miniPlayerVisible) 76.dp else tokens.screenPadding),
             verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
             modifier = Modifier.padding(top = tokens.itemSpacing),
         ) {
@@ -1778,12 +1784,13 @@ private fun SearchResultsPage(
     onPlayMv: (MergedTrackUi, Int) -> Unit,
     onKaraoke: (MergedTrackUi) -> Unit,
     onDownload: (MergedTrackUi, DownloadTarget) -> Unit,
+    miniPlayerVisible: Boolean = false,
 ) {
     val tokens = LocalMusicFusionTokens.current
     Column(
         modifier = Modifier.fillMaxSize()
             .themeGlowBackground(tokens)
-            .padding(tokens.screenPadding),
+            .padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding),
     ) {
         // 顶部问候+NAS连接状态行（fix46），其余不变
         GreetingNasRow(state.nasState, onNasStatusClick)
@@ -1886,7 +1893,7 @@ private fun SearchResultsPage(
             color = tokens.onSurfaceMuted,
         )
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 76.dp),
+            contentPadding = PaddingValues(bottom = if (miniPlayerVisible) 76.dp else tokens.screenPadding),
             verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
         ) {
             // fix85 按范围只列该来源真实结果：本地只列本地来源、

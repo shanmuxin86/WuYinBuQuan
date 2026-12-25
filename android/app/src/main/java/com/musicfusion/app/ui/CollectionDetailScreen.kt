@@ -69,6 +69,7 @@ fun CollectionDetailScreen(
     onEnqueueTrack: (Int) -> Unit,
     onKaraoke: (MergedTrackUi) -> Unit,
     onDownload: (MergedTrackUi, DownloadTarget) -> Unit,
+    miniPlayerVisible: Boolean = false,
 ) {
     val tokens = LocalMusicFusionTokens.current
     BackHandler { onBack() }
@@ -99,7 +100,7 @@ fun CollectionDetailScreen(
             SourceStampCard(detail.sourceLabel)
         }
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 76.dp),
+            contentPadding = PaddingValues(bottom = if (miniPlayerVisible) 76.dp else tokens.screenPadding),
             verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
             modifier = Modifier.fillMaxSize(),
         ) {

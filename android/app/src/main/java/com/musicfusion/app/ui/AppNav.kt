@@ -1233,6 +1233,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
             ) {
             when (current) {
                 Tab.DISCOVER -> DiscoverScreen(
+                    miniPlayerVisible = playerState.title.isNotEmpty(),
                     // 下载提交状态/反馈由 AppNav 持有注入（VM 状态不含）
                     state = discoverState.copy(
                         downloadMessage = discoverDownloadMessage,

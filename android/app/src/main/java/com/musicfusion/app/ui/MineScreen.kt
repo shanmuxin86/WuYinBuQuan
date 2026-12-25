@@ -1,5 +1,6 @@
 package com.musicfusion.app.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -445,7 +446,8 @@ fun MineScreen(
     }.orEmpty()
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().padding(tokens.screenPadding),
+        modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding),
+        contentPadding = PaddingValues(bottom = tokens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing),
     ) {
         item {
