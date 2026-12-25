@@ -376,12 +376,21 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         )
                     }
                 } else {
+                    // fix120 播放页/收藏/歌单下载提交即明示，
+                    // 取链慢也不像没反应；结果同路回显
+                    val submitting = "正在提交下载：" +
+                        "${pending.track.title}（" +
+                        "${downloadTargetLabel(target)} · " +
+                        "${QualityLogic.label(quality)}）"
+                    discoverDownloadMessage = submitting
+                    libraryMessage = submitting
                     downloadTrack(
                         container, pending.track, target,
                         quality = quality,
                     ) { message ->
                         mineMessage = message
                         discoverDownloadMessage = message
+                        libraryMessage = message
                     }
                 }
             }
@@ -410,6 +419,32 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
             )
         }
     }
+
+    // fix120 收藏/歌单行直接下载：组装在线来源开下载面板，
+    // 无在线来源（已本地/NAS）明示，不静默无反应
+    val openDownloadForRecording:
+        (com.musicfusion.app.data.db.RecordingRow) -> Unit = { row ->
+            scope.launch {
+                val track = runCatching {
+                    container.trackForRecording(row)
+                }.getOrNull()
+                val online = track?.sources?.any {
+                    it.kind == com.musicfusion.app.data.BadgeKind.ONLINE &&
+                        it.pluginId != null
+                } == true
+                if (track != null && online) {
+                    pendingDownload = PendingDownload(
+                        track, explicitTarget = null,
+                        fromDiscover = false)
+                } else {
+                    libraryMessage = if (track == null)
+                        "「${row.title}」没有可用来源，无法下载" +
+                            "（来源可能已被删除）"
+                    else "「${row.title}」已在本机或 NAS 曲库，" +
+                        "无在线来源可重新下载"
+                }
+            }
+        }
 
     // 进入「设置」页时刷新存储统计（清理后回调内亦刷新）
     LaunchedEffect(current) {
@@ -1132,6 +1167,14 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
             )
             // fix88 下载面板覆盖播放页
             downloadSheetHost()
+            // fix120 下载提交/结果在播放页可见（原只写设置/发现页）
+            discoverDownloadMessage?.let { msg ->
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .padding(top = 72.dp, start = 16.dp, end = 16.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) { TransientNotice(msg) }
+            }
         }
         return
     }
@@ -1520,6 +1563,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                     if (started) playerExpanded = true
                                 }
                             },
+                            onDownloadTrack = openDownloadForRecording,
                             onRemoveTrack = { track ->
                                 detailViewModel.removeTrack(track.id)
                             },
@@ -1667,6 +1711,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                     }
                                 }
                             },
+                            onDownloadTrack = openDownloadForRecording,
                             onRemoveFavorite = { track ->
                                 scope.launch {
                                     libraryMessage = runCatching {
@@ -2744,7 +2789,10 @@ private fun downloadTrack(
         onFinished()
         return
     }
-    val badge = track.sources.firstOrNull { it.pluginId != null }
+    val badge = track.sources.firstOrNull {
+        it.kind == com.musicfusion.app.data.BadgeKind.ONLINE &&
+            it.pluginId != null
+    } ?: track.sources.firstOrNull { it.pluginId != null }
         ?: track.sources.firstOrNull() ?: run {
             onMessage("该歌曲没有可下载的来源：${track.title}")
             onFinished()

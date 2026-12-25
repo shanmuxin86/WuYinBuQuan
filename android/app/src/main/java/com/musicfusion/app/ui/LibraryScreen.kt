@@ -93,6 +93,8 @@ fun LibraryScreen(
     onCreatePlaylist: (String) -> Unit = {},
     onDeletePlaylist: (PlaylistRow) -> Unit = {},
     onRemoveFavorite: (RecordingRow) -> Unit = {},
+    /** fix120 收藏行直接下载（在线来源取链存本机/NAS）。 */
+    onDownloadTrack: (RecordingRow) -> Unit = {},
     /** NAS 选项卡显示时回调（fix45 拉服务端曲库刷新镜像）。 */
     onNasTabShown: () -> Unit = {},
     onJellyfinCategory: (JellyfinCategory) -> Unit = {},
@@ -268,6 +270,8 @@ fun LibraryScreen(
                                 onPlay = { onPlayLocal(track) },
                                 actionLabel = "取消收藏",
                                 onAction = { onRemoveFavorite(track) },
+                                downloadLabel = "下载",
+                                onDownload = { onDownloadTrack(track) },
                             )
                         }
                     }
@@ -642,6 +646,8 @@ private fun TrackRow(
     stampLabel: String = "",
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    downloadLabel: String? = null,
+    onDownload: (() -> Unit)? = null,
     onPlay: () -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
@@ -670,6 +676,11 @@ private fun TrackRow(
                         track.title, fontSize = tokens.itemTitleSize,
                         maxLines = 1,
                     )
+                }
+                if (downloadLabel != null && onDownload != null) {
+                    TextButton(onClick = onDownload) {
+                        Text(downloadLabel)
+                    }
                 }
                 if (actionLabel != null && onAction != null) {
                     TextButton(onClick = onAction) { Text(actionLabel) }

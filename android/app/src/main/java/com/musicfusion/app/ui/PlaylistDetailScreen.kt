@@ -44,6 +44,7 @@ fun PlaylistDetailScreen(
     onBack: () -> Unit,
     onPlayAll: () -> Unit,
     onPlayTrack: (RecordingRow) -> Unit,
+    onDownloadTrack: (RecordingRow) -> Unit = {},
     onRemoveTrack: (RecordingRow) -> Unit,
     onMoveTrack: (RecordingRow, Int) -> Unit,
     onAddTrack: (RecordingRow) -> Unit,
@@ -149,6 +150,9 @@ fun PlaylistDetailScreen(
                             onClick = { onMoveTrack(track, 1) },
                             enabled = index < state.tracks.lastIndex,
                         ) { Text("下移") }
+                        TextButton(onClick = { onDownloadTrack(track) }) {
+                            Text("下载")
+                        }
                         TextButton(onClick = { pendingRemove = track }) {
                             Text("移除")
                         }

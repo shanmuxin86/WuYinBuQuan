@@ -639,6 +639,21 @@ class AppContainer(context: Context) {
         startId: String,
         fallbackToFirst: Boolean = false,
     ): Boolean {
+        val tracks = tracksForRecordings(recordings)
+        if (tracks.isEmpty()) return false
+        val start = tracks.indexOfFirst { it.recordingId == startId }
+        if (start < 0 && !fallbackToFirst) return false
+        playerViewModel.playQueue(tracks, if (start >= 0) start else 0)
+        return true
+    }
+
+    /** fix120 单曲组装（收藏/歌单行直接下载复用，与点播同口径）。 */
+    suspend fun trackForRecording(row: RecordingRow): MergedTrackUi? =
+        tracksForRecordings(listOf(row)).firstOrNull()
+
+    suspend fun tracksForRecordings(
+        recordings: List<RecordingRow>,
+    ): List<MergedTrackUi> {
         // fix74 队列来源一次批量查询（最近/收藏点播不再逐首串行查库）
         val sourcesById = if (recordings.isEmpty()) emptyMap() else
             database.sources().ofRecordings(recordings.map { it.id })
@@ -735,11 +750,7 @@ class AppContainer(context: Context) {
                 com.musicfusion.app.player.SourcePriority.prioritize(it)
             }
         }
-        if (tracks.isEmpty()) return false
-        val start = tracks.indexOfFirst { it.recordingId == startId }
-        if (start < 0 && !fallbackToFirst) return false
-        playerViewModel.playQueue(tracks, if (start >= 0) start else 0)
-        return true
+        return tracks
     }
 
     /**
