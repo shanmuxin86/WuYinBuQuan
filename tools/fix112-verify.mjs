@@ -11,8 +11,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.30"') && gradle.includes("?: 430000"),
-  "version 0.4.30/430000");
+ok(gradle.includes('?: "0.4.31"') && gradle.includes("?: 431000"),
+  "version 0.4.31/431000");
 const store = read(
   "android/app/src/main/java/com/musicfusion/app/plugin/PluginStore.kt");
 ok(store.includes("suspend fun importLocalBundle(") &&
@@ -60,8 +60,11 @@ ok(backup.includes("AES/GCM/NoPadding") &&
 ok(backup.includes("data class PluginBackupSettings(") &&
    backup.includes("nasToken") && backup.includes("jellyfinToken"),
   "备份含订阅/NAS 令牌设置");
-ok(nav.includes("从备份还原") && nav.includes("欢迎使用五音不全"),
-  "首次启动还原入口");
+const wizard = read(
+  "android/app/src/main/java/com/musicfusion/app/ui/OnboardingWizard.kt");
+ok(wizard.includes("从备份还原") && wizard.includes("欢迎使用五音不全") &&
+   nav.includes("OnboardingWizardDialog"),
+  "首次启动还原入口（fix116 向导替代无插件弹窗）");
 ok(mine.includes("含令牌") && mine.includes("请勿公开分享"),
   "备份含令牌警告文案");
 console.log(`fix112-verify ${n}/${n} 通过`);

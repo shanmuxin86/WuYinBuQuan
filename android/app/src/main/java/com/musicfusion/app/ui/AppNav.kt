@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsControllerCompat
 import com.musicfusion.app.AppContainer
 import com.musicfusion.app.data.DownloadTarget
+import com.musicfusion.app.data.db.AppSettingRow
 import com.musicfusion.app.download.DownloadRequest
 import com.musicfusion.app.plugin.PluginBackupExport
 import com.musicfusion.app.plugin.PluginBackupImportResult
@@ -175,6 +176,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
      *  已连接进设置曲库与存储定位 NAS 卡（同步/断开在卡上）。 */
     var highlightNasNonce by rememberSaveable { mutableStateOf(0) }
     var highlightVisualizerNonce by rememberSaveable { mutableStateOf(0) }
+    var highlightPluginsNonce by rememberSaveable { mutableStateOf(0) }
     var showNasConnect by rememberSaveable { mutableStateOf(false) }
     var recognitionOpen by rememberSaveable { mutableStateOf(false) }
     val onNasStatusClick: () -> Unit = {
@@ -716,41 +718,79 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
         }
     }
 
-    // fix112 首次启动/无插件时还原入口：卸载重装后不用先
-    // 摸到设置深处，向导式弹窗直达备份还原与本地包批量导入
+    // fix116 新手向导替代 fix112 无插件弹窗（保留备份/本地包
+    // 入口）：未完成且无插件时自动弹六步向导，完成/跳过落
+    // app_settings 键 wizard.done 不再自动弹（无 DB 迁移）；
+    // 设置一级「新手向导」可重跑（wizardOpen 手动开）。
     val installedPluginCount by container.database
         .installedPlugins().observeAll()
         .collectAsState(initial = -1)
-    var firstLaunchDismissed by rememberSaveable {
-        mutableStateOf(false)
+    val wizardDoneValue by container.database.settings()
+        .observe(WIZARD_DONE_KEY)
+        .collectAsState(initial = "loading")
+    var wizardOpen by rememberSaveable { mutableStateOf(false) }
+    var wizardDismissed by rememberSaveable { mutableStateOf(false) }
+    val finishWizard: () -> Unit = {
+        wizardOpen = false
+        wizardDismissed = true
+        scope.launch {
+            runCatching {
+                container.database.settings().put(
+                    AppSettingRow(WIZARD_DONE_KEY, "1"))
+            }
+        }
     }
-    if (installedPluginCount == 0 && !firstLaunchDismissed) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { firstLaunchDismissed = true },
-            title = { Text("欢迎使用五音不全") },
-            text = {
-                Text(
-                    "还没有音源插件。可以从加密备份一键还原" +
-                        "（插件、订阅与 NAS 设置），或批量导入" +
-                        "本地音源插件包。")
+    val showWizard = !wizardDismissed &&
+        (wizardOpen ||
+            (wizardDoneValue == null && installedPluginCount == 0))
+    if (showWizard) {
+        OnboardingWizardDialog(
+            navSettings = navSettings,
+            discoverSourceSettings = discoverSourceSettings,
+            deviceConnection = deviceConnection,
+            themeStyle = themeSettings.themeStyle,
+            themeMode = themeSettings.themeMode,
+            pluginCount = installedPluginCount.coerceAtLeast(0),
+            onSceneChange = { scene ->
+                // 场景落底部菜单开关，未启用按钮直接隐藏
+                container.navSettingsStore
+                    .setDiscoverEnabled(scene.discover)
+                container.navSettingsStore
+                    .setLibraryEnabled(scene.library)
+                container.navSettingsStore.setMvEnabled(scene.mv)
+                container.navSettingsStore
+                    .setKaraokeEnabled(scene.karaoke)
+                container.navSettingsStore
+                    .setRadioEnabled(scene.radio)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    firstLaunchDismissed = true
-                    pluginBackupImportLauncher.launch(arrayOf("*/*"))
-                }) { Text("从备份还原") }
+            onDiscoverSourceChange =
+                container.discoverSourceSettingsStore::set,
+            onDeviceConnectionChange =
+                container.deviceConnectionSettingsStore::set,
+            onThemeStyleChange = applyThemeWithBinding,
+            onThemeModeChange = container.themeStore::setThemeMode,
+            onGoNasSettings = {
+                // 登录暂指路现有 NAS 服务器设置（云同步下一批）
+                finishWizard()
+                current = Tab.MINE
+                highlightNasNonce++
             },
-            dismissButton = {
-                androidx.compose.foundation.layout.Row {
-                    TextButton(onClick = {
-                        firstLaunchDismissed = true
-                        localBundleLauncher.launch(arrayOf("*/*"))
-                    }) { Text("导入本地包") }
-                    TextButton(onClick = {
-                        firstLaunchDismissed = true
-                    }) { Text("稍后") }
-                }
+            onGoPluginSettings = {
+                finishWizard()
+                current = Tab.MINE
+                highlightPluginsNonce++
             },
+            onImportLocalBundle = {
+                finishWizard()
+                current = Tab.MINE
+                localBundleLauncher.launch(arrayOf("*/*"))
+            },
+            onImportBackup = {
+                finishWizard()
+                current = Tab.MINE
+                pluginBackupImportLauncher.launch(arrayOf("*/*"))
+            },
+            onFinish = finishWizard,
         )
     }
 
@@ -2497,6 +2537,11 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         },
                         highlightNasNonce = highlightNasNonce,
                         highlightVisualizerNonce = highlightVisualizerNonce,
+                        highlightPluginsNonce = highlightPluginsNonce,
+                        onOpenWizard = {
+                            wizardDismissed = false
+                            wizardOpen = true
+                        },
                         onOpenVisualizer = {
                             visualizerOpen = true
                             if (!recordAudioGranted) {

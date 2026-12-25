@@ -248,6 +248,10 @@ fun MineScreen(
     highlightVisualizerNonce: Int = 0,
     /** 打开独立可视化窗口（fix47 入口移至播放可视化设置卡）。 */
     onOpenVisualizer: () -> Unit = {},
+    /** fix116 向导来源步指路：nonce 变化时进插件与音源子页。 */
+    highlightPluginsNonce: Int = 0,
+    /** fix116 设置一级「新手向导」重跑入口（AppNav 开向导）。 */
+    onOpenWizard: () -> Unit = {},
     /** fix80 设备连接开关变更。 */
     onDeviceConnectionChange: (DeviceConnectionSettings) -> Unit = {},
     /** fix88 音质设置变更（下载/播放默认音质、默认去向、自动降档）。 */
@@ -357,6 +361,12 @@ fun MineScreen(
             highlightItem(sectionBase + 4)
         }
     }
+    androidx.compose.runtime.LaunchedEffect(highlightPluginsNonce) {
+        if (highlightPluginsNonce > 0) {
+            settingsPage = SettingsPage.PLUGINS
+            highlightItem(sectionBase + 1)
+        }
+    }
     var settingsQuery by remember { mutableStateOf("") }
     // 设置项索引：名称 + 跨层级路径 + 关键词 + 所在子页 + 页内索引，
     // 搜索结果点按直达子页并高亮（fix38）
@@ -368,6 +378,10 @@ fun MineScreen(
         SettingsEntry("我的曲库", "设置",
             "我的曲库 歌单 收藏 本地 NAS 下载",
             SettingsPage.HOME, sectionBase),
+        SettingsEntry("新手向导", "设置",
+            "新手向导 首次使用 场景模式 全功能 听歌模式 MV模式 " +
+                "K歌模式 收音机模式 欢迎 配置摘要 重跑",
+            SettingsPage.HOME, sectionBase + 1),
         SettingsEntry("底部菜单", "设置 › 界面与导航",
             "底部菜单 MV K歌 电台 入口开关 导航",
             SettingsPage.UI_NAV, sectionBase + 1),
@@ -466,7 +480,11 @@ fun MineScreen(
                             onClick = {
                                 settingsPage = entry.page
                                 settingsQuery = ""
-                                highlightItem(entry.index)
+                                if (entry.label == "新手向导") {
+                                    onOpenWizard()
+                                } else {
+                                    highlightItem(entry.index)
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = cardShape, colors = cardColors,
@@ -517,6 +535,40 @@ fun MineScreen(
                             )
                             Text(
                                 "歌单 · 收藏 · 本地 · NAS · 下载",
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                        Text(
+                            "›", fontSize = tokens.sectionTitleSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                }
+            }
+            item {
+                Card(
+                    onClick = onOpenWizard,
+                    modifier = Modifier.fillMaxWidth()
+                        .then(highlightModifier(sectionBase + 1)),
+                    shape = cardShape, colors = cardColors,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(tokens.cardPadding),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                "新手向导",
+                                fontSize = tokens.itemTitleSize,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                "欢迎 · 场景模式 · 音乐来源 · 设备连接" +
+                                    " · 外观主题 · 配置摘要",
                                 fontSize = tokens.captionSize,
                                 color = tokens.onSurfaceMuted,
                             )
