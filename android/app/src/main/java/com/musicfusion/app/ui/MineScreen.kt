@@ -50,6 +50,7 @@ import com.musicfusion.app.player.VisualizerEffect
 import com.musicfusion.app.settings.PlaybackSettingsStore
 import com.musicfusion.app.settings.DownloadDestMode
 import com.musicfusion.app.settings.QualityLogic
+import com.musicfusion.app.settings.DownloadDirSettings
 import com.musicfusion.app.settings.QualitySettings
 import com.musicfusion.app.plugin.QualityTier
 import com.musicfusion.app.settings.DeviceConnectionSettings
@@ -131,6 +132,8 @@ data class MineUiState(
     val sleepTimer: SleepTimerState? = null,
     /** 下载目录占用快照（null = 尚未统计完）。 */
     val storage: StorageStats? = null,
+    /** fix118 下载目录（默认公共 Download/五音不全/自定义 SAF）。 */
+    val downloadDir: DownloadDirSettings = DownloadDirSettings(),
     /** 插件清单同步提示（有新版本/服务端有本机未装等，见 PluginSyncDiff.hints）。 */
     val pluginSyncHints: List<String> = emptyList(),
     /** fix63 订阅可更新个数（进设置页检查后回填，按钮标注）。 */
@@ -208,6 +211,10 @@ fun MineScreen(
     onSleepTimer: (Int?) -> Unit = {},
     onClearCompletedDownloads: () -> Unit = {},
     onClearFailedTasks: () -> Unit = {},
+    /** fix118 选择自定义下载目录（SAF，AppNav 接线）。 */
+    onPickDownloadDir: () -> Unit = {},
+    /** fix118 恢复默认下载目录（存量文件不迁移）。 */
+    onResetDownloadDir: () -> Unit = {},
     /** 同步插件清单（仅连接服务端时显示入口）。 */
     onSyncPlugins: () -> Unit = {},
     /** 导出插件备份（SAF 选保存位置，AppNav 接线）。 */
@@ -404,7 +411,7 @@ fun MineScreen(
             "NAS 服务器 连接 同步 曲库 Jellyfin Navidrome Subsonic 只读",
             SettingsPage.LIBRARY, nasIndex),
         SettingsEntry("存储管理", "设置 › 曲库与存储",
-            "存储 下载目录 清理 占用", SettingsPage.LIBRARY, nasIndex + 1),
+            "存储 下载目录 自定义目录 清理 占用", SettingsPage.LIBRARY, nasIndex + 1),
         SettingsEntry("下载设置", "设置 › 曲库与存储 › 下载设置",
             "音质 下载音质 默认音质 下载默认音质 默认去向 自动换档 自动降档",
             SettingsPage.LIBRARY, sectionBase + 3),
@@ -2197,6 +2204,31 @@ fun MineScreen(
                         "存储管理", fontSize = tokens.sectionTitleSize,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    Text(
+                        "下载目录：${state.downloadDir.displayLabel}",
+                        fontSize = tokens.bodySize,
+                    )
+                    Text(
+                        if (state.downloadDir.isCustom)
+                            "新下载存入自定义目录；已下载文件保留原地，" +
+                                "不自动迁移。恢复默认后新下载回 " +
+                                "Download/五音不全。"
+                        else
+                            "默认存公共 Download/五音不全，卸载不丢；" +
+                                "也可自定义到其他文件夹。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    Row {
+                        TextButton(onClick = onPickDownloadDir) {
+                            Text("自定义目录")
+                        }
+                        if (state.downloadDir.isCustom) {
+                            TextButton(onClick = onResetDownloadDir) {
+                                Text("恢复默认")
+                            }
+                        }
+                    }
                     val storage = state.storage
                     if (storage == null) {
                         Text(

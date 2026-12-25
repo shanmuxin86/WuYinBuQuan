@@ -192,6 +192,8 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     var libraryTabNonce by rememberSaveable { mutableStateOf(0) }
     val playbackSettings by container.playbackSettingsStore.state.collectAsState()
     val qualitySettings by container.qualitySettingsStore.state.collectAsState()
+    val downloadDirSettings by
+        container.downloadDirSettingsStore.state.collectAsState()
     // fix89 插件健康/userVariables 状态（插件卡显示与配置填写）
     val pluginHealth by container.pluginHealthStore.health.collectAsState()
     val pluginUserVariables by
@@ -569,6 +571,33 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 "本地包导入失败：" + (it.message ?: "未知错误")
             }
         }
+    }
+
+    // fix118 自定义下载目录：SAF 选文件夹 + 持久读写授权，
+    // 新下载落自定义目录，存量不迁移；取消明示不静默
+    val downloadDirLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        if (uri == null) {
+            mineMessage = "已取消选择下载目录"
+            return@rememberLauncherForActivityResult
+        }
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val granted = runCatching {
+            context.contentResolver
+                .takePersistableUriPermission(uri, flags)
+        }.isSuccess
+        if (!granted) {
+            mineMessage = "该文件夹无法持久授权，请换一个目录"
+            return@rememberLauncherForActivityResult
+        }
+        container.downloadDirSettingsStore.setCustom(
+            uri.toString(),
+            com.musicfusion.app.settings.DownloadDirLogic
+                .labelOfTreeUri(uri.toString()),
+        )
+        mineMessage = "下载目录已改为自定义目录，新下载将存入此处"
     }
 
     // MT/MP 文件管理器选插件（fix46）：显式 setPackage 真调用
@@ -1586,10 +1615,28 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                     libraryMessage = runCatching {
                                         val report = container.libraryImporter
                                             .scanMediaStore()
-                                        "扫描完成：共 ${report.scanned} 首，" +
-                                            "新增 ${report.added}，合并 ${report.merged}" +
-                                            if (report.skipped > 0)
-                                                "，跳过 ${report.skipped}" else ""
+                                        // fix118 自定义下载目录一并递归扫描
+                                        val custom = container
+                                            .downloadDirSettingsStore
+                                            .state.value.customTreeUri
+                                        val tree = custom?.let {
+                                            runCatching {
+                                                container.libraryImporter
+                                                    .scanTree(it)
+                                            }.getOrNull()
+                                        }
+                                        val scanned = report.scanned +
+                                            (tree?.scanned ?: 0)
+                                        val added = report.added +
+                                            (tree?.added ?: 0)
+                                        val merged = report.merged +
+                                            (tree?.merged ?: 0)
+                                        val skipped = report.skipped +
+                                            (tree?.skipped ?: 0)
+                                        "扫描完成：共 $scanned 首，" +
+                                            "新增 $added，合并 $merged" +
+                                            if (skipped > 0)
+                                                "，跳过 $skipped" else ""
                                     }.getOrElse {
                                         "扫描失败：${it.message ?: "未知错误"}" +
                                             "（可能未授予音频读取权限）"
@@ -1971,6 +2018,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                             manualBitrateKbps = playbackSettings.manualBitrateKbps,
                             sleepTimer = sleepTimer,
                             storage = storageStats,
+                            downloadDir = downloadDirSettings,
                             pluginSyncHints = pluginSyncHints,
                             pluginUpdatableCount = pluginUpdatableCount,
                             navDiscoverEnabled = navSettings.discoverEnabled,
@@ -2599,6 +2647,16 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                 mineMessage =
                                     "插件配置已保存并重载生效"
                             }
+                        },
+                        onPickDownloadDir = {
+                            downloadDirLauncher.launch(null)
+                        },
+                        onResetDownloadDir = {
+                            container.downloadDirSettingsStore
+                                .clearCustom()
+                            mineMessage =
+                                "已恢复默认下载目录 Download/五音不全，" +
+                                    "已下载文件保留原地"
                         },
                         onClearCompletedDownloads = {
                             scope.launch {

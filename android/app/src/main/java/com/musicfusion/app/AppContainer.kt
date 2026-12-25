@@ -21,6 +21,7 @@ import com.musicfusion.app.library.LocalLibraryImporter
 import com.musicfusion.app.settings.NavSettingsStore
 import com.musicfusion.app.settings.PlaybackSettingsStore
 import com.musicfusion.app.settings.QualityLogic
+import com.musicfusion.app.settings.DownloadDirSettingsStore
 import com.musicfusion.app.settings.QualitySettingsStore
 import com.musicfusion.app.settings.DeviceConnectionSettingsStore
 import com.musicfusion.app.settings.PluginSubscriptionSettingsStore
@@ -113,9 +114,15 @@ class AppContainer(context: Context) {
     // 先于 downloader/playbackQueue 建，两处经 lambda 现读
     val qualitySettingsStore =
         QualitySettingsStore(database.settings(), appScope)
+    // fix118 下载目录自定义（默认公共 Download/五音不全）
+    val downloadDirSettingsStore =
+        DownloadDirSettingsStore(database.settings(), appScope)
     val libraryImporter = LocalLibraryImporter(context, database)
     val downloader = LocalDownloader(
         context, database.downloadTasks(),
+        customDirTreeUri = {
+            downloadDirSettingsStore.state.value.customTreeUri
+        },
         onIngested = { request, locator, size, format, metaFile ->
             libraryImporter.onDownloadIngested(
                 request, locator, size, format, metaFile) },

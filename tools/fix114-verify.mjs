@@ -13,8 +13,8 @@ let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const ui = "android/app/src/main/java/com/musicfusion/app/ui/";
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.32"') && gradle.includes("?: 432000"),
-  "version 0.4.32/432000");
+ok(gradle.includes('?: "0.4.33"') && gradle.includes("?: 433000"),
+  "version 0.4.33/433000");
 const stamp = read(ui + "SourceStamp.kt");
 ok(stamp.includes("StampRing") &&
    stamp.includes(".border(2.dp, color, shape)") &&

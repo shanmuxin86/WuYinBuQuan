@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.musicfusion.app.data.db.AppDatabase
 import com.musicfusion.app.data.db.RecordingRow
@@ -148,6 +149,61 @@ class LocalLibraryImporter(
     }
 
     /**
+     * fix118 SAF 自定义下载目录递归扫描：MediaStore 未必收录
+     * 自定义目录文件，扫描本地时一并走 tree 子文档递归，
+     * 音频文件按 document Uri locator 入库（去重同 ingest）。
+     */
+    suspend fun scanTree(treeUri: String): ScanReport =
+        withContext(Dispatchers.IO) {
+            var scanned = 0; var added = 0
+            var merged = 0; var skipped = 0
+            val tree = Uri.parse(treeUri)
+            val stack = ArrayDeque<String>()
+            stack.add(DocumentsContract.getTreeDocumentId(tree))
+            while (stack.isNotEmpty()) {
+                val parentId = stack.removeLast()
+                val childrenUri = DocumentsContract
+                    .buildChildDocumentsUriUsingTree(tree, parentId)
+                val projection = arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                )
+                context.contentResolver.query(
+                    childrenUri, projection, null, null, null,
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val docId = cursor.getString(0) ?: continue
+                        val name = cursor.getString(1).orEmpty()
+                        val mime = cursor.getString(2).orEmpty()
+                        if (mime == DocumentsContract.Document
+                                .MIME_TYPE_DIR) {
+                            stack.add(docId)
+                            continue
+                        }
+                        val ext = name.substringAfterLast('.', "")
+                            .lowercase()
+                        if (ext !in audioExts) continue
+                        scanned++
+                        val docUri = DocumentsContract
+                            .buildDocumentUriUsingTree(tree, docId)
+                        val meta = metadata.read(docUri)
+                            .withFilenameFallback(name)
+                        when (ingest(docUri.toString(), meta,
+                            if (cursor.isNull(3)) null
+                            else cursor.getLong(3), ext)) {
+                            IngestResult.ADDED -> added++
+                            IngestResult.MERGED -> merged++
+                            IngestResult.SKIPPED -> skipped++
+                        }
+                    }
+                }
+            }
+            ScanReport(scanned, added, merged, skipped)
+        }
+
+    /**
      * 下载完成落库（LocalDownloader.onIngested 实现）：
      * 以下载请求元数据为准（插件侧更全），文件元数据只补时长。
      */
@@ -247,10 +303,13 @@ class LocalLibraryImporter(
         }
     }
 
-    private fun AudioMeta.withFilenameFallback(file: File): AudioMeta {
+    private fun AudioMeta.withFilenameFallback(file: File): AudioMeta =
+        withFilenameFallback(file.name)
+
+    private fun AudioMeta.withFilenameFallback(name: String): AudioMeta {
         if (!title.isNullOrBlank()) return this
         // "歌手 - 歌名" 文件名解析兜底
-        val base = file.nameWithoutExtension
+        val base = name.substringBeforeLast('.')
         val parts = base.split(" - ", limit = 2)
         return if (parts.size == 2)
             copy(title = parts[1].trim(), artists = listOf(parts[0].trim()))

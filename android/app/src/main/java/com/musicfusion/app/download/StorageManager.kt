@@ -2,6 +2,7 @@ package com.musicfusion.app.download
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.musicfusion.app.data.db.DownloadTaskDao
 import com.musicfusion.app.data.db.SourceDao
@@ -162,9 +163,13 @@ class StorageManager(
 
     private fun deleteLocator(locator: String): Boolean =
         if (locator.startsWith("content://")) {
+            val uri = Uri.parse(locator)
             runCatching {
-                context.contentResolver.delete(
-                    Uri.parse(locator), null, null) > 0
+                context.contentResolver.delete(uri, null, null) > 0
+            }.getOrDefault(false) || runCatching {
+                // fix118 SAF 自定义目录文档走 DocumentsContract
+                DocumentsContract.deleteDocument(
+                    context.contentResolver, uri)
             }.getOrDefault(false)
         } else {
             val f = File(locator); !f.exists() || f.delete()

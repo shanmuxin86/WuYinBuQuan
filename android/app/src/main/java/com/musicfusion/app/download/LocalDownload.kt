@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.musicfusion.app.data.DownloadTarget
 import com.musicfusion.app.data.MergedTrackUi
@@ -203,6 +204,8 @@ class LocalDownloader(
         { _, _ -> null },
     /** fix88 音质不可用自动降档现读（设置开关，默认开）。 */
     private val autoDowngrade: () -> Boolean = { true },
+    /** fix118 自定义下载目录 SAF tree Uri 现读；null=默认公共目录。 */
+    private val customDirTreeUri: () -> String? = { null },
 ) {
     // 任务在自有 scope 异步跑：enqueue/retry 立即返回，remove 才能
     // 真正取消进行中的下载（旧实现 enqueue 挂起跑完整程，曲库页
@@ -222,6 +225,48 @@ class LocalDownloader(
     init {
         // 存量迁移：旧版私有目录成品搬公共目录并改 locator
         scope.launch { runCatching { migrateLegacyDownloads() } }
+    }
+
+    /**
+     * 发布成品：设了自定义目录先落自定义（SAF），授权失效/
+     * 目录不可写时回落公共目录保住文件（locator 如实记录
+     * 实际落点）；未设自定义走公共 Download/五音不全。
+     * 存量迁移仍走公共目录，不因改设置搬旧文件。
+     */
+    private suspend fun publish(file: File): String {
+        val tree = customDirTreeUri()?.takeIf { it.isNotBlank() }
+        if (tree != null) {
+            val locator = runCatching { publishToCustom(file, tree) }
+                .getOrNull()
+            if (locator != null) return locator
+        }
+        return publishToPublic(file)
+    }
+
+    /** 发布成品到 SAF 自定义目录，返回 document Uri locator。 */
+    private suspend fun publishToCustom(
+        file: File, treeUri: String,
+    ): String = withContext(Dispatchers.IO) {
+        val tree = Uri.parse(treeUri)
+        val parentDocId = DocumentsContract.getTreeDocumentId(tree)
+        val parentUri = DocumentsContract
+            .buildDocumentUriUsingTree(tree, parentDocId)
+        val docUri = DocumentsContract.createDocument(
+            context.contentResolver, parentUri,
+            mimeOf(file.extension.lowercase()), file.name)
+            ?: throw IOException("无法在自定义下载目录创建文件")
+        try {
+            context.contentResolver.openOutputStream(docUri)
+                ?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                ?: throw IOException("无法写入自定义下载目录")
+        } catch (e: Exception) {
+            runCatching {
+                DocumentsContract.deleteDocument(
+                    context.contentResolver, docUri)
+            }
+            throw e
+        }
+        docUri.toString()
     }
 
     /** 发布成品到公共 Download/五音不全，返回 locator。 */
@@ -305,9 +350,13 @@ class LocalDownloader(
     suspend fun deletePublished(locator: String): Boolean =
         withContext(Dispatchers.IO) {
             if (locator.startsWith("content://")) {
+                val uri = Uri.parse(locator)
                 runCatching {
-                    context.contentResolver.delete(
-                        Uri.parse(locator), null, null) > 0
+                    context.contentResolver.delete(uri, null, null) > 0
+                }.getOrDefault(false) || runCatching {
+                    // fix118 SAF 自定义目录文档走 DocumentsContract
+                    DocumentsContract.deleteDocument(
+                        context.contentResolver, uri)
                 }.getOrDefault(false)
             } else {
                 val f = File(locator); !f.exists() || f.delete()
@@ -562,9 +611,10 @@ class LocalDownloader(
                 artists = currentRequest.track.artists,
                 album = currentRequest.track.album,
                 lyricText = currentRequest.lyricText))
-            // fix117 发布公共目录后入库，locator 存 Uri/公共路径
+            // fix117 发布公共目录后入库，locator 存 Uri/公共路径；
+            // fix118 设了自定义目录则落自定义
             val size = file.length()
-            val locator = publishToPublic(file)
+            val locator = publish(file)
             onIngested(currentRequest, locator, size,
                 file.extension.lowercase(), file)
             file.delete()
