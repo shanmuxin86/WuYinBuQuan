@@ -16,8 +16,8 @@ const visualizer = read("android/app/src/main/java/com/musicfusion/app/ui/Visual
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.29"') && gradle.includes("?: 429000"),
-  "version 0.4.29/429000");
+ok(gradle.includes('?: "0.4.30"') && gradle.includes("?: 430000"),
+  "version 0.4.30/430000");
 
 // 来源优先级纯逻辑：本地 > NAS > 在线，稳定排序
 ok(priority.includes("BadgeKind.LOCAL_FILE -> 0") &&

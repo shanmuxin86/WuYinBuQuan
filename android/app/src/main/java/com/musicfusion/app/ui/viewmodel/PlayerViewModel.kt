@@ -216,10 +216,7 @@ class PlayerViewModel(
         closeMvPicker()
         closeLyricPicker()
         // 切歌 MV 失效回纯听歌（同歌同队列，MV 随歌走）
-        if (_state.value.mvState.mode != MvMode.AUDIO) {
-            mvPlayer?.stop()
-            applyMvEvent(MvEvent.TrackChanged)
-        }
+        resetMvForNewTrack()
         _state.update {
             it.copy(title = track.title, artistText = track.artistText,
                 sourceLabel = badge.label + (actualQuality?.let {
@@ -1034,6 +1031,28 @@ class PlayerViewModel(
         }
     }
 
+
+    /**
+     * fix115 点新歌播放立即清旧 MV 态：此前 playQueue 乐观更新
+     * 不重置 mvState/mvDetail，onTrackLoading 又因 current 已切
+     * 且 isLoading 早退，MV 暂停后点榜单新歌仍跳旧 MV 界面，
+     * 要等新歌起播 onTrackChanged 才回听歌。点击即重置，
+     * 详情页直接落新歌听歌详情；胶囊点开当前曲不走此路，
+     * MV 暂停态保留。
+     */
+    private fun resetMvForNewTrack() {
+        if (_state.value.mvState.mode == MvMode.AUDIO &&
+            _mvDetail.value == MvDetailUiState()) return
+        mvPlayer?.stop()
+        mvDetailJob?.cancel()
+        detailPlugin = null
+        detailCandidate = null
+        _mvDetail.value = MvDetailUiState()
+        if (_state.value.mvState.mode != MvMode.AUDIO) {
+            applyMvEvent(MvEvent.TrackChanged)
+        }
+    }
+
     fun playQueue(rawTracks: List<MergedTrackUi>, startIndex: Int) {
         takeoverFromRadio()
         // fix100 本地来源优先：乐观 UI 与队列同序，本地点播
@@ -1046,6 +1065,7 @@ class PlayerViewModel(
         // 以为点错歌（真机回归：点七里香仍显示上一首）。
         val track = tracks.getOrNull(startIndex)
         if (track != null) {
+            resetMvForNewTrack()
             current = track
             currentBadge = track.sources.firstOrNull()
             closeMvPicker()
@@ -1083,14 +1103,11 @@ class PlayerViewModel(
         lyricJob?.cancel()
         lyricJob = null
         closeLyricPicker()
+        resetMvForNewTrack()
         if (current === track && _state.value.isLoading) return
         current = track
         currentBadge = track.sources.firstOrNull()
         closeMvPicker()
-        if (_state.value.mvState.mode != MvMode.AUDIO) {
-            mvPlayer?.stop()
-            applyMvEvent(MvEvent.TrackChanged)
-        }
         _state.update {
             it.copy(
                 title = track.title, artistText = track.artistText,
