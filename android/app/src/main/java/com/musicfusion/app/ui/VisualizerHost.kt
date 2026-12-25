@@ -3,6 +3,7 @@ package com.musicfusion.app.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -126,6 +127,7 @@ fun VisualizerWindowScreen(
         )
         Column(
             modifier = Modifier.fillMaxWidth()
+                .statusBarsPadding()
                 .padding(horizontal = tokens.screenPadding),
         ) {
             Row(

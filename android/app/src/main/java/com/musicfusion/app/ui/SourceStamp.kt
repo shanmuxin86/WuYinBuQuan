@@ -2,6 +2,7 @@ package com.musicfusion.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -10,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -102,15 +102,13 @@ object SourceStampColors {
     }
 
     /**
-     * fix109 旋转防裁切上内缩（dp）：-12° 绕右上角旋转，
-     * 左端上抬约 宽度*sin12°；旧口径固定 top=10，长名
-     * 左端冲出卡片顶部被裁。按估算宽度补足上内缩。
+     * fix114 上内缩（dp）：-10° 绕右上角旋转时左端实际
+     * 向下沉（非上抬），fix109 按上抬补内缩把印戳底部
+     * 挤出紧凑行卡片被裁、文字显示不全。改固定小内缩，
+     * 下沉量由行高吸收：短名宽约 60dp 下沉约 10dp，
+     * 8+印戳高约 30+10=48 < 紧凑行约 54dp，完整落在卡内。
      */
-    fun topInsetDp(label: String): Int {
-        val shown = displayLabel(label)
-        val widthDp = 12 + shown.length * fontSp(label)
-        return 6 + (widthDp * 0.208f).toInt()
-    }
+    fun topInsetDp(label: String): Int = 8
 }
 
 /** 标题避让印戳的右距（无印戳为 0）。 */
@@ -121,7 +119,52 @@ fun sourceStampReserve(label: String): Dp =
 private fun stampColor(label: String): Color =
     Color(SourceStampColors.argbFor(label))
 
-/** 卡片印戳：水平回正，半透明描边小印章，按来源官方主色。 */
+/**
+ * fix114 盖章特效只做在外圈边缘：双圈描边（外圈 2dp 实色 +
+ * 内圈 1dp 半透明）模拟印章边缘，文字全不透明、无半透明层
+ * 压字，完整清晰。底衬仅在文字背后（卡片印戳压封面时保
+ * 可读），不覆盖文字。
+ */
+@Composable
+private fun StampRing(
+    label: String,
+    subLabel: String?,
+    fontSp: Int,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalMusicFusionTokens.current
+    val color = stampColor(label)
+    val shape = RoundedCornerShape(tokens.cardRadius / 2)
+    Box(
+        modifier = modifier
+            .border(2.dp, color, shape)
+            .padding(2.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .background(tokens.card.copy(alpha = 0.55f), shape)
+                .border(1.dp, color.copy(alpha = 0.55f), shape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Text(
+                SourceStampColors.displayLabel(label),
+                fontSize = fontSp.sp,
+                color = color,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1, softWrap = false,
+            )
+            subLabel?.takeIf { it.isNotBlank() }?.let { sub ->
+                Text(
+                    sub, fontSize = tokens.captionSize,
+                    color = color, maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** 卡片印戳：水平回正，双圈外环盖章特效，按来源官方主色。 */
 @Composable
 fun SourceStampCard(
     label: String,
@@ -129,31 +172,19 @@ fun SourceStampCard(
 ) {
     if (label.isBlank()) return
     val tokens = LocalMusicFusionTokens.current
-    val color = stampColor(label)
-    Text(
-        label,
-        fontSize = tokens.captionSize,
-        color = color,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        modifier = modifier.alpha(0.95f)
-            .background(
-                tokens.card.copy(alpha = 0.75f),
-                RoundedCornerShape(tokens.cardRadius / 2),
-            )
-            .border(
-                1.dp, color.copy(alpha = 0.7f),
-                RoundedCornerShape(tokens.cardRadius / 2),
-            )
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+    StampRing(
+        label = label,
+        subLabel = null,
+        fontSp = tokens.captionSize.value.toInt(),
+        modifier = modifier,
     )
 }
 
 /**
- * 歌曲列表行印戳水印：在行 Box 内最先渲染（最底层），
- * 右上角 -12° 微倾斜；[subLabel] 为音质等第二行（可空）。
- * 调用方父 Box 须 Modifier.fillMaxWidth()（fix105：裸 Box 只
- * 包内容宽，TopEnd 只到内容右端、印戳停在标题附近）；
+ * 歌曲列表行印戳：在行 Box 内右上角 -10° 微倾斜，
+ * 靠胶囊最右端（右距 12dp，支点右上角右边缘齐平）；
+ * [subLabel] 为音质等第二行（可空）。
+ * 调用方父 Box 须 Modifier.fillMaxWidth()（fix105）；
  * 标题/副标题须 padding(end = sourceStampReserve(label)) 避让。
  */
 @Composable
@@ -162,52 +193,19 @@ fun BoxScope.SourceStampRowWatermark(
     subLabel: String? = null,
 ) {
     if (label.isBlank()) return
-    val tokens = LocalMusicFusionTokens.current
-    val color = stampColor(label)
-    val shown = SourceStampColors.displayLabel(label)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    StampRing(
+        label = label,
+        subLabel = subLabel,
+        fontSp = SourceStampColors.fontSp(label),
         modifier = Modifier.align(Alignment.TopEnd)
-            // fix109：上内缩按印戳宽度补足旋转上抬量，
-            // 长名左端不再冲出卡片顶部被裁切
             .padding(
                 end = 12.dp,
                 top = SourceStampColors.topInsetDp(label).dp,
             )
-            .zIndex(0f)
-            // fix109：不透明度 0.65→0.95 + 卡片底色衬底，
-            // 与底层标题/封面对比清晰不叠糊
-            .alpha(0.95f)
-            // fix104 旋转支点钉右上角：旧口径绕中心旋转，
-            // 印戳宽度不同右边缘参差不齐；支点在右上角后
-            // 所有行印戳右边缘统一对齐容器右端-12dp。
+            .zIndex(1f)
             .graphicsLayer {
-                rotationZ = -12f
+                rotationZ = -10f
                 transformOrigin = TransformOrigin(1f, 0f)
-            }
-            .background(
-                tokens.card.copy(alpha = 0.88f),
-                RoundedCornerShape(tokens.cardRadius / 2),
-            )
-            .border(
-                1.5.dp, color,
-                RoundedCornerShape(tokens.cardRadius / 2),
-            )
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-        Text(
-            shown,
-            fontSize = SourceStampColors.fontSp(label)
-                .let { it.sp },
-            color = color,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1, softWrap = false,
-        )
-        subLabel?.takeIf { it.isNotBlank() }?.let { sub ->
-            Text(
-                sub, fontSize = tokens.captionSize,
-                color = color, maxLines = 1,
-            )
-        }
-    }
+            },
+    )
 }

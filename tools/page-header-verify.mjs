@@ -85,8 +85,8 @@ check("桌面名五音不全", manifest.includes('android:label="五音不全"')
 // 5) 印戳：卡片回正 / 列表行 -12° 最底层水印
 check("卡片印戳水平无旋转", stamp.includes("fun SourceStampCard") &&
   !stamp.split("SourceStampRowWatermark")[0].includes("rotate("));
-check("行印戳 -12° 最底层", stamp.includes("rotationZ = -12f") &&
-  stamp.includes("zIndex(0f)") && stamp.includes("Alignment.TopEnd"));
+check("行印戳 -10° 双圈外环", stamp.includes("rotationZ = -10f") &&
+  stamp.includes("zIndex(1f)") && stamp.includes("Alignment.TopEnd"));
 check("搜索结果行水印", discover.includes("SourceStampRowWatermark(") &&
   !discover.includes("rotate(-8f)"));
 check("推荐歌单/MV/榜单卡水平印戳",

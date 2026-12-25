@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -155,7 +156,7 @@ fun MvTheatreScreen(
             visible = controlsVisible || mvState.lastError != null,
             enter = fadeIn(), exit = fadeOut(),
         ) {
-        Column(modifier = Modifier.fillMaxSize().padding(tokens.screenPadding)) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(tokens.screenPadding)) {
             Row(
                 modifier = barModifier,
                 horizontalArrangement = Arrangement.SpaceBetween,

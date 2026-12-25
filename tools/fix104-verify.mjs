@@ -15,8 +15,8 @@ const notice = read("android/app/src/main/java/com/musicfusion/app/ui/TransientN
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.28"') && gradle.includes("?: 428000"),
-  "version 0.4.28/428000");
+ok(gradle.includes('?: "0.4.29"') && gradle.includes("?: 429000"),
+  "version 0.4.29/429000");
 
 // A 推荐歌单/榜单/标签升 USER，不再 BACKGROUND 等锁超时吞空
 ok(!adapters.includes("priority = EvalPriority.BACKGROUND"),
@@ -68,7 +68,7 @@ ok(screen.includes("正在加载各平台推荐歌单") &&
   screen.includes("正在加载各平台 MV 推荐"),
   "三段加载占位不整段隐藏");
 ok(stamp.includes("TransformOrigin(1f, 0f)") &&
-  stamp.includes("rotationZ = -12f"),
+  stamp.includes("rotationZ = -10f"),
   "印戳旋转支点钉右上角右边缘统一");
 
 console.log(`fix104-verify ${n}/${n} passed`);

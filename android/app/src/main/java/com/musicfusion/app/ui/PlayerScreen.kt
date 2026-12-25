@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -1515,7 +1516,9 @@ internal fun PlayerTopBar(
         else -> PlayMode.MV
     }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        // fix114 全屏层在 Scaffold 外 + edge-to-edge，顶栏须
+        // 自带状态栏安全区，否则与顶部信息栏重叠（MV详情真机）
+        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
