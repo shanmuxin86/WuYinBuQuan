@@ -31,4 +31,8 @@ ok(vm.slice(vm.indexOf("fun onTrackChanged(")).includes("resetMvForNewTrack()"),
 const nav = read("android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt");
 ok(nav.includes("onExpand = { playerExpanded = true }"),
   "胶囊点开当前曲不重置，MV暂停态保留");
+const stampTest = read("android/app/src/test/java/com/musicfusion/app/ui/SourceStampColorsTest.kt");
+ok(stampTest.includes("assertEquals(8, SourceStampColors") &&
+   !stampTest.includes("> 30"),
+  "fix114单测同步固定8dp内缩口径");
 console.log(`fix115-verify ${n}/${n} passed`);
