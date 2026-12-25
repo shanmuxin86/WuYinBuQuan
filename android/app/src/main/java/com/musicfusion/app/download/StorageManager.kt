@@ -1,5 +1,8 @@
 package com.musicfusion.app.download
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import com.musicfusion.app.data.db.DownloadTaskDao
 import com.musicfusion.app.data.db.SourceDao
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +44,7 @@ data class ClearCompletedResult(
 )
 
 class StorageManager(
+    private val context: Context,
     private val downloadDir: File,
     private val downloadDao: DownloadTaskDao,
     private val sourceDao: SourceDao,
@@ -55,15 +59,16 @@ class StorageManager(
             } else {
                 emptyList()
             }
+            // fix117 成品在公共目录：按任务 locator 计（Uri/路径），
+            // 临时目录残留一并计入
+            val locators = completed.mapNotNull { it.localPath }.distinct()
+            val publishedBytes = locators.sumOf { locatorSize(it) }
             StorageStats(
-                fileCount = files.size,
-                totalBytes = files.sumOf { it.length() },
+                fileCount = locators.size + files.size,
+                totalBytes = publishedBytes +
+                    files.sumOf { it.length() },
                 completedTaskCount = completed.size,
-                // 同一文件被多条任务引用时只计一次，不虚报可清理量
-                completedBytes = completed.mapNotNull { it.localPath }
-                    .distinct().sumOf { path ->
-                        File(path).takeIf { it.isFile }?.length() ?: 0L
-                    },
+                completedBytes = publishedBytes,
                 failedTaskCount = tasks.count { it.status == "failed" },
             )
         }
@@ -91,16 +96,19 @@ class StorageManager(
         for (task in completed) {
             if (!processed.add(task.id)) continue
             val path = task.localPath
-            val file = path?.let { File(it) }
-            if (file != null && file.exists()) {
-                val length = file.length()
-                val deleted = withContext(Dispatchers.IO) { file.delete() }
-                if (!deleted) {
-                    failedFiles++
-                    continue
+            if (path != null) {
+                val length = withContext(Dispatchers.IO) {
+                    locatorSize(path) }
+                if (length > 0) {
+                    val deleted = withContext(Dispatchers.IO) {
+                        deleteLocator(path) }
+                    if (!deleted) {
+                        failedFiles++
+                        continue
+                    }
+                    deletedFiles++
+                    freedBytes += length
                 }
-                deletedFiles++
-                freedBytes += length
             }
             if (path != null) {
                 markedSources += sourceDao.markLocalFileUnavailable(
@@ -135,4 +143,30 @@ class StorageManager(
      * 引用可定位，不在此误删）。返回删除行数。
      */
     suspend fun clearFailedTasks(): Int = downloadDao.deleteByStatus("failed")
+
+    /** fix117 locator 大小：content Uri 查 OpenableColumns。 */
+    private fun locatorSize(locator: String): Long =
+        if (locator.startsWith("content://")) {
+            runCatching {
+                context.contentResolver.query(
+                    Uri.parse(locator),
+                    arrayOf(OpenableColumns.SIZE), null, null, null,
+                )?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) c.getLong(0)
+                    else 0L
+                } ?: 0L
+            }.getOrDefault(0L)
+        } else {
+            File(locator).takeIf { it.isFile }?.length() ?: 0L
+        }
+
+    private fun deleteLocator(locator: String): Boolean =
+        if (locator.startsWith("content://")) {
+            runCatching {
+                context.contentResolver.delete(
+                    Uri.parse(locator), null, null) > 0
+            }.getOrDefault(false)
+        } else {
+            val f = File(locator); !f.exists() || f.delete()
+        }
 }

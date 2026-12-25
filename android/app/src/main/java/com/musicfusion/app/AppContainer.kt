@@ -116,7 +116,9 @@ class AppContainer(context: Context) {
     val libraryImporter = LocalLibraryImporter(context, database)
     val downloader = LocalDownloader(
         context, database.downloadTasks(),
-        onIngested = { request, file -> libraryImporter.onDownloadIngested(request, file) },
+        onIngested = { request, locator, size, format, metaFile ->
+            libraryImporter.onDownloadIngested(
+                request, locator, size, format, metaFile) },
         sourceDao = database.sources(),
         // fix87 下载失败恢复：按任务保存的 pluginId 找已加载插件，
         // 由 rawJson/locator 重建 PluginTrack 重新取链（先
@@ -257,6 +259,7 @@ class AppContainer(context: Context) {
 
     // 存储管理：下载目录占用统计 + 清理（目录与 downloader 同源）
     val storageManager = StorageManager(
+        context,
         downloader.downloadDirectory,
         database.downloadTasks(),
         database.sources(),

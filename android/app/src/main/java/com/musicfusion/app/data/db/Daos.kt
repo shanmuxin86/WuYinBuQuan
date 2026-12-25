@@ -113,6 +113,15 @@ interface SourceDao {
             "WHERE kind IN ('local_file', 'mv') AND locator = :locator"
     )
     suspend fun markLocalFileUnavailable(locator: String, now: String): Int
+
+    /** fix117 存量迁移：私有路径 locator 改公共目录 locator。 */
+    @Query(
+        "UPDATE sources SET locator = :newLocator, " +
+            "availability = 'available', updated_at = :now " +
+            "WHERE kind IN ('local_file', 'mv') AND locator = :oldLocator"
+    )
+    suspend fun relocateLocalFile(
+        oldLocator: String, newLocator: String, now: String): Int
 }
 
 @Dao

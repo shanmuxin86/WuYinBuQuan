@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -722,8 +723,12 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     // 入口）：未完成且无插件时自动弹六步向导，完成/跳过落
     // app_settings 键 wizard.done 不再自动弹（无 DB 迁移）；
     // 设置一级「新手向导」可重跑（wizardOpen 手动开）。
+    // observeAll 是 Flow<List<行>>，必须 map 成数量再收集；
+    // 直接 collectAsState(initial=-1) 会把类型推成
+    // Comparable 交集，连带整组参数类型不匹配（fix116 CI）
     val installedPluginCount by container.database
         .installedPlugins().observeAll()
+        .map { it.size }
         .collectAsState(initial = -1)
     val wizardDoneValue by container.database.settings()
         .observe(WIZARD_DONE_KEY)

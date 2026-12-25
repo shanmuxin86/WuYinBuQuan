@@ -1,6 +1,11 @@
 package com.musicfusion.app.download
 
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import com.musicfusion.app.data.DownloadTarget
 import com.musicfusion.app.data.MergedTrackUi
 import com.musicfusion.app.data.db.DownloadTaskDao
@@ -31,7 +36,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 本机下载链路（静态代码，未编译验证）：
- * 取链（插件 downloadUrl，与播放共用）→ 流式下载到私有目录
+ * 取链（插件 downloadUrl，与播放共用）→ 流式下载到私有临时目录
+ * → 发布到公共 Download/五音不全（fix117，卸载不丢）
  * （断点续传一期不做，失败整文件重试）→ 写标签 → 入本地曲库
  * （recordings + sources local_file，由调用方经回调落库）。
  * NAS 目标走服务端下载任务 API，不在本文件实现。
@@ -176,11 +182,14 @@ class NoOpTagWriter : TagWriter {
 }
 
 class LocalDownloader(
-    context: Context,
+    private val context: Context,
     private val dao: DownloadTaskDao,
     private val tagWriter: TagWriter = NoOpTagWriter(),
     /** 下载完成回调：落本地曲库（Recording + local_file Source）。 */
-    private val onIngested: suspend (DownloadRequest, File) -> Unit = { _, _ -> },
+    /** fix117：locator 为公共目录 content Uri 或绝对路径。 */
+    private val onIngested:
+        suspend (DownloadRequest, String, Long, String, File) -> Unit =
+        { _, _, _, _, _ -> },
     /** 删已下载文件时标 local_file source unavailable（可空=不标）。 */
     private val sourceDao: SourceDao? = null,
     /**
@@ -203,10 +212,107 @@ class LocalDownloader(
     private val activeFiles = ConcurrentHashMap<String, File>()
     /** 本实例创建时间：僵尸任务回收只动此前的行，不误伤新任务。 */
     private val startedAt: String = Instant.now().toString()
+    // fix117：私有目录只作下载临时区；成品发布到公共
+    // Download/五音不全，卸载 App 不删，扫描可找回。
     private val downloadDir = File(context.filesDir, "downloads").apply { mkdirs() }
 
-    /** 下载目录（filesDir/downloads），供 StorageManager 统计/清理同源引用。 */
+    /** 临时目录（存量迁移/统计同源引用）。 */
     val downloadDirectory: File get() = downloadDir
+
+    init {
+        // 存量迁移：旧版私有目录成品搬公共目录并改 locator
+        scope.launch { runCatching { migrateLegacyDownloads() } }
+    }
+
+    /** 发布成品到公共 Download/五音不全，返回 locator。 */
+    private suspend fun publishToPublic(file: File): String =
+        withContext(Dispatchers.IO) {
+            val mime = mimeOf(file.extension.lowercase())
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/五音不全")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = context.contentResolver.insert(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IOException("无法在公共下载目录创建文件")
+                try {
+                    context.contentResolver.openOutputStream(uri)
+                        ?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                        ?: throw IOException("无法写入公共下载目录")
+                    val done = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    context.contentResolver.update(uri, done, null, null)
+                } catch (e: Exception) {
+                    context.contentResolver.delete(uri, null, null)
+                    throw e
+                }
+                uri.toString()
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS), "五音不全")
+                    .apply { mkdirs() }
+                var dest = File(dir, file.name)
+                var i = 1
+                while (dest.exists()) {
+                    dest = File(dir, file.nameWithoutExtension +
+                        " (" + i++ + ")." + file.extension)
+                }
+                file.copyTo(dest)
+                dest.absolutePath
+            }
+        }
+
+    private fun mimeOf(ext: String): String = when (ext) {
+        "mp3" -> "audio/mpeg"; "flac" -> "audio/flac"
+        "m4a" -> "audio/mp4"; "aac" -> "audio/aac"
+        "ogg", "opus" -> "audio/ogg"; "wav" -> "audio/wav"
+        "mp4", "m4v" -> "video/mp4"; "mkv" -> "video/x-matroska"
+        "webm" -> "video/webm"; "mov" -> "video/quicktime"
+        else -> "application/octet-stream"
+    }
+
+    /** 存量迁移：私有成品逐个发布公共目录，改任务行与来源 locator。 */
+    suspend fun migrateLegacyDownloads(): Int {
+        var moved = 0
+        val files = downloadDir.listFiles()?.filter { it.isFile }
+            .orEmpty()
+        for (file in files) {
+            val locator = runCatching { publishToPublic(file) }
+                .getOrNull() ?: continue
+            for (task in dao.listAll()) {
+                if (task.localPath == file.absolutePath) {
+                    dao.update(task.copy(localPath = locator,
+                        updatedAt = Instant.now().toString()))
+                }
+            }
+            sourceDao?.relocateLocalFile(
+                oldLocator = file.absolutePath, newLocator = locator,
+                now = Instant.now().toString())
+            file.delete()
+            moved++
+        }
+        return moved
+    }
+
+    /** 删成品：content Uri 走 MediaStore，路径走 File。 */
+    suspend fun deletePublished(locator: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (locator.startsWith("content://")) {
+                runCatching {
+                    context.contentResolver.delete(
+                        Uri.parse(locator), null, null) > 0
+                }.getOrDefault(false)
+            } else {
+                val f = File(locator); !f.exists() || f.delete()
+            }
+        }
 
     val tasks: Flow<List<DownloadTaskRow>> = dao.observeAll()
 
@@ -292,10 +398,7 @@ class LocalDownloader(
         val row = dao.byId(taskId) ?: return true
         val path = row.localPath
         if (deleteFile && path != null) {
-            val file = File(path)
-            val deleted = withContext(Dispatchers.IO) {
-                !file.exists() || file.delete()
-            }
+            val deleted = deletePublished(path)
             if (!deleted) return false
             sourceDao?.markLocalFileUnavailable(
                 locator = path, now = Instant.now().toString())
@@ -459,11 +562,16 @@ class LocalDownloader(
                 artists = currentRequest.track.artists,
                 album = currentRequest.track.album,
                 lyricText = currentRequest.lyricText))
-            onIngested(currentRequest, file)
+            // fix117 发布公共目录后入库，locator 存 Uri/公共路径
+            val size = file.length()
+            val locator = publishToPublic(file)
+            onIngested(currentRequest, locator, size,
+                file.extension.lowercase(), file)
+            file.delete()
             dao.update(currentRow.copy(
                 status = "done", progress = 1f, error = null,
-                localPath = file.absolutePath,
-                bytesDone = file.length(), bytesTotal = file.length(),
+                localPath = locator,
+                bytesDone = size, bytesTotal = size,
                 updatedAt = Instant.now().toString()))
         } catch (e: CancellationException) {
             // 取消（曲库页移除进行中任务）：删残留、不标 failed，

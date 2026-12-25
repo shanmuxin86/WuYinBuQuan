@@ -151,8 +151,11 @@ class LocalLibraryImporter(
      * 下载完成落库（LocalDownloader.onIngested 实现）：
      * 以下载请求元数据为准（插件侧更全），文件元数据只补时长。
      */
-    suspend fun onDownloadIngested(request: DownloadRequest, file: File) {
-        val fileMeta = metadata.read(file)
+    suspend fun onDownloadIngested(
+        request: DownloadRequest, locator: String,
+        sizeBytes: Long, format: String, metaFile: File,
+    ) {
+        val fileMeta = metadata.read(metaFile)
         val meta = AudioMeta(
             title = request.track.title,
             artists = request.track.artists,
@@ -160,10 +163,10 @@ class LocalLibraryImporter(
             durationMs = request.track.durationMs ?: fileMeta.durationMs,
         )
         ingest(
-            locator = file.absolutePath,
+            locator = locator,
             meta = meta,
-            sizeBytes = file.length(),
-            format = file.extension.lowercase(),
+            sizeBytes = sizeBytes,
+            format = format,
             preferredRecordingId = request.track.recordingId,
             coverUrl = request.coverUrl,
             kind = if (request.isMv) "mv" else "local_file",
