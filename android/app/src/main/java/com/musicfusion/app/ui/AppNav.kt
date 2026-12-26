@@ -321,6 +321,9 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     }
     /** fix133 一键备份同步结果注记，导出完成时合并回显。 */
     var oneKeyBackupNote by remember { mutableStateOf<String?>(null) }
+    /** fix134 备份防重：同步/组装/选位置全程只许一路，
+     *  防连点两次弹两个保存窗口（一次点击只 launch 一次）。 */
+    var backupInFlight by remember { mutableStateOf(false) }
     /** fix133 一键还原进行中：导入后自动服务器同步合并。 */
     var oneKeyRestorePending by remember { mutableStateOf(false) }
     var pluginSyncHints by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -674,6 +677,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     ) { uri: Uri? ->
         val pending = pendingBackupExport
         pendingBackupExport = null
+        backupInFlight = false
         if (uri == null || pending == null) {
             mineMessage = when {
                 pending != null -> "已取消导出插件备份"
@@ -688,7 +692,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 withContext(Dispatchers.IO) {
                     writeBackupText(context, uri, pending.json)
                 }
-                "已导出加密备份（${pending.pluginCount} 个插件" +
+                "本机保存成功：加密备份已保存（${pending.pluginCount} 个插件" +
                     "及订阅/NAS 设置，含令牌请勿公开分享）" +
                     (oneKeyBackupNote?.let { "；$it" } ?: "")
                     .also { oneKeyBackupNote = null }
@@ -1337,6 +1341,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         downloadingKeys = discoverDownloadingKeys,
                         nasState = nasState,
                     ),
+                    onRetryCharts = container.discoverViewModel::retryCharts,
                     onKeywordChange = container.discoverViewModel::onKeywordChange,
                     onSearch = container.discoverViewModel::onSearch,
                     onClearSearch = container.discoverViewModel::clearSearch,
@@ -2103,7 +2108,13 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         .observeAll().collectAsState(initial = emptyList())
                     // fix133 插件备份导出抽共用：一键备份与高级
                     // 选项原入口同一逻辑，不复制两份
-                    val exportPluginBackup: () -> Unit = {
+                    val exportPluginBackup: (Boolean) -> Unit =
+                        { alreadyGuarded ->
+                            if (backupInFlight && !alreadyGuarded) {
+                                mineMessage =
+                                    "正在备份，请勿重复点击"
+                            } else {
+                            backupInFlight = true
                             scope.launch {
                                 mineMessage = runCatching {
                                     val subSettings = container
@@ -2166,6 +2177,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                         jellyfinConfig == null
                                     ) {
                                         // 无插件也无设置不写空文件
+                                        backupInFlight = false
                                         "暂无插件与设置可备份"
                                     } else {
                                         pendingBackupExport = export
@@ -2181,8 +2193,10 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                         "请选择备份文件保存位置…"
                                     }
                                 }.getOrElse {
+                                    backupInFlight = false
                                     "备份导出失败：${it.message ?: "未知错误"}"
                                 }
+                            }
                             }
                                             }
                     MineScreen(
@@ -2315,7 +2329,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                 }
                             }
                         },
-                        onExportPluginBackup = exportPluginBackup,
+                        onExportPluginBackup = { exportPluginBackup(false) },
                         onImportPluginBackup = {
                             // 同插件导入：只传全放行类型防 OEM 交集过滤
                             pluginBackupImportLauncher.launch(
@@ -2323,23 +2337,34 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                             )
                         },
                         onOneKeyBackup = {
+                            if (backupInFlight) {
+                                mineMessage =
+                                    "正在备份，请勿重复点击"
+                            } else {
+                            backupInFlight = true
                             scope.launch {
                                 // fix133 一键备份双落点：先服务器
                                 // 同步，再导出本地加密备份文件；
                                 // 未连接明示只做本地，不静默
-                                oneKeyBackupNote = if (
-                                    container.syncManager.isConnected
-                                ) {
-                                    mineMessage = "一键备份：正在同步到服务器…"
-                                    "服务器" + syncResultMessage(
-                                        container.syncManager.syncNow())
-                                } else {
-                                    "未连接服务器，仅本地加密备份"
+                                oneKeyBackupNote = runCatching {
+                                    if (container.syncManager
+                                            .isConnected) {
+                                        mineMessage =
+                                            "一键备份：正在同步到服务器…"
+                                        "服务器" + syncResultMessage(
+                                            container.syncManager
+                                                .syncNow())
+                                    } else {
+                                        "未连接服务器，仅本地加密备份"
+                                    }
+                                }.getOrElse {
+                                    "服务器同步失败，仅本地加密备份"
                                 }
                                 mineMessage = "一键备份：" +
                                     oneKeyBackupNote +
                                     "；正在组装本地加密备份…"
-                                exportPluginBackup()
+                                exportPluginBackup(true)
+                            }
                             }
                         },
                         onOneKeyRestore = {

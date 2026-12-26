@@ -143,14 +143,18 @@ class DiscoverViewModel(
             if (playlists.isEmpty() && charts.isEmpty() && mvs.isEmpty())
                 return@launch
             _state.update {
-                // 刷新已先完成时不回退到旧缓存
-                if (it.recommendedPlaylists.isNotEmpty() ||
-                    it.chartCards.isNotEmpty()) it
-                else it.copy(
-                    recommendedPlaylists = playlists,
-                    chartCards = charts,
-                    chartFavoriteCount = charts.size,
-                    mvRecommendations = mvs,
+                // fix134 按段补空：任一段刷新先到不挡其余段
+                // 缓存先显（榜单慢时先显缓存防跳动），
+                // 已有新数据段不回退旧缓存
+                it.copy(
+                    recommendedPlaylists =
+                        it.recommendedPlaylists.ifEmpty { playlists },
+                    chartCards = it.chartCards.ifEmpty { charts },
+                    chartFavoriteCount =
+                        if (it.chartCards.isEmpty()) charts.size
+                        else it.chartFavoriteCount,
+                    mvRecommendations =
+                        it.mvRecommendations.ifEmpty { mvs },
                 )
             }
         }
@@ -349,6 +353,9 @@ class DiscoverViewModel(
                 selectedOnlinePlugin = selected?.manifest?.name,
                 playlistsLoading = true,
                 chartsLoading = true,
+                chartLoadedPluginCount = 0,
+                chartTotalPluginCount =
+                    if (selected == null) plugins.size else 1,
                 mvsLoading = true,
             )
         }
@@ -461,6 +468,10 @@ class DiscoverViewModel(
                                                     else favCount,
                                                 chartsLoading =
                                                     acc.size < plugins.size,
+                                                chartLoadedPluginCount =
+                                                    acc.size,
+                                                chartTotalPluginCount =
+                                                    plugins.size,
                                             )
                                         }
                                     }
@@ -468,7 +479,15 @@ class DiscoverViewModel(
                             }
                         }
                         if (onlineKey == key) {
-                            _state.update { it.copy(chartsLoading = false) }
+                            _state.update {
+                                it.copy(
+                                    chartsLoading = false,
+                                    chartLoadedPluginCount =
+                                        plugins.size,
+                                    chartTotalPluginCount =
+                                        plugins.size,
+                                )
+                            }
                             persistOnlineCache()
                         }
                     }
@@ -586,6 +605,8 @@ class DiscoverViewModel(
                         _state.update {
                             it.copy(
                                 chartsLoading = false,
+                                chartLoadedPluginCount = 1,
+                                chartTotalPluginCount = 1,
                                 chartCards =
                                     chartSources.mapIndexed { i, (pl, c) ->
                                         chartCardUi(i, pl, c)
@@ -1153,6 +1174,12 @@ class DiscoverViewModel(
             durationMs = row.durationMs, coverUrl = row.coverUrl,
             sources = sources, inLibrary = true, recordingId = row.id,
         )
+    }
+
+    /** fix134 榜单失败重试：清去重键强制重拉在线区。 */
+    fun retryCharts() {
+        onlineKey = null
+        refreshSources()
     }
 
     fun refreshSources(reloadOnline: Boolean = true) {

@@ -174,6 +174,9 @@ data class DiscoverUiState(
     val playlistsLoading: Boolean = false,
     /** fix104 榜单/MV 段加载中（空时显示占位不整段隐藏）。 */
     val chartsLoading: Boolean = false,
+    /** fix134 榜单插件加载进度（已返回/总插件数，动态更新）。 */
+    val chartLoadedPluginCount: Int = 0,
+    val chartTotalPluginCount: Int = 0,
     val mvsLoading: Boolean = false,
     /** MV 推荐横滑（插件有数据才显示，点卡直接播 MV）。 */
     val mvRecommendations: List<MvCardUi> = emptyList(),
@@ -399,6 +402,8 @@ fun DiscoverScreen(
     /** 推荐歌单/榜单卡点按进集合详情页（不直接播放）。 */
     onOpenPlaylist: (Int) -> Unit = {},
     onOpenChart: (Int) -> Unit = {},
+    /** fix134 榜单加载失败/为空重试。 */
+    onRetryCharts: () -> Unit = {},
     /** 查看全部榜单（单平台超过六个）进单独页 / 返回。 */
     onOpenAllCharts: () -> Unit = {},
     onCloseAllCharts: () -> Unit = {},
@@ -502,7 +507,13 @@ fun DiscoverScreen(
 
         // 插件加载中（fix45）：骨架加载态，不误报无插件错误；
         // 缓存的歌单/榜单已先展示，后台刷新后替换
-        if (state.pluginsLoading && state.sourceNames.isEmpty()) {
+        // fix134 推荐歌单与 MV 已出内容后，顶部转圈撤下，
+        // 榜单加载提示就近移到「更多在线音乐平台榜单」按钮前
+        val chartHintNearButton = state.chartsLoading &&
+            state.recommendedPlaylists.isNotEmpty() &&
+            (!mvPreviewEnabled || state.mvRecommendations.isNotEmpty())
+        if (state.pluginsLoading && state.sourceNames.isEmpty() &&
+            !chartHintNearButton) {
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .padding(top = tokens.itemSpacing),
@@ -838,7 +849,8 @@ fun DiscoverScreen(
                     }
                 }
                 if (state.chartCards.isNotEmpty() ||
-                    state.chartsLoading) {
+                    state.chartsLoading ||
+                    state.chartTotalPluginCount > 0) {
                     item {
                         OnlineSectionHeader(
                             title = "榜单",
@@ -847,7 +859,26 @@ fun DiscoverScreen(
                             onSelect = onSelectOnlinePlugin,
                         )
                     }
-                    if (state.chartCards.isEmpty()) {
+                    if (state.chartCards.isEmpty() &&
+                        !state.chartsLoading &&
+                        state.chartTotalPluginCount > 0) {
+                        item {
+                            Row(
+                                verticalAlignment =
+                                    Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "榜单暂时没加载出来",
+                                    fontSize = tokens.bodySize,
+                                    color = tokens.onSurfaceMuted,
+                                )
+                                TextButton(onClick = onRetryCharts) {
+                                    Text("重试")
+                                }
+                            }
+                        }
+                    }
+                    if (state.chartCards.isEmpty() && state.chartsLoading) {
                         item {
                             Text(
                                 "正在加载各平台榜单…",
@@ -905,6 +936,32 @@ fun DiscoverScreen(
                                 }
                                 if (pair.size == 1)
                                     Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    if (chartHintNearButton) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(top = tokens.chipSpacing),
+                                verticalAlignment =
+                                    Alignment.CenterVertically,
+                                horizontalArrangement =
+                                    Arrangement.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = tokens.primary,
+                                    strokeWidth = 2.dp,
+                                )
+                                Text(
+                                    "  榜单加载中 · 已加载 " +
+                                        "${state.chartLoadedPluginCount}" +
+                                        "/${state.chartTotalPluginCount}" +
+                                        " 个插件",
+                                    fontSize = tokens.bodySize,
+                                    color = tokens.onSurfaceMuted,
+                                )
                             }
                         }
                     }
