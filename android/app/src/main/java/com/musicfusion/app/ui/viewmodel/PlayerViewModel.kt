@@ -817,6 +817,20 @@ class PlayerViewModel(
                 mode == MvMode.MV_THEATRE)) {
             toggleMvBackground()
         }
+        // fix129 纯听歌态打开立即自动搜索 MV 候选（原只记偏好
+        // 无任何变化）；选定候选后 maybeApplyDynamicBackground
+        // 自动进背景，歌曲继续出声
+        if (enabled && mode == MvMode.AUDIO && current != null) {
+            enterMv()
+        }
+    }
+
+    /** fix129 候选选定落详情后：动态背景偏好开着即自动进背景。 */
+    private fun maybeApplyDynamicBackground() {
+        if (_dynamicBackground.value &&
+            _state.value.mvState.mode == MvMode.MV_DETAIL) {
+            toggleMvBackground()
+        }
     }
 
     /**
@@ -856,6 +870,7 @@ class PlayerViewModel(
                     coverUrl = candidateUi.coverUrl,
                 ),
             )
+            maybeApplyDynamicBackground()
             return
         }
         val (plugin, candidate) = candidateOf(candidateUi) ?: run {
@@ -905,6 +920,7 @@ class PlayerViewModel(
                     plugin = plugin, candidate = candidate,
                 ),
             )
+            maybeApplyDynamicBackground()
         }
     }
 

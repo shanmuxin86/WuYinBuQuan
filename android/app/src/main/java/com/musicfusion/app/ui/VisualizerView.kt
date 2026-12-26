@@ -186,6 +186,9 @@ fun VisualizerView(
         // fix100 无真实数据只呈静默基线，不再叠占位文案
         val label = when {
             demoMode && !hasRealFrame -> "演示数据 · 非真实音频"
+            // fix129 无帧源明示原因（权限/会话），不静默空白
+            showPlaceholderLabel && frameSource == null ->
+                "音频可视化需录音权限读取真实频谱"
             else -> null
         }
         if (label != null) {

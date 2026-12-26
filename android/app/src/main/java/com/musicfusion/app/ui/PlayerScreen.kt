@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -91,6 +92,7 @@ import com.musicfusion.app.ui.theme.LocalMusicFusionTokens
 import com.musicfusion.app.ui.theme.MusicFusionTheme
 import com.musicfusion.app.ui.theme.MusicFusionTokens
 import com.musicfusion.app.ui.theme.CoverPalette
+import com.musicfusion.app.ui.theme.dialogSurface
 import com.musicfusion.app.ui.theme.CoverImage
 import com.musicfusion.app.ui.theme.CoverSource
 import androidx.compose.foundation.layout.size
@@ -669,6 +671,9 @@ private fun PlayerTitleBlock(
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
 ) {
+  // fix129 标题块自带 Column：歌词全屏放在 Box 里时三行
+  // 不再同位重叠（经典/舞台在 Column 里原本靠父级排布）
+  Column(modifier = Modifier.fillMaxWidth()) {
     Text(
         state.title,
         fontSize = titleSize,
@@ -718,6 +723,7 @@ private fun PlayerTitleBlock(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth(),
     )
+  }
 }
 
 /**
@@ -788,25 +794,29 @@ private fun FullscreenLyricPlayer(
                 )
             }
         }
-        if (lyricSettingsOpen) {
-            LyricOffsetPanel(
-                state, tokens,
-                onAdjust = onLyricOffsetAdjust,
-                onReset = onLyricOffsetReset,
-                onSave = onLyricOffsetSave,
-            )
-        }
         // fix77 顶部锚定：首行距标题固定26dp起排，不再 weight
         // Box 垂直居中；多余高度由下方 Spacer(weight) 吸收，
         // 落在功能框与控制区之间，控制区钉底
         Spacer(Modifier.height(26.dp))
         // fix99 歌词区弹性+裁切，快捷行与控制行固定底部始终可见
-        Box(
-            modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
-        ) {
-            LyricBlock(state, tokens, centered = true, expanded = true,
-                lyricEffect = appearance.lyricEffect,
-                modifier = Modifier.fillMaxSize())
+        // fix129 歌词前进/后退调整放右侧竖排，与歌词自上而下
+        // 进度方向一致：后退在上、前进在下，歌词区让出右栏
+        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxSize()
+                    .clipToBounds(),
+            ) {
+                LyricBlock(state, tokens, centered = true,
+                    expanded = true,
+                    lyricEffect = appearance.lyricEffect,
+                    modifier = Modifier.fillMaxSize())
+            }
+            if (lyricSettingsOpen) LyricOffsetPanel(
+                state, tokens,
+                onAdjust = onLyricOffsetAdjust,
+                onReset = onLyricOffsetReset,
+                onSave = onLyricOffsetSave,
+            )
         }
         LyricFallbackActions(state, tokens, centered = true,
             onOpenLyricSearch, onUploadLyric)
@@ -868,6 +878,8 @@ private fun LyricOffsetPanel(
     onReset: () -> Unit,
     onSave: () -> Unit,
 ) {
+    // fix129 右侧竖排栏（宽148dp）：后退上/前进下与歌词进度
+    // 自上而下方向一致；实底 dialogSurface 与其他弹窗统一
     var stepMs by rememberSaveable { mutableLongStateOf(1_000L) }
     val hasLyric = state.lyricStatus == LyricStatus.LOADED &&
         state.lyricLines.isNotEmpty()
@@ -880,16 +892,16 @@ private fun LyricOffsetPanel(
             "歌词后退 ${"%.1f".format(-offsetSec)} 秒（延后显示）"
         else -> "偏移 0.0 秒（与歌声同步）"
     }
-    Spacer(Modifier.height(tokens.itemSpacing))
     Column(
-        modifier = Modifier.fillMaxWidth()
-            .heightIn(max = 280.dp)
+        modifier = Modifier.width(148.dp).fillMaxSize()
+            .padding(start = 8.dp)
             .verticalScroll(rememberScrollState())
             .clip(RoundedCornerShape(12.dp))
-            .background(tokens.card, RoundedCornerShape(12.dp))
+            .background(tokens.dialogSurface, RoundedCornerShape(12.dp))
             .border(1.dp, tokens.outline, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             "歌词同步微调", fontSize = tokens.bodySize,
@@ -910,9 +922,9 @@ private fun LyricOffsetPanel(
                 fontSize = tokens.captionSize, color = tokens.primary,
             )
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             listOf(500L to "0.5秒", 1_000L to "1秒", 5_000L to "5秒")
                 .forEach { (ms, label) ->
@@ -924,22 +936,19 @@ private fun LyricOffsetPanel(
                     )
                 }
         }
-        Row(
+        // 竖排方向与歌词进度一致：后退（上）→ 前进（下）
+        OutlinedButton(
+            onClick = { onAdjust(-stepMs) }, enabled = hasLyric,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(
-                onClick = { onAdjust(-stepMs) }, enabled = hasLyric,
-            ) { Text("歌词后退") }
-            OutlinedButton(
-                onClick = { onAdjust(stepMs) }, enabled = hasLyric,
-            ) { Text("歌词前进") }
-        }
-        Row(
+        ) { Text("歌词后退 ↑") }
+        OutlinedButton(
+            onClick = { onAdjust(stepMs) }, enabled = hasLyric,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        ) { Text("歌词前进 ↓") }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             TextButton(onClick = onReset, enabled = hasLyric) {
                 Text("重置为 0")
@@ -965,7 +974,9 @@ private fun PlayerVisualizerStrip(
     demoMode: Boolean,
     coverPalette: CoverPalette? = null,
 ) {
-    if (enabled && (frameSource != null || demoMode)) {
+    // fix129 启用即占位显示：无真实帧源（未授权/会话未就绪）
+    // 也渲染基线+明示，不再整条消失让用户以为没生效
+    if (enabled && heightDp > 0) {
         VisualizerView(
             modifier = Modifier.fillMaxWidth().height(heightDp.dp),
             params = params,
@@ -1398,10 +1409,14 @@ private fun CustomizePanel(
         modifier = Modifier.fillMaxWidth()
             .padding(vertical = tokens.itemSpacing),
         shape = RoundedCornerShape(tokens.cardRadius),
+        // fix129 弹窗实体色与其他弹窗一致：dialogSurface 实底
+        // （fix78 口径），原 tokens.card 在原型玻璃主题仅 5.5%
+        // 白，抽屉透明透出歌词看不清
         colors = CardDefaults.cardColors(
-            containerColor = tokens.card,
+            containerColor = tokens.dialogSurface,
             contentColor = tokens.onSurface,
         ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
@@ -1424,7 +1439,9 @@ private fun CustomizePanel(
             }
             // fix98 动态背景开关从播放详情页移入本面板（详情页
             // 开关行挤出控制行且无说明）；无 MV 时置灰说明
-            val dynamicAvailable = state.hasMv ||
+            // fix129 有当前曲即可开：未加载 MV 时自动搜索候选，
+            // 选定后自动进背景，不再要求先去 MV 页签手动加载
+            val dynamicAvailable = state.title.isNotBlank() ||
                 state.mvState.mode == MvMode.MV_BACKGROUND
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1438,8 +1455,8 @@ private fun CustomizePanel(
                     Text(
                         if (dynamicAvailable)
                             "开启后 MV 作听歌背景静音续播，歌曲出声；" +
-                                "未加载 MV 时先点 MV 选候选，再切回听歌生效"
-                        else "当前歌曲无 MV 来源，动态背景不可用",
+                                "未加载 MV 时自动搜索候选，选定即生效"
+                        else "先播放一首歌，再开启动态背景",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )

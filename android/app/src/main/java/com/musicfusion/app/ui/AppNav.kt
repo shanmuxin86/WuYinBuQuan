@@ -889,6 +889,20 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
         recordAudioGranted = recordAudioGrantedNow
     }
     val audioSessionId by container.playbackAudioSessionId.collectAsState()
+    // fix129 播放页启用可视化即请求录音权限（原只在独立窗口/
+    // 设置入口请求，详情页选频谱柱无权限帧源为 null 整条不显）；
+    // 每次展开播放页最多请求一次，拒绝后不反复弹
+    var vizPermissionAsked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(playerExpanded, visualizerSettings.enabled,
+        recordAudioGranted) {
+        if (!playerExpanded) vizPermissionAsked = false
+        else if (visualizerSettings.enabled && !recordAudioGranted &&
+            !vizPermissionAsked) {
+            vizPermissionAsked = true
+            visualizerPermissionLauncher.launch(
+                android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
     val visualizerFrameSource = rememberVisualizerFrameSource(
         audioSessionId = audioSessionId,
         permissionGranted = recordAudioGranted,

@@ -15,15 +15,15 @@ const test = read("android/app/src/test/java/com/musicfusion/app/player/MvReleva
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.43"') && gradle.includes("?: 443000"),
-  "version 0.4.43/443000");
+ok(gradle.includes('?: "0.4.44"') && gradle.includes("?: 444000"),
+  "version 0.4.44/444000");
 
 // 1) 动态背景开关移出详情页、进可视化面板，无 MV 置灰说明
 ok(!player.includes("DynamicBackgroundRow"),
   "播放详情页不再有动态背景开关行（不挤控制行）");
-ok(player.includes("当前歌曲无 MV 来源，动态背景不可用") &&
+ok(player.includes("自动搜索候选，选定即生效") &&
   player.includes("enabled = dynamicAvailable"),
-  "面板内动态背景开关，无 MV 置灰说明");
+  "面板内动态背景开关，fix129自动搜索候选");
 ok(vm.includes("mode == MvMode.MV_DETAIL") &&
   vm.includes("toggleMvBackground()"),
   "MV 已加载时开开关立即进背景，不再只记偏好没效果");

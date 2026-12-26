@@ -12,12 +12,12 @@ const mvDetail = read("android/app/src/main/java/com/musicfusion/app/ui/MvDetail
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.43"') && gradle.includes("?: 443000"),
-  "version 0.4.43/443000");
+ok(gradle.includes('?: "0.4.44"') && gradle.includes("?: 444000"),
+  "version 0.4.44/444000");
 
 // 歌词区三处（经典/舞台/全屏）均为 weight 弹性分区 + 裁切
 ok((player.match(/Modifier\.fillMaxWidth\(\)\.weight\(1f\)\s*\n?\s*\.clipToBounds\(\)/g) || []).length >= 2 &&
-  player.includes("Modifier.fillMaxWidth().weight(1f).clipToBounds()"),
+  player.includes("Modifier.weight(1f).fillMaxSize()"),
   "经典/舞台/歌词全屏歌词区 weight(1f)+clipToBounds 固定分区");
 ok(!player.includes("minHeightDp") && !player.includes("Spacer(Modifier.weight(1f))"),
   "去掉歌词 minHeight 撑高与 weight Spacer（旧挤出根因）");
@@ -51,9 +51,9 @@ ok(player.includes("maxHeight < 520.dp -> 84.dp") &&
   "矮屏/横屏封面与可视化压缩档，两布局一致");
 
 // 歌词设置面板有界滚动，不挤控制行
-ok(player.includes(".heightIn(max = 280.dp)") &&
+ok(player.includes("width(148.dp)") &&
   player.includes(".verticalScroll(rememberScrollState())"),
-  "歌词同步面板限高280dp内部滚动");
+  "歌词同步面板右侧竖排148dp内部滚动 fix129");
 
 // 同类表面：MV详情视频固定+下方滚动已有，不受影响
 ok(mvDetail.includes("aspectRatio(16f / 9f)") &&
