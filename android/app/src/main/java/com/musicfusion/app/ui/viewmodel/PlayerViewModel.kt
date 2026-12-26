@@ -126,6 +126,9 @@ class PlayerViewModel(
         /** fix80 歌词同步偏移按歌持久化（ms，±30000）。 */
         suspend fun getLyricOffset(trackKey: String): Long = 0
         suspend fun putLyricOffset(trackKey: String, offsetMs: Long) = Unit
+        /** fix154 手动封面（搜索选图/本地上传图片 URI）按歌持久化。 */
+        suspend fun getManualCover(trackKey: String): String? = null
+        suspend fun putManualCover(trackKey: String, cover: String) = Unit
     }
 
     data class ManualLyric(val linesJson: String, val sourceLabel: String)
@@ -217,6 +220,7 @@ class PlayerViewModel(
         // 切歌候选失效：关多候选弹层并取消在途搜索/取链
         closeMvPicker()
         closeLyricPicker()
+        closeCoverPicker()
         // 切歌 MV 失效回纯听歌（同歌同队列，MV 随歌走）
         resetMvForNewTrack()
         // fix128 切歌封面刷新：队列曲目 coverUrl 为空时从
@@ -272,7 +276,127 @@ class PlayerViewModel(
                 it.copy(lyricOffsetMs = savedOffset,
                     lyricOffsetSavedMs = savedOffset)
             }
+            loadManualCover(track)
             loadLyric(track, badge)
+        }
+    }
+
+    /** fix154 手动封面优先于插件/NAS/本地自动封面。 */
+    private suspend fun loadManualCover(track: MergedTrackUi) {
+        val cover = runCatching {
+            lyricCache.getManualCover(lyricTrackKey(track))
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        if (current === track) _state.update {
+            it.copy(coverSource =
+                com.musicfusion.app.ui.theme.CoverSource(cover))
+        }
+    }
+
+    fun openCoverSearch() {
+        val track = current ?: return
+        val keyword = (track.title + " " +
+            track.artists.joinToString(" ")).trim()
+        _coverPicker.value = com.musicfusion.app.ui.CoverPickerUiState(
+            open = true, loading = true, keyword = keyword)
+        searchCovers(keyword)
+    }
+
+    fun closeCoverPicker() {
+        coverPickerGeneration++
+        coverSearchJob?.cancel()
+        coverSearchJob = null
+        if (_coverPicker.value.open) _coverPicker.value =
+            com.musicfusion.app.ui.CoverPickerUiState()
+    }
+
+    /** fix154 跨已启用搜索插件搜带封面的同名候选，去重后点选绑定。 */
+    fun searchCovers(keyword: String) {
+        val track = current ?: return
+        val generation = ++coverPickerGeneration
+        coverSearchJob?.cancel()
+        _coverPicker.update {
+            it.copy(open = true, loading = true, keyword = keyword,
+                candidates = emptyList(), error = null)
+        }
+        coverSearchJob = viewModelScope.launch {
+            val plugins = pluginManager.searchPlugins()
+            if (plugins.isEmpty()) {
+                if (generation == coverPickerGeneration) _coverPicker.update {
+                    it.copy(loading = false,
+                        error = "没有可搜索的插件，请先导入插件，或上传本地图片")
+                }
+                return@launch
+            }
+            val perPlugin = plugins.map { plugin ->
+                async {
+                    val page = withTimeoutOrNull(15_000) {
+                        runCatching { plugin.search(keyword, 1) }.getOrNull()
+                    }
+                    plugin to (page?.tracks ?: emptyList())
+                }
+            }.awaitAll()
+            if (generation != coverPickerGeneration || current !== track)
+                return@launch
+            val seen = mutableSetOf<String>()
+            val candidates = mutableListOf<
+                com.musicfusion.app.ui.CoverCandidateUi>()
+            for ((plugin, tracks) in perPlugin) {
+                val ranked = tracks.filter {
+                    !it.coverUrl.isNullOrBlank()
+                }.sortedByDescending {
+                    it.title.trim().equals(track.title.trim(), true)
+                }.take(3)
+                for (hit in ranked) {
+                    val url = hit.coverUrl!!.trim()
+                    if (!seen.add(url)) continue
+                    candidates += com.musicfusion.app.ui.CoverCandidateUi(
+                        key = plugin.manifest.id + ":" +
+                            hit.platformSongId + ":" + candidates.size,
+                        pluginName = plugin.manifest.name,
+                        title = hit.title,
+                        artistText = hit.artists.joinToString(" / "),
+                        album = hit.album,
+                        coverUrl = url,
+                    )
+                    if (candidates.size >= 24) break
+                }
+                if (candidates.size >= 24) break
+            }
+            _coverPicker.update {
+                it.copy(loading = false, candidates = candidates,
+                    error = if (candidates.isEmpty())
+                        "没有搜到带封面的候选，换个关键词或上传本地图片"
+                    else null)
+            }
+        }
+    }
+
+    fun pickCoverCandidate(
+        candidate: com.musicfusion.app.ui.CoverCandidateUi,
+    ) {
+        val track = current ?: return
+        bindManualCover(track, candidate.coverUrl)
+        closeCoverPicker()
+    }
+
+    /** fix154 上传本地图片：UI 已取持久读权限，存 content URI。 */
+    fun uploadCover(uri: String) {
+        val track = current ?: return
+        if (uri.isBlank()) return
+        bindManualCover(track, uri)
+        closeCoverPicker()
+    }
+
+    private fun bindManualCover(track: MergedTrackUi, cover: String) {
+        if (current === track) _state.update {
+            it.copy(coverSource =
+                com.musicfusion.app.ui.theme.CoverSource(cover),
+                playbackError = null)
+        }
+        viewModelScope.launch {
+            runCatching {
+                lyricCache.putManualCover(lyricTrackKey(track), cover)
+            }
         }
     }
 
@@ -314,6 +438,14 @@ class PlayerViewModel(
         mutableMapOf<String, Pair<LoadedPlugin, PluginTrack>>()
     private var lyricSearchJob: Job? = null
     private var lyricPickerGeneration = 0
+
+    private val _coverPicker = MutableStateFlow(
+        com.musicfusion.app.ui.CoverPickerUiState())
+    /** fix154 封面搜索弹层状态，AppNav 播放页收集渲染。 */
+    val coverPicker: StateFlow<com.musicfusion.app.ui.CoverPickerUiState> =
+        _coverPicker
+    private var coverSearchJob: Job? = null
+    private var coverPickerGeneration = 0
 
     /**
      * 在线候选原始对象（AppNav 下载入库 submit 复用，与频道页同名接口）；
@@ -1161,6 +1293,7 @@ class PlayerViewModel(
         lyricJob?.cancel()
         lyricJob = null
         closeLyricPicker()
+        closeCoverPicker()
         resetMvForNewTrack()
         if (current === track && _state.value.isLoading) return
         current = track

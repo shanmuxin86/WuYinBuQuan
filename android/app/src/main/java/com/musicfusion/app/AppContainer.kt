@@ -932,6 +932,18 @@ class LocalLyricCache(private val database: AppDatabase) :
         )
     }
 
+    // fix154 手动封面存 app_settings（键 cover_manual:<trackKey>，
+    // 值图片 URL 或已授权 content URI），不改表结构
+    override suspend fun getManualCover(trackKey: String): String? =
+        database.settings().get("cover_manual:$trackKey")
+            ?.takeIf { it.isNotBlank() }
+
+    override suspend fun putManualCover(trackKey: String, cover: String) {
+        database.settings().put(
+            com.musicfusion.app.data.db.AppSettingRow(
+                key = "cover_manual:$trackKey", value = cover))
+    }
+
     // fix80 歌词偏移存 app_settings（键 lyric_offset:<trackKey>，
     // 值毫秒数字），不改表结构、覆盖升级保留
     override suspend fun getLyricOffset(trackKey: String): Long =

@@ -11,8 +11,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.66"') && gradle.includes("?: 466000"),
-  "version 0.4.66/466000");
+ok(gradle.includes('?: "0.4.67"') && gradle.includes("?: 467000"),
+  "version 0.4.67/467000");
 const vm = read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/PlayerViewModel.kt");
 ok(vm.includes("private fun resetMvForNewTrack()") &&
    vm.includes("_mvDetail.value = MvDetailUiState()") &&

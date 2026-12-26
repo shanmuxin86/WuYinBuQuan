@@ -156,6 +156,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     val dynamicBackground by
         container.playerViewModel.dynamicBackground.collectAsState()
     val lyricPickerState by container.playerViewModel.lyricPicker.collectAsState()
+    val coverPickerState by container.playerViewModel.coverPicker.collectAsState()
     val serverConfig by container.serverConfigStore.state.collectAsState()
     val syncStatus by container.syncManager.status.collectAsState()
     val syncNasState by container.syncManager.nasState.collectAsState()
@@ -1308,6 +1309,16 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
             onUploadLyric = { name, text ->
                 container.playerViewModel.uploadLyric(name, text)
             },
+            coverPicker = coverPickerState,
+            onOpenCoverSearch = { container.playerViewModel.openCoverSearch() },
+            onCoverSearch = { container.playerViewModel.searchCovers(it) },
+            onPickCoverCandidate = {
+                container.playerViewModel.pickCoverCandidate(it)
+            },
+            onCloseCoverSearch = {
+                container.playerViewModel.closeCoverPicker()
+            },
+            onUploadCover = { container.playerViewModel.uploadCover(it) },
             onLyricOffsetAdjust = {
                 container.playerViewModel.adjustLyricOffset(it)
             },

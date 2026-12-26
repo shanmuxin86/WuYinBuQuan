@@ -1,5 +1,6 @@
 package com.musicfusion.app.ui
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -211,6 +212,23 @@ data class LyricPickerUiState(
     val applyingKey: String? = null,
 )
 
+data class CoverCandidateUi(
+    val key: String,
+    val pluginName: String,
+    val title: String,
+    val artistText: String,
+    val album: String? = null,
+    val coverUrl: String,
+)
+
+data class CoverPickerUiState(
+    val open: Boolean = false,
+    val loading: Boolean = false,
+    val keyword: String = "",
+    val candidates: List<CoverCandidateUi> = emptyList(),
+    val error: String? = null,
+)
+
 enum class PlayMode(val label: String) {
     MUSIC("听歌"),
     MV("MV"), // 二期已启用（当前曲有 MV 来源时可用）
@@ -290,6 +308,13 @@ fun PlayerScreen(
     onCyclePlayOrder: () -> Unit = {},
     /** fix152 添加到歌单（收藏与顺序之间）。 */
     onAddToPlaylist: () -> Unit = {},
+    /** fix154 封面占位加号：搜索候选/上传本地图片。 */
+    coverPicker: CoverPickerUiState = CoverPickerUiState(),
+    onOpenCoverSearch: () -> Unit = {},
+    onCoverSearch: (String) -> Unit = {},
+    onPickCoverCandidate: (CoverCandidateUi) -> Unit = {},
+    onCloseCoverSearch: () -> Unit = {},
+    onUploadCover: (String) -> Unit = {},
 ) {
     val effective = playerStyle.resolve(themeStyle)
     // 两个播放界面：带封面的播放详情页 / 点歌词进入的全屏歌词页
@@ -372,6 +397,7 @@ fun PlayerScreen(
                     onUploadLyric = onUploadLyric,
                     dynamicBackgroundEnabled = dynamicBackgroundEnabled,
                     onDynamicBackgroundChange = onDynamicBackgroundChange,
+                    onOpenCoverSearch = onOpenCoverSearch,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
                     onCyclePlayOrder = onCyclePlayOrder,
@@ -391,6 +417,7 @@ fun PlayerScreen(
                     onUploadLyric = onUploadLyric,
                     dynamicBackgroundEnabled = dynamicBackgroundEnabled,
                     onDynamicBackgroundChange = onDynamicBackgroundChange,
+                    onOpenCoverSearch = onOpenCoverSearch,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
                     onCyclePlayOrder = onCyclePlayOrder,
@@ -402,6 +429,15 @@ fun PlayerScreen(
                 MvBackgroundContainer(mvPlayer) { content() }
             } else {
                 content()
+            }
+            if (coverPicker.open) {
+                CoverSearchDialog(
+                    picker = coverPicker, tokens = tokens,
+                    onSearch = onCoverSearch,
+                    onPick = onPickCoverCandidate,
+                    onClose = onCloseCoverSearch,
+                    onUploadCover = onUploadCover,
+                )
             }
             if (lyricPicker.open) {
                 LyricSearchDialog(
@@ -453,6 +489,7 @@ private fun ClassicPlayer(
     onCyclePlayOrder: () -> Unit = {},
     /** fix152 添加到歌单（收藏与顺序之间）。 */
     onAddToPlaylist: () -> Unit = {},
+    onOpenCoverSearch: () -> Unit = {},
 ) {
     var customizeOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：封面/歌词窗/可视化按可用高度压缩，
@@ -488,7 +525,8 @@ private fun ClassicPlayer(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            CoverEffectView(state, tokens, coverSize, appearance.coverEffect)
+            CoverEffectView(state, tokens, coverSize, appearance.coverEffect,
+                onOpenCoverSearch)
         }
         // fix77 歌词顶部锚定：紧贴封面下方固定间距，不随行数漂移
         Spacer(Modifier.height(tokens.sectionSpacing))
@@ -572,6 +610,7 @@ private fun StagePlayer(
     onCyclePlayOrder: () -> Unit = {},
     /** fix152 添加到歌单（收藏与顺序之间）。 */
     onAddToPlaylist: () -> Unit = {},
+    onOpenCoverSearch: () -> Unit = {},
 ) {
     val gradient = coverPalette?.let { stageGradientFrom(it) }
     // 切歌取色到达后渐变平滑过渡（原直接换色跳变；取色未到时保留
@@ -631,7 +670,8 @@ private fun StagePlayer(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                CoverEffectView(state, tokens, coverSize, appearance.coverEffect)
+                CoverEffectView(state, tokens, coverSize, appearance.coverEffect,
+                onOpenCoverSearch)
             }
             // fix77 歌词顶部锚定：去掉封面与歌词间 weight，固定间距
             Spacer(Modifier.height(tokens.sectionSpacing))
@@ -1043,6 +1083,7 @@ private fun CoverEffectView(
     tokens: MusicFusionTokens,
     size: Dp,
     effect: CoverEffect,
+    onOpenCoverSearch: () -> Unit = {},
 ) {
     if (effect == CoverEffect.HIDDEN) return
     val transition = rememberInfiniteTransition(label = "coverEffect")
@@ -1069,6 +1110,7 @@ private fun CoverEffectView(
             CoverEffect.ORIGINAL -> CoverImage(
                 state.coverSource, state.title, size,
                 modifier = Modifier.size(size),
+                onPlaceholderClick = onOpenCoverSearch,
             )
             CoverEffect.GLOW -> {
                 Box(
@@ -1085,6 +1127,7 @@ private fun CoverEffectView(
                 CoverImage(
                     state.coverSource, state.title, size * 0.86f,
                     modifier = Modifier.size(size * 0.86f), corner = 16.dp,
+                    onPlaceholderClick = onOpenCoverSearch,
                 )
             }
             CoverEffect.VINYL, CoverEffect.DJ -> {
@@ -1112,6 +1155,7 @@ private fun CoverEffectView(
                         modifier = Modifier.size(size * 0.52f)
                             .clip(CircleShape),
                         corner = size * 0.26f,
+                        onPlaceholderClick = onOpenCoverSearch,
                     )
                 }
             }
@@ -1121,6 +1165,7 @@ private fun CoverEffectView(
                     modifier = Modifier.size(size * 0.78f)
                         .align(Alignment.BottomStart),
                     corner = 12.dp,
+                    onPlaceholderClick = onOpenCoverSearch,
                 )
                 Canvas(Modifier.fillMaxSize()) {
                     val horn = Offset(this.size.width * 0.78f, this.size.height * 0.20f)
@@ -1162,6 +1207,7 @@ private fun CoverEffectView(
                             modifier = Modifier.size(size * 0.52f)
                                 .clip(CircleShape),
                             corner = size * 0.26f,
+                            onPlaceholderClick = onOpenCoverSearch,
                         )
                     }
                 }
@@ -1246,6 +1292,128 @@ private fun LyricFallbackActions(
                 modifier = Modifier.clickable { uploadLauncher.launch(arrayOf("*/*")) })
         }
     }
+}
+
+/**
+ * fix154 封面搜索/上传弹层：跨插件候选带缩略图点选绑定，
+ * 或上传本地图片（取持久读权限后存 content URI）。
+ */
+@Composable
+private fun CoverSearchDialog(
+    picker: CoverPickerUiState,
+    tokens: MusicFusionTokens,
+    onSearch: (String) -> Unit,
+    onPick: (CoverCandidateUi) -> Unit,
+    onClose: () -> Unit,
+    onUploadCover: (String) -> Unit,
+) {
+    var keyword by remember(picker.keyword) { mutableStateOf(picker.keyword) }
+    val context = LocalContext.current
+    val uploadLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        onUploadCover(uri.toString())
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("添加封面") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = keyword,
+                        onValueChange = { keyword = it },
+                        label = { Text("歌名 歌手") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = keyword.isNotBlank() && !picker.loading,
+                        onClick = { onSearch(keyword.trim()) },
+                    ) { Text("搜索") }
+                }
+                TextButton(onClick = {
+                    uploadLauncher.launch(arrayOf("image/*"))
+                }) { Text("上传本地图片") }
+                when {
+                    picker.loading -> Text(
+                        "正在跨插件搜索封面…",
+                        fontSize = tokens.bodySize,
+                        color = tokens.onSurfaceMuted,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    picker.error != null -> Text(
+                        picker.error,
+                        fontSize = tokens.bodySize,
+                        color = tokens.onSurfaceMuted,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    picker.candidates.isEmpty() -> Text(
+                        "没有找到封面候选，换个关键词或上传本地图片",
+                        fontSize = tokens.bodySize,
+                        color = tokens.onSurfaceMuted,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(max = 380.dp)
+                            .padding(top = 8.dp),
+                    ) {
+                        items(picker.candidates, key = { it.key }) { cand ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .clickable { onPick(cand) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CoverImage(
+                                    CoverSource(cand.coverUrl), cand.title,
+                                    56.dp, modifier = Modifier.size(56.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        cand.title,
+                                        fontSize = tokens.itemTitleSize,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        listOfNotNull(
+                                            cand.artistText
+                                                .takeIf { it.isNotBlank() },
+                                            cand.album
+                                                ?.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · "),
+                                        fontSize = tokens.captionSize,
+                                        color = tokens.onSurfaceMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "使用 ${cand.pluginName} 的封面",
+                                        fontSize = tokens.captionSize,
+                                        color = tokens.primary,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onClose) { Text("关闭") }
+        },
+    )
 }
 
 /** fix63 歌词搜索弹层：关键词预填歌名+歌手，跨插件候选点选绑定。 */

@@ -6,7 +6,9 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -104,8 +106,15 @@ fun CoverImage(
     size: Dp,
     modifier: Modifier = Modifier,
     corner: Dp = 12.dp,
+    /** fix154 播放页大封面无图/加载失败时中央「+」点按搜索或上传。 */
+    onPlaceholderClick: (() -> Unit)? = null,
 ) {
     val tokens = LocalMusicFusionTokens.current
+    var loadFailed by remember(source.model, source.headers, title) {
+        mutableStateOf(false)
+    }
+    var embeddedChecked by remember(source.model) { mutableStateOf(false) }
+    var embeddedFound by remember(source.model) { mutableStateOf(false) }
     Box(
         // size 参数必须落到布局（此前未用，TvLayout 只传 size 时封面无尺寸）
         modifier = modifier
@@ -117,7 +126,10 @@ fun CoverImage(
         // 占位首字垫底：加载中透出、加载失败（https 升级后源站不支持、
         // NAS 404、断网）时不再是空白块——原实现无 placeholder/error，
         // 失败只剩卡片底色，与取色回落令牌渐变叠加成"整页没封面"观感
-        Text(title.take(1).ifEmpty { "♪" }, color = tokens.onSurfaceMuted)
+        if (onPlaceholderClick == null) {
+            Text(title.take(1).ifEmpty { "♪" },
+                color = tokens.onSurfaceMuted)
+        }
         if (source.isLocalAudioFile) {
             // 本地内嵌封面展示与取色同源解码（原展示层只占位，
             // 出现"舞台已按封面取色、封面框却是首字"的断链观感）
@@ -126,6 +138,8 @@ fun CoverImage(
             }
             LaunchedEffect(source.model) {
                 embedded = (source.model as? File)?.let { loadEmbeddedBitmap(it) }
+                embeddedFound = embedded != null
+                embeddedChecked = true
             }
             embedded?.let { bmp ->
                 Image(
@@ -169,10 +183,23 @@ fun CoverImage(
                             (source.model as? String)
                                 ?.startsWith("https://") == true)
                             retryHttp = true
-                        else failed = true
+                        else { failed = true; loadFailed = true }
                     },
                 )
             }
+        }
+        // fix154 无封面/失败才显中央加号；有图加载中不遮挡、不抢点按
+        val unavailable = source.model == null || loadFailed ||
+            (source.isLocalAudioFile && embeddedChecked && !embeddedFound)
+        if (onPlaceholderClick != null && unavailable) {
+            Text(
+                "+",
+                color = tokens.onSurfaceMuted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onPlaceholderClick() }
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+            )
         }
     }
 }

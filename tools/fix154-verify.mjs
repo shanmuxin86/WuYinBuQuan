@@ -1,0 +1,15 @@
+import assert from "node:assert";import{readFileSync}from"node:fs";import{dirname,join}from"node:path";import{fileURLToPath}from"node:url";
+const r=join(dirname(fileURLToPath(import.meta.url)),"..");const read=p=>readFileSync(join(r,p),"utf8");let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log("ok -",m)};
+ok(read("android/app/build.gradle.kts").includes('?: "0.4.67"')&&read("android/app/build.gradle.kts").includes("?: 467000"),"version 0.4.67/467000");
+const cover=read("android/app/src/main/java/com/musicfusion/app/ui/theme/CoverImage.kt");
+ok(cover.includes("onPlaceholderClick")&&cover.includes('Text(\n                "+"'),"占位中央加号可点");
+ok(cover.includes("loadFailed")&&cover.includes("embeddedFound"),"无图/失败才显加号");
+const player=read("android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt");
+ok(player.includes("CoverSearchDialog")&&player.includes("上传本地图片")&&player.includes("takePersistableUriPermission"),"搜索/上传弹层");
+ok((player.match(/onPlaceholderClick = onOpenCoverSearch/g)||[]).length===5,"五种封面效果同口径");
+const vm=read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/PlayerViewModel.kt");
+ok(vm.includes("fun searchCovers")&&vm.includes("fun uploadCover")&&vm.includes("loadManualCover"),"跨插件搜封面+上传+手动优先");
+ok(read("android/app/src/main/java/com/musicfusion/app/AppContainer.kt").includes("cover_manual:"),"手动封面按歌持久化");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt").includes("onOpenCoverSearch = { container.playerViewModel.openCoverSearch() }"),"AppNav 接线");
+ok(read("docs/decisions.md").includes("fix154"),"decisions fix154");
+console.log(`fix154 verify ${n} checks passed`);
