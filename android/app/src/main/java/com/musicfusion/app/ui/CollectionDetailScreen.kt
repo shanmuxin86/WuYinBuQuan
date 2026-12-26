@@ -50,7 +50,8 @@ import com.musicfusion.app.ui.theme.themeGlowBackground
  * 不默认整单播放。头图/标题/N首·总时长/来源 pill/简介展开，
  * 播放全部/随机播放/收藏歌单/加入队列，歌曲分页全量加载，
  * 每首卡片直达图标：播放列表/歌单/收藏/下载（fix152，
- * 不藏「更多」菜单），MV/K歌文字按钮同行。
+ * 不藏「更多」菜单）；MV/K歌/演奏收进「更多」下拉（fix156，
+ * 用户指定：三项低频入口不占卡片行宽）。
  * 作为全屏单独页渲染（fix46，覆盖发现页页眉），
  * 返回保留发现页滚动位置。
  */
@@ -70,6 +71,7 @@ fun CollectionDetailScreen(
     onEnqueueTrack: (Int) -> Unit,
     onAddToPlaylist: (Int) -> Unit = {},
     onKaraoke: (MergedTrackUi) -> Unit,
+    onPerform: (MergedTrackUi) -> Unit = {},
     onDownload: (MergedTrackUi, DownloadTarget) -> Unit,
     miniPlayerVisible: Boolean = false,
 ) {
@@ -262,6 +264,7 @@ fun CollectionDetailScreen(
                     onEnqueue = { onEnqueueTrack(index) },
                     onAddToPlaylist = { onAddToPlaylist(index) },
                     onKaraoke = { onKaraoke(track) },
+                    onPerform = { onPerform(track) },
                     onDownload = { target -> onDownload(track, target) },
                 )
             }
@@ -300,10 +303,12 @@ private fun DetailTrackRow(
     onEnqueue: () -> Unit,
     onAddToPlaylist: () -> Unit = {},
     onKaraoke: () -> Unit,
+    onPerform: () -> Unit = {},
     onDownload: (DownloadTarget) -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
     var downloadMenuExpanded by remember { mutableStateOf(false) }
+    var moreMenuExpanded by remember { mutableStateOf(false) }
     val hasMv = track.hasMv || track.mvId != null
     val inFlight = DownloadTarget.entries.filter {
         discoverDownloadKey(track, it) in downloadingKeys
@@ -423,10 +428,35 @@ private fun DetailTrackRow(
                     }
                 },
             )
-            TextButton(onClick = onPlayMv, enabled = hasMv) {
-                Text(if (hasMv) "MV" else "MV（无）")
+            // fix156 MV/K歌/演奏收进更多下拉，不占卡片行宽
+            Box {
+                IconButton(onClick = { moreMenuExpanded = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_track_more),
+                        contentDescription = "更多",
+                        tint = tokens.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = moreMenuExpanded,
+                    onDismissRequest = { moreMenuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (hasMv) "MV" else "MV（无）") },
+                        enabled = hasMv,
+                        onClick = { moreMenuExpanded = false; onPlayMv() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("K歌") },
+                        onClick = { moreMenuExpanded = false; onKaraoke() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("演奏") },
+                        onClick = { moreMenuExpanded = false; onPerform() },
+                    )
+                }
             }
-            TextButton(onClick = onKaraoke) { Text("K歌") }
         }
         }
         }

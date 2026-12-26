@@ -1061,6 +1061,7 @@ fun DiscoverScreen(
             onEnqueueTrack = onDetailEnqueueTrack,
             onAddToPlaylist = onDetailAddToPlaylist,
             onKaraoke = onKaraoke,
+            onPerform = onPerform,
             onDownload = onDownload,
             miniPlayerVisible = miniPlayerVisible,
         )

@@ -513,12 +513,13 @@ private fun ClassicPlayer(
         PlayerTopBar(tokens, state, onCollapse, onPlayModeSelected,
             onToggleCustomize = { customizeOpen = !customizeOpen },
             customizeOpen = customizeOpen)
-        Spacer(Modifier.height(tokens.sectionSpacing))
+        // fix156 封面以上整体上移：顶栏下保留 itemSpacing 不重叠
+        Spacer(Modifier.height(tokens.itemSpacing))
         PlayerTitleBlock(state, tokens, muted = tokens.onSurfaceMuted,
             playQuality = playQuality,
             onPlayQualityChange = onPlayQualityChange,
             onSwitchSource = onSwitchSource)
-        Spacer(Modifier.height(tokens.sectionSpacing))
+        Spacer(Modifier.height(tokens.itemSpacing))
         // fix73 封面原位不动，只换呈现效果；可视化已移控制条上方
         // fix99 矮屏/横屏隐藏封面给歌词与控制行让高
         if (availableHeight >= 520.dp) Box(
@@ -656,7 +657,8 @@ private fun StagePlayer(
             PlayerTopBar(tokens, state, onCollapse, onPlayModeSelected,
                 onToggleCustomize = { customizeOpen = !customizeOpen },
                 customizeOpen = customizeOpen)
-            Spacer(Modifier.height(tokens.sectionSpacing))
+            Spacer(Modifier.height(tokens.itemSpacing))
+            // fix156 封面以上整体上移
             PlayerTitleBlock(
                 state, tokens,
                 // 亮封面渐变上令牌 muted 对比度约 1.8:1，用取色派生色
@@ -665,7 +667,7 @@ private fun StagePlayer(
                 onPlayQualityChange = onPlayQualityChange,
                 onSwitchSource = onSwitchSource,
             )
-            Spacer(Modifier.height(tokens.sectionSpacing))
+            Spacer(Modifier.height(tokens.itemSpacing))
             if (availableHeight >= 520.dp) Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -738,10 +740,13 @@ private fun PlayerTitleBlock(
 ) {
   // fix129 标题块自带 Column：歌词全屏放在 Box 里时三行
   // 不再同位重叠（经典/舞台在 Column 里原本靠父级排布）
-  Column(modifier = Modifier.fillMaxWidth()) {
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
     Text(
         state.title,
-        fontSize = titleSize,
+        fontSize = titleSize, lineHeight = titleSize,
         fontWeight = FontWeight.Bold,
         color = tokens.onBackground,
         textAlign = TextAlign.Center,
@@ -751,7 +756,7 @@ private fun PlayerTitleBlock(
     )
     if (state.artistText.isNotBlank()) Text(
         state.artistText,
-        fontSize = artistSize,
+        fontSize = artistSize, lineHeight = artistSize,
         color = muted,
         textAlign = TextAlign.Center,
         maxLines = 1,

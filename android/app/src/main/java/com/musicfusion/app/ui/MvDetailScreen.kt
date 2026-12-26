@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -40,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +53,7 @@ import com.musicfusion.app.player.MvPlayer
 import com.musicfusion.app.ui.theme.CoverImage
 import com.musicfusion.app.ui.theme.CoverSource
 import com.musicfusion.app.ui.theme.LocalMusicFusionTokens
+import com.musicfusion.app.ui.theme.themeGlowBackground
 
 /**
  * fix94 MV 详情页（原型确认版）：三种状态分清——
@@ -119,13 +123,23 @@ fun MvDetailScreen(
 ) {
     val tokens = LocalMusicFusionTokens.current
     var authorPageOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxSize()) {
+    // fix156 父层 Scaffold 已消费状态栏内边距，statusBarsPadding()
+    // 拿到 0，顶栏钻到状态栏下只露下沿被视频遮住（真机图2）；
+    // 改读原始 WindowInsets 高度硬预留，不受消费影响。
+    val statusBarTop = with(LocalDensity.current) {
+        WindowInsets.statusBars.getTop(this).toDp()
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().themeGlowBackground(tokens),
+    ) {
         // 顶栏与听歌详情共用模式切换（听歌|MV|K歌），MV 为当前态
         // fix147 顶栏独占状态栏下方 56dp 安全区并实底，视频区在其后
         // 顺序布局，不得上移遮住返回/听歌/MV/K歌，也不得叠状态栏。
         Box(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding()
-                .height(56.dp).background(tokens.background)
+            modifier = Modifier.fillMaxWidth()
+                .background(tokens.background)
+                .padding(top = statusBarTop)
+                .height(56.dp)
                 .padding(horizontal = tokens.screenPadding),
         ) {
             PlayerTopBar(
@@ -175,7 +189,10 @@ fun MvDetailScreen(
             onEnterTheatre = onEnterTheatre,
         )
         Column(
-            modifier = Modifier.weight(1f)
+            // fix156 标题/歌手/印戳区与下方内容同背景（主题底），
+            // 不再透出视频黑底成黑屏带
+            modifier = Modifier.weight(1f).fillMaxWidth()
+                .background(tokens.background)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = tokens.screenPadding),
         ) {
@@ -326,6 +343,7 @@ private fun MvDetailVideoArea(
     }
     Box(
         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            .clipToBounds()
             .background(Color.Black)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
