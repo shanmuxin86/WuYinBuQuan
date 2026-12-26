@@ -228,6 +228,8 @@ data class HostResponse(
     val status: Int,
     val headers: Map<String, String>,
     val body: String,
+    /** fix138 二进制响应 base64（djuu arraybuffer 魔数探测） */
+    val bodyBase64: String? = null,
 )
 
 /** 单个已加载插件的统一接口（两格式适配器实现）。 */

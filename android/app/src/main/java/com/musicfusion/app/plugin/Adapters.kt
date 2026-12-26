@@ -438,6 +438,17 @@ class MusicFreeAdapter(
               if (typeof r === "string" && r) return { url: r };
             }
             if (cand.url) return { url: cand.url, headers: cand.headers };
+            // fix138 候选自带视频地址字段别名（ytmusic/audius 等
+            // search mv 结果无 mvUrl 方法，地址在候选对象里）
+            for (const k of ["videoUrl","playUrl","mvUrl","streamUrl",
+                             "video_url","play_url"]) {
+              if (cand[k]) return { url: cand[k], headers: cand.headers };
+            }
+            if (Array.isArray(cand.qualities)) {
+              for (const q of cand.qualities) {
+                if (q && q.url) return { url: q.url, headers: cand.headers };
+              }
+            }
             // 兜底：部分插件 getMediaSource 接受 mv/video 质量档，
             // 仅当返回确为视频流（mp4/m3u8）才采信，避免把音频当 MV。
             if (typeof p.getMediaSource === "function") {
@@ -994,6 +1005,14 @@ class MusicFreeAdapter(
 /** fix56 歌词返回形态归一：字符串 LRC / 嵌套 data / 字段别名。 */
 internal fun musicFreeLyricJson(json: String): String? {
     val trimmed = json.trim()
+    // fix138 顶层逐字数组 [{start,text,end}...]（QQ 等结构化
+    // 歌词直返数组）：拼成一行逐字，不把 JSON 原文当歌词显示
+    if (trimmed.startsWith("[")) {
+        val arr = runCatching { JSONArray(trimmed) }.getOrNull()
+        if (arr != null && arr.length() > 0) {
+            return wordsArrayToLinesJson(arr)
+        }
+    }
     if (trimmed.startsWith("\"")) {
         val lrc = runCatching {
             org.json.JSONTokener(trimmed).nextValue() as? String
@@ -1005,6 +1024,31 @@ internal fun musicFreeLyricJson(json: String): String? {
     return musicFreeLyricToLinesJson(raw)
 }
 
+/** fix138 逐字数组 -> 一行 LyricLine JSON（正文为逐字拼接）。 */
+internal fun wordsArrayToLinesJson(words: JSONArray): String? {
+    val ws = JSONArray()
+    val text = StringBuilder()
+    var start = Long.MAX_VALUE
+    var end = 0L
+    for (i in 0 until words.length()) {
+        val w = words.optJSONObject(i) ?: continue
+        val t = w.optString("text")
+        if (t.isEmpty()) continue
+        val wsStart = w.optLong("start", w.optLong("startMs"))
+        val wsEnd = w.optLong("end", w.optLong("endMs"))
+            .takeIf { it > wsStart } ?: wsStart + 500
+        text.append(t)
+        start = minOf(start, wsStart); end = maxOf(end, wsEnd)
+        ws.put(JSONObject().put("text", t)
+            .put("startMs", wsStart).put("endMs", wsEnd))
+    }
+    if (ws.length() == 0) return null
+    return JSONArray().put(JSONObject()
+        .put("startMs", if (start == Long.MAX_VALUE) 0 else start)
+        .put("endMs", end).put("text", text.toString())
+        .put("words", ws)).toString()
+}
+
 /** MusicFree getLyric 结果 -> 统一 LyricLine[] JSON（lines 逐字优先，rawLrc 兜底）。 */
 internal fun musicFreeLyricToLinesJson(raw: JSONObject): String? {
     val lines = raw.optJSONArray("lines")
@@ -1013,14 +1057,30 @@ internal fun musicFreeLyricToLinesJson(raw: JSONObject): String? {
         for (i in 0 until lines.length()) {
             val l = lines.getJSONObject(i)
             val start = l.optLong("start")
+            // fix138 行 text/original 是逐字 JSON 数组字符串时
+            // 解析拼回正文（真机圣诞结歌词乱码根因），words 同步
+            var lineText = l.optString("original").ifBlank {
+                l.optString("text").ifBlank { l.optString("lyric") }
+            }
+            var jsonWords: JSONArray? = null
+            if (lineText.trim().startsWith("[")) {
+                jsonWords = runCatching {
+                    JSONArray(lineText.trim())
+                }.getOrNull()
+                if (jsonWords != null && jsonWords.length() > 0) {
+                    lineText = (0 until jsonWords.length())
+                        .joinToString("") {
+                            jsonWords.optJSONObject(it)
+                                ?.optString("text").orEmpty()
+                        }
+                }
+            }
             val o = JSONObject()
                 .put("startMs", start)
                 .put("endMs", if (l.has("end") && !l.isNull("end")) l.optLong("end") else start + 5000)
-                .put("text", l.optString("original").ifBlank {
-                    l.optString("text").ifBlank { l.optString("lyric") }
-                })
+                .put("text", lineText)
             l.optStringOrNull("translation")?.let { o.put("translation", it) }
-            l.optJSONArray("words")?.let { words ->
+            (l.optJSONArray("words") ?: jsonWords)?.let { words ->
                 val ws = JSONArray()
                 for (j in 0 until words.length()) {
                     val w = words.getJSONObject(j)
@@ -1042,6 +1102,14 @@ internal fun musicFreeLyricToLinesJson(raw: JSONObject): String? {
         ?: raw.optStringOrNull("lyric")
         ?: raw.optStringOrNull("lyrics")
         ?: raw.optStringOrNull("text") ?: return null
+    if (rawLrc.trim().startsWith("[")) {
+        val arr = runCatching {
+            JSONArray(rawLrc.trim())
+        }.getOrNull()
+        if (arr != null && arr.length() > 0) {
+            return wordsArrayToLinesJson(arr)
+        }
+    }
     val parsed = parseLrcToLinesJson(rawLrc,
         raw.optStringOrNull("translation")
             ?: raw.optStringOrNull("tlyric"))

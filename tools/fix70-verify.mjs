@@ -15,7 +15,7 @@ console.log(`fix70 verify ${n} checks ok`);
 const mine=readFileSync(new URL("../android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt",import.meta.url),"utf8");
 const nav=readFileSync(new URL("../android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt",import.meta.url),"utf8");
 const store=readFileSync(new URL("../android/app/src/main/java/com/musicfusion/app/settings/NavSettingsStore.kt",import.meta.url),"utf8");
-ok(mine.includes('"我的曲库"'),"my library entry");
+ok(mine.includes('"我的音乐我做主"'),"my library entry renamed fix138");
 ok(mine.includes("detectDragGesturesAfterLongPress"),"drag reorder");
 ok(mine.includes("设置（固定最后）"),"settings fixed last");
 ok(nav.includes("current = visibleTabs.first()"),"fallback first visible");

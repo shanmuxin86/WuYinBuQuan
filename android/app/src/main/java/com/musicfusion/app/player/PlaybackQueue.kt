@@ -130,6 +130,30 @@ class PlaybackQueue(
 
     private var queue: List<MergedTrackUi> = emptyList()
     private var index: Int = -1
+    /** fix138 播放方式：顺序/随机/单曲循环（播放详情行切换）。 */
+    var playOrder: PlayOrder = PlayOrder.SEQUENTIAL
+        private set
+    fun cyclePlayOrder(): PlayOrder {
+        playOrder = when (playOrder) {
+            PlayOrder.SEQUENTIAL -> PlayOrder.SHUFFLE
+            PlayOrder.SHUFFLE -> PlayOrder.REPEAT_ONE
+            PlayOrder.REPEAT_ONE -> PlayOrder.SEQUENTIAL
+        }
+        return playOrder
+    }
+    /** 队列快照（播放列表弹层）：曲目 + 当前下标。 */
+    fun queueSnapshot(): Pair<List<MergedTrackUi>, Int> = queue to index
+    /** 播放列表点选跳播。 */
+    fun playIndex(i: Int) {
+        if (i !in queue.indices) return
+        autoPausedByCarDisconnect = false
+        index = i; sourceIndex = 0
+        val gen = ++generation
+        stopCurrentImmediately()
+        queue.getOrNull(index)?.let(onTrackLoading)
+        resetHttpRecovery()
+        launchPlay(gen)
+    }
     private var sourceIndex: Int = 0
     // 播放代次：每次 setQueue/next/previous/switchSource 自增，
     // 在途取链回来时若代次已变直接丢弃，防止旧曲取链迟到覆盖新点击
@@ -420,10 +444,17 @@ class PlaybackQueue(
                 if (state == Player.STATE_ENDED) {
                     // 播完清自动暂停标记，重连不凭空重播已播完队列
                     autoPausedByCarDisconnect = false
-                    if (index < queue.lastIndex) next()
-                    // 队列播完：pause 触发下方 playWhenReady 监听
-                    // 归还通话通道路由，不常驻占用 SCO
-                    else player.pause()
+                    // fix138 单曲循环重播本曲；随机跳随机一首；
+                    // 顺序到队尾停（下方 pause）
+                    when {
+                        playOrder == PlayOrder.REPEAT_ONE &&
+                            queue.isNotEmpty() -> playIndex(index)
+                        playOrder == PlayOrder.SHUFFLE &&
+                            queue.size > 1 -> next()
+                        index < queue.lastIndex -> next()
+                        // 队列播完：pause 归还通话通道路由
+                        else -> player.pause()
+                    }
                 }
             }
 
@@ -501,9 +532,20 @@ class PlaybackQueue(
      * 通知栏/媒体会话的 seekToNext 也直接转发到此）。
      */
     fun next() {
-        if (index < queue.lastIndex) {
+        // fix138 随机：跳随机一首（不与当前同首）；单曲循环
+        // 手动下一首仍顺序前进（循环只管播完自动）
+        val target = when {
+            playOrder == PlayOrder.SHUFFLE && queue.size > 1 -> {
+                var r = index
+                while (r == index) r = queue.indices.random()
+                r
+            }
+            index < queue.lastIndex -> index + 1
+            else -> -1
+        }
+        if (target >= 0) {
             autoPausedByCarDisconnect = false
-            index++; sourceIndex = 0
+            index = target; sourceIndex = 0
             val gen = ++generation
             stopCurrentImmediately()
             queue.getOrNull(index)?.let(onTrackLoading)
@@ -861,4 +903,9 @@ class PlaybackQueue(
             else -> null
         }
     }
+}
+
+/** fix138 播放方式。 */
+enum class PlayOrder(val label: String) {
+    SEQUENTIAL("顺序播放"), SHUFFLE("随机播放"), REPEAT_ONE("单曲循环"),
 }

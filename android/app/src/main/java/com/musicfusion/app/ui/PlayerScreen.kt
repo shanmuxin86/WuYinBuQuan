@@ -187,6 +187,8 @@ data class PlayerUiState(
     val loadingLabel: String = "正在取链播放…",
     /** 播放失败原因（全部来源失败时显示，不再静默保留上一首）。 */
     val playbackError: String? = null,
+    /** fix138 播放方式文案（顺序播放/随机播放/单曲循环）。 */
+    val playOrderLabel: String = "顺序播放",
 )
 
 /** 歌词搜索候选（跨插件）：点选后由 ViewModel 取词绑定当前歌曲。 */
@@ -284,6 +286,8 @@ fun PlayerScreen(
         com.musicfusion.app.plugin.QualityTier.STANDARD,
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
+    /** fix138 播放方式切换（顺序/随机/单曲循环）。 */
+    onCyclePlayOrder: () -> Unit = {},
 ) {
     val effective = playerStyle.resolve(themeStyle)
     // 两个播放界面：带封面的播放详情页 / 点歌词进入的全屏歌词页
@@ -346,6 +350,7 @@ fun PlayerScreen(
                     onLyricOffsetSave = onLyricOffsetSave,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
+                    onCyclePlayOrder = onCyclePlayOrder,
                 )
             } else when (effective) {
                 // 圆角/原型风格播放页用经典布局，靠令牌大圆角/配色区分
@@ -366,6 +371,7 @@ fun PlayerScreen(
                     onDynamicBackgroundChange = onDynamicBackgroundChange,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
+                    onCyclePlayOrder = onCyclePlayOrder,
                 )
                 ThemeStyle.STAGE -> StagePlayer(
                     state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
@@ -383,6 +389,7 @@ fun PlayerScreen(
                     onDynamicBackgroundChange = onDynamicBackgroundChange,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
+                    onCyclePlayOrder = onCyclePlayOrder,
                 )
             }
             }
@@ -438,6 +445,7 @@ private fun ClassicPlayer(
         com.musicfusion.app.plugin.QualityTier.STANDARD,
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
+    onCyclePlayOrder: () -> Unit = {},
 ) {
     var customizeOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：封面/歌词窗/可视化按可用高度压缩，
@@ -497,6 +505,7 @@ private fun ClassicPlayer(
             state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
             onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
             controlSettings = playerControlSettings,
+            onCyclePlayOrder = onCyclePlayOrder,
         )
     }
     // fix98 可视化面板改独立浮层（底部抽屉）：不顶动详情内容、
@@ -551,6 +560,7 @@ private fun StagePlayer(
         com.musicfusion.app.plugin.QualityTier.STANDARD,
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
+    onCyclePlayOrder: () -> Unit = {},
 ) {
     val gradient = coverPalette?.let { stageGradientFrom(it) }
     // 切歌取色到达后渐变平滑过渡（原直接换色跳变；取色未到时保留
@@ -638,6 +648,7 @@ private fun StagePlayer(
                 accent = gradient?.lyricActive,
                 muted = gradient?.muted,
                 controlSettings = playerControlSettings,
+                onCyclePlayOrder = onCyclePlayOrder,
                 )
         }
         // fix98 同经典布局：独立浮层，不与详情/歌词混排
@@ -757,6 +768,7 @@ private fun FullscreenLyricPlayer(
         com.musicfusion.app.plugin.QualityTier.STANDARD,
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
+    onCyclePlayOrder: () -> Unit = {},
 ) {
     var lyricSettingsOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：小屏压缩歌词窗，控制区不溢出屏外
@@ -854,6 +866,7 @@ private fun FullscreenLyricPlayer(
             onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
             controlSettings = playerControlSettings,
             showActions = false,
+            onCyclePlayOrder = onCyclePlayOrder,
         )
     }
     }
@@ -1937,6 +1950,8 @@ private fun PlayerControls(
     controlSettings: PlayerControlSettings = PlayerControlSettings(),
     /** 全屏歌词页只留进度与播放控件，隐藏收藏/换源/下载/队列行。 */
     showActions: Boolean = true,
+    /** fix138 播放方式切换。 */
+    onCyclePlayOrder: () -> Unit = {},
 ) {
     val content = tokens.onBackground.copy(alpha = tokens.controlAlpha)
     val accentColor = accent ?: tokens.primary
@@ -2199,6 +2214,33 @@ private fun PlayerControls(
                     contentDescription =
                         if (state.favorite) "已收藏" else "收藏",
                     tint = if (state.favorite) accentColor else content,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            IconButton(
+                onClick = {
+                    // fix138 播放方式：顺序→随机→单曲循环，提示文案
+                    // 用切换后的方式（宿主同步 state 后图标随之变）
+                    onCyclePlayOrder()
+                    showControlHint(
+                        when (state.playOrderLabel) {
+                            "顺序播放" -> "随机播放"
+                            "随机播放" -> "单曲循环"
+                            else -> "顺序播放"
+                        })
+                },
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    painterResource(
+                        when (state.playOrderLabel) {
+                            "随机播放" -> R.drawable.ic_player_shuffle
+                            "单曲循环" -> R.drawable.ic_player_repeat_one
+                            else -> R.drawable.ic_player_repeat
+                        }),
+                    contentDescription = state.playOrderLabel,
+                    tint = if (state.playOrderLabel == "顺序播放")
+                        content else accentColor,
                     modifier = Modifier.size(24.dp),
                 )
             }

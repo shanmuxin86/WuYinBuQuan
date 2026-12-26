@@ -51,6 +51,10 @@ import com.musicfusion.app.ui.tv.TvAmbientScreen
 import com.musicfusion.app.ui.tv.TvNavRail
 import com.musicfusion.app.ui.tv.rememberIsTvDevice
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -137,6 +141,8 @@ private data class PendingDownload(
 private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings) {
     var current by rememberSaveable { mutableStateOf(Tab.DISCOVER) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    /** fix138 播放列表弹层开关。 */
+    var queueOpen by rememberSaveable { mutableStateOf(false) }
     /** 独立可视化窗口（全屏，覆盖播放页；返回键退出）。 */
     var visualizerOpen by rememberSaveable { mutableStateOf(false) }
     /** 歌单详情子页面：非空时曲库页内容区显示详情（返回键回列表）。 */
@@ -887,8 +893,11 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 highlightPluginsNonce++
             },
             onImportLocalBundle = {
-                finishWizard()
-                current = Tab.MINE
+                // fix138 导入后回向导下一步：不 finish、不切页，
+                // wizardOpen 闩锁防插件数>0 后自动弹条件失效
+                // 导致向导消失；文件选择器返回后仍在来源步，
+                // 插件数更新，点下一步继续
+                wizardOpen = true
                 localBundleLauncher.launch(arrayOf("*/*"))
             },
             onImportBackup = {
@@ -1097,7 +1106,9 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         fromDiscover = false)
                 }
             },
-            onOpenQueue = { /* 队列页一期后续步 */ },
+            onOpenQueue = { queueOpen = true },
+            onCyclePlayOrder =
+                container.playerViewModel::cyclePlayOrder,
             onCollapse = { playerExpanded = false },
             lyricPicker = lyricPickerState,
             onOpenLyricSearch = { container.playerViewModel.openLyricSearch() },
@@ -1196,7 +1207,50 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 container.playerViewModel.replayCurrentForQuality()
             },
         )
-        // fix64 MV 选项卡页：实底全屏覆盖播放详情，自动搜索候选
+
+        // fix138 播放列表：队列曲目点选跳播，当前曲高亮
+        if (queueOpen) {
+            val (queueTracks, queueIndex) =
+                container.playerViewModel.queueSnapshot()
+            AlertDialog(
+                onDismissRequest = { queueOpen = false },
+                title = { Text("播放列表（${queueTracks.size} 首）") },
+                text = {
+                    if (queueTracks.isEmpty()) {
+                        Text("队列为空，先点一首歌播放")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 420.dp),
+                        ) {
+                            itemsIndexed(queueTracks) { index, track ->
+                                TextButton(
+                                    onClick = {
+                                        container.playerViewModel
+                                            .playQueueIndex(index)
+                                        queueOpen = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        (if (index == queueIndex)
+                                            "▶ " else "") +
+                                            "${index + 1}. ${track.title}" +
+                                            " · ${track.artistText}",
+                                        maxLines = 1,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { queueOpen = false }) {
+                        Text("关闭")
+                    }
+                },
+            )
+        }        // fix64 MV 选项卡页：实底全屏覆盖播放详情，自动搜索候选
         MusicFusionTheme(
             style = themeSettings.playerStyle.resolve(themeSettings.themeStyle),
             mode = themeSettings.themeMode,
@@ -1935,6 +1989,12 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         container.karaokeViewModel::cycleReverbPreset,
                     onUploadRecording =
                         container.karaokeViewModel::uploadLastRecording,
+                    onBackToMusic = {
+                        // fix138 有当前曲回播放详情，否则回发现
+                        if (playerState.title.isNotBlank())
+                            playerExpanded = true
+                        else current = Tab.DISCOVER
+                    },
                 )
                 Tab.PERFORMANCE -> PerformanceScreen(
                     nasState = nasState,
@@ -2754,6 +2814,12 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         highlightNasNonce = highlightNasNonce,
                         highlightVisualizerNonce = highlightVisualizerNonce,
                         highlightPluginsNonce = highlightPluginsNonce,
+                        onHighlightNonceConsumed = {
+                            // fix138 处理后清零，重进设置不重复弹
+                            highlightNasNonce = 0
+                            highlightVisualizerNonce = 0
+                            highlightPluginsNonce = 0
+                        },
                         onOpenWizard = {
                             wizardDismissed = false
                             wizardOpen = true

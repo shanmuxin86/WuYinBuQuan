@@ -157,7 +157,7 @@ fun LibraryScreen(
         PageHeader(
             nasState = state.nasState,
             onNasStatusClick = onNasStatusClick,
-            title = "我的",
+            title = "我的音乐我做主",
             subtitle = "曲库 · 个人资产与管理",
             searchPlaceholder = "搜索歌单、收藏、本地、NAS",
             searchValue = libraryQuery,

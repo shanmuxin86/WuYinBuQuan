@@ -25,7 +25,7 @@ ok(container.includes('"lyric_offset:$trackKey"'),"offset storage key");
 ok(nav.includes("playerState.positionMs + playerState.lyricOffsetMs"),"desktop lyric same offset");
 ok(nav.includes("onLyricOffsetAdjust")&&nav.includes("onLyricOffsetSave"),"nav wiring");
 // 设备连接：第六入口顺序/搜索/子页/开关/投放
-ok(mine.includes("PLAYBACK, DEVICES, ABOUT"),"sixth entry order");
+ok(mine.includes("PLAYBACK, DEVICES, BACKUP, ABOUT"),"entry order with backup fix138");
 ok(mine.indexOf('Triple(SettingsPage.PLAYBACK')<mine.indexOf('Triple(SettingsPage.DEVICES')&&mine.indexOf('Triple(SettingsPage.DEVICES')<mine.indexOf('Triple(SettingsPage.ABOUT'),"home order playback<devices<about");
 ok(mine.includes('"设备连接"')&&mine.includes("车载蓝牙 · 耳机音箱 · DLNA投放"),"home entry label");
 ok(mine.includes('SettingsEntry("车载蓝牙", "设置 › 设备连接"')&&mine.includes('SettingsEntry("设备投放", "设置 › 设备连接"'),"search entries");

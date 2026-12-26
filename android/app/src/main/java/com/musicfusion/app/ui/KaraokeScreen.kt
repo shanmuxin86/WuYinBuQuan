@@ -221,6 +221,8 @@ fun KaraokeScreen(
     onUploadRecording: () -> Unit = {},
     onStartHostRoom: () -> Unit = {},
     onStopHostRoom: () -> Unit = {},
+    /** fix138 返回听歌（播放详情/发现页由宿主决定）。 */
+    onBackToMusic: () -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
     val cardShape = RoundedCornerShape(tokens.cardRadius)
@@ -239,6 +241,10 @@ fun KaraokeScreen(
         verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
     ) {
             // 六页统一页眉（fix37）：问候+NAS三态+标题+搜歌点歌
+            // fix138 K歌页返回听歌入口（此前只能靠底部菜单猜）
+            TextButton(onClick = onBackToMusic) {
+                Text("‹ 返回听歌", fontSize = tokens.bodySize)
+            }
             PageHeader(
                 nasState = nasState,
                 onNasStatusClick = onNasStatusClick,

@@ -34,10 +34,10 @@ check("Tab 改名 我的/设置", nav.includes('LIBRARY("我的"') &&
   nav.includes('MINE("设置"') && !nav.includes('LIBRARY("曲库"') &&
   !nav.includes('MINE("我的"'));
 // fix37：六页统一页眉标题
-check("页面标题 我的/设置", library.includes('title = "我的"') &&
+check("页面标题 我的音乐我做主/设置(fix138)", library.includes('title = "我的音乐我做主"') &&
   mine.includes('title = "设置"'));
 check("常驻文案同步", mine.includes("设置固定最后") &&
-  mine.includes("我的曲库"));
+  mine.includes("我的音乐我做主"));
 check("引导文案去设置", discover.includes("去「设置」导入 MusicFree 插件") &&
   discoverVm.includes("搜索请到「设置」"));
 

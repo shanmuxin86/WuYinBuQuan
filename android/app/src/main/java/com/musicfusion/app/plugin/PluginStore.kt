@@ -819,6 +819,10 @@ class PluginManager(
                     Regex("(?i)(token|authorization)\\s*[:=]\\s*\\S+"),
                     "$1=***")
             return when {
+                // fix138 suno 等顶层请求 503：人话明示可重试
+                raw.contains("503") ||
+                    raw.contains("status code", ignoreCase = true) ->
+                    "插件服务暂时不可用，稍后重新导入该插件"
                 raw.contains("webdav", ignoreCase = true) ->
                     "WebDAV 暂不支持"
                 raw.contains("TypeError") ||

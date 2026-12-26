@@ -909,11 +909,53 @@ class DiscoverViewModel(
         index: Int,
     ): Pair<com.musicfusion.app.plugin.MvCandidate,
         com.musicfusion.app.plugin.MvUrlResult>? {
-        val (plugin, candidate) = mvSources.getOrNull(index) ?: return null
-        val result = withTimeoutOrNull(15_000) {
-            runCatching { plugin.mvUrl(candidate) }.getOrNull()
-        } ?: return null
-        return candidate to result
+        // fix138 缓存卡先显时 mvSources 尚空/已重排，索引对不上
+        // 就按卡片插件名+标题现拉匹配；本插件取链失败再跨
+        // MV 插件按标题搜候选逐个取链，不直接报无资源
+        val card = _state.value.mvRecommendations.getOrNull(index)
+        val direct = mvSources.getOrNull(index)
+            ?.takeIf { card == null || it.second.title == card.title }
+        val attempts = mutableListOf<Pair<LoadedPlugin,
+            com.musicfusion.app.plugin.MvCandidate>>()
+        if (direct != null) attempts += direct
+        if (card != null) {
+            val owner = pluginManager.searchPlugins()
+                .firstOrNull { it.manifest.name == card.pluginName }
+            if (owner != null && direct?.first != owner) {
+                val fresh = withTimeoutOrNull(20_000) {
+                    runCatching { fetchMvs(owner) }.getOrNull()
+                }.orEmpty()
+                fresh.firstOrNull { it.title == card.title }
+                    ?.let { attempts += owner to it }
+            }
+        }
+        for ((plugin, candidate) in attempts) {
+            val result = withTimeoutOrNull(30_000) {
+                runCatching { plugin.mvUrl(candidate) }.getOrNull()
+            }
+            if (result != null) return candidate to result
+        }
+        val title = card?.title ?: direct?.second?.title ?: return null
+        val synthetic = PluginTrack(
+            platformSongId = "", title = title,
+            artists = listOfNotNull(card?.artistText
+                ?.takeIf { it.isNotBlank() }),
+            album = null, durationMs = null, coverUrl = card?.coverUrl,
+        )
+        for (plugin in pluginManager.mvPlugins()) {
+            if (attempts.any { it.first == plugin }) continue
+            val found = withTimeoutOrNull(20_000) {
+                runCatching { plugin.mvSearch(synthetic, title) }
+                    .getOrNull()
+            }.orEmpty()
+            for (candidate in found.take(3)) {
+                val result = withTimeoutOrNull(30_000) {
+                    runCatching { plugin.mvUrl(candidate) }.getOrNull()
+                }
+                if (result != null) return candidate to result
+            }
+        }
+        return null
     }
 
     // ---- 集合详情页 ----

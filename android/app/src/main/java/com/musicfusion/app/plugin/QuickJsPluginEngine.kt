@@ -583,6 +583,11 @@ class QuickJsRuntime(
                     .put("status", resp.status)
                     .put("headers", JSONObject(resp.headers))
                     .put("body", resp.body)
+                    .apply {
+                        resp.bodyBase64?.let {
+                            put("bodyBase64", it)
+                        }
+                    }
                     .toString()
             }
             asyncFunction<String, String>("delay") { ms ->

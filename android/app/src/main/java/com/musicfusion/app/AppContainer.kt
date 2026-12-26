@@ -1079,8 +1079,17 @@ class HttpHostNetwork : HostNetwork {
                 }
                 val stream = if (status in 200..299) conn.inputStream
                     else conn.errorStream
-                val text = stream?.bufferedReader(Charsets.UTF_8)
-                    ?.use { it.readText() } ?: ""
+                // fix138 读原始字节：文本照旧 UTF-8 解码，
+                // 二进制另带 base64 供 axios arraybuffer
+                // （djuu 取链前 Range 探测音频魔数，旧实现
+                // 文本解码毁字节致全部取链失败）
+                val rawBytes = stream?.use { it.readBytes() }
+                    ?: ByteArray(0)
+                val text = String(rawBytes, Charsets.UTF_8)
+                val bodyBase64 = if (rawBytes.size <= 2_000_000)
+                    android.util.Base64.encodeToString(
+                        rawBytes, android.util.Base64.NO_WRAP)
+                else null
                 val respHeaders: Map<String, String> =
                     conn.headerFields.entries
                         .mapNotNull { (k, v) ->
@@ -1089,7 +1098,7 @@ class HttpHostNetwork : HostNetwork {
                         }
                         .toMap()
                 return@withContext HostResponse(
-                    status, respHeaders, text)
+                    status, respHeaders, text, bodyBase64)
             } finally {
                 conn.disconnect()
             }

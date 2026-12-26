@@ -1287,6 +1287,15 @@ class PlayerViewModel(
     }
 
     /** 手动换源：切到当前曲的下一个来源（同歌同进度由队列保证）。 */
+    /** fix138 播放方式切换并同步播放页图标/文案。 */
+    fun cyclePlayOrder() {
+        val order = queue.cyclePlayOrder()
+        _state.update { it.copy(playOrderLabel = order.label) }
+    }
+    /** fix138 播放列表快照与点选跳播。 */
+    fun queueSnapshot() = queue.queueSnapshot()
+    fun playQueueIndex(index: Int) = queue.playIndex(index)
+
     fun switchSource() {
         val track = current ?: return
         val badge = currentBadge ?: return

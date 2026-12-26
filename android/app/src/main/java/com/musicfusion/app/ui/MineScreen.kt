@@ -176,7 +176,7 @@ data class MineUiState(
 
 /** 设置层级（fix38）：一级目录 + 子页，现有设置项全部保留只归类。 */
 enum class SettingsPage {
-    HOME, UI_NAV, PLUGINS, LIBRARY, PLAYBACK, DEVICES, ABOUT, LEGAL,
+    HOME, UI_NAV, PLUGINS, LIBRARY, PLAYBACK, DEVICES, BACKUP, ABOUT, LEGAL,
 }
 
 @Composable
@@ -257,6 +257,8 @@ fun MineScreen(
     onOpenMyLibrary: () -> Unit = {},
     /** NAS 状态点按直达：nonce 变化时滚动到曲库与存储 NAS 卡并高亮。 */
     highlightNasNonce: Int = 0,
+    /** fix138 nonce 消费回调：处理后清零，防重进设置页重复弹 NAS 配置。 */
+    onHighlightNonceConsumed: () -> Unit = {},
     /** 播放页可视化按钮直达（fix47）：nonce 变化时进界面与导航定位播放可视化卡。 */
     highlightVisualizerNonce: Int = 0,
     /** 打开独立可视化窗口（fix47 入口移至播放可视化设置卡）。 */
@@ -306,7 +308,6 @@ fun MineScreen(
     var expandPlaybackSettingsCard by rememberPersistedExpand("fix135-expandPlaybackSettingsCard")
     var expandAboutVersion by rememberPersistedExpand("fix135-expandAboutVersion")
     var expandLicenseCard by rememberPersistedExpand("fix135-expandLicenseCard")
-    var expandOneKeyBackup by rememberPersistedExpand("fix135-expandOneKeyBackup")
     var showImportFileChooser by remember { mutableStateOf(false) }
     var showConnect by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<InstalledPlugin?>(null) }
@@ -376,18 +377,21 @@ fun MineScreen(
             } else {
                 showConnect = true
             }
+            onHighlightNonceConsumed()
         }
     }
     androidx.compose.runtime.LaunchedEffect(highlightVisualizerNonce) {
         if (highlightVisualizerNonce > 0) {
             settingsPage = SettingsPage.UI_NAV
             highlightItem(sectionBase + 4)
+            onHighlightNonceConsumed()
         }
     }
     androidx.compose.runtime.LaunchedEffect(highlightPluginsNonce) {
         if (highlightPluginsNonce > 0) {
             settingsPage = SettingsPage.PLUGINS
             highlightItem(sectionBase + 1)
+            onHighlightNonceConsumed()
         }
     }
     var settingsQuery by remember { mutableStateOf("") }
@@ -398,16 +402,16 @@ fun MineScreen(
         val keywords: String, val page: SettingsPage, val index: Int,
     )
     val settingsEntries = listOf(
-        SettingsEntry("我的曲库", "设置",
-            "我的曲库 歌单 收藏 本地 NAS 下载",
+        SettingsEntry("我的音乐我做主", "设置",
+            "我的音乐我做主 我的歌单 我的曲库 歌单 收藏 本地 NAS 下载",
             SettingsPage.HOME, sectionBase),
         SettingsEntry("新手向导", "设置",
             "新手向导 首次使用 场景模式 全功能 听歌模式 MV模式 " +
                 "K歌模式 演奏模式 收音机模式 欢迎 配置摘要 重跑",
             SettingsPage.HOME, sectionBase + 1),
-        SettingsEntry("备份与还原", "设置",
+        SettingsEntry("备份与还原", "设置 › 备份与还原",
             "备份 还原 一键备份 一键还原 加密备份 服务器同步 冲突 合并",
-            SettingsPage.HOME, sectionBase + 7),
+            SettingsPage.BACKUP, sectionBase + 1),
         SettingsEntry("底部菜单", "设置 › 界面与导航",
             "底部菜单 我的 MV K歌 演奏 电台 入口开关 导航 默认不显示",
             SettingsPage.UI_NAV, sectionBase + 1),
@@ -514,7 +518,6 @@ fun MineScreen(
                                 settingsPage = entry.page
                                 settingsQuery = ""
                                 if (entry.label == "备份与还原") {
-                                    expandOneKeyBackup = true
                                     highlightItem(entry.index)
                                 } else if (entry.label == "新手向导") {
                                     onOpenWizard()
@@ -565,7 +568,7 @@ fun MineScreen(
                     ) {
                         Column {
                             Text(
-                                "我的曲库",
+                                "我的音乐我做主",
                                 fontSize = tokens.itemTitleSize,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -633,70 +636,36 @@ fun MineScreen(
                 // fix135 备份与还原移到关于之前
                 if (page == SettingsPage.ABOUT) {
             item {
-                // fix133 一键备份与还原（原型定版）：设置一级入口，
-                // 新手向导之下；一键备份=服务器同步+本地加密文件，
-                // 一键还原=加密备份合并导入+服务器同步，冲突明示；
-                // 高级选项保留原插件备份/服务器同步入口不移位
+                // fix138 备份与还原与其它一级项一致：点击进详情页，
+                // 不再伸缩展开（少用且不能乱用，详情页内操作）
                 Card(
-                    modifier = Modifier.fillMaxWidth()
-                        .then(highlightModifier(sectionBase + 7)),
+                    onClick = { settingsPage = SettingsPage.BACKUP },
+                    modifier = Modifier.fillMaxWidth(),
                     shape = cardShape, colors = cardColors,
                 ) {
-                    Column(
-                        modifier = Modifier.padding(tokens.cardPadding),
-                        verticalArrangement =
-                            Arrangement.spacedBy(tokens.itemSpacing),
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(tokens.cardPadding),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment.CenterVertically,
                     ) {
-                        CollapsibleTitle(
-                            "备份与还原", expandOneKeyBackup,
-                            "一键备份 · 一键还原 · 高级选项",
-                        ) { expandOneKeyBackup = !expandOneKeyBackup }
-                        if (expandOneKeyBackup) {
-                        Text(
-                            "一键备份：先同步到服务器，再导出本地加密" +
-                                "备份文件（含插件、订阅与 NAS 设置）；" +
-                                "一键还原：选加密备份合并导入，再与" +
-                                "服务器同步合并，覆盖与待确认冲突会明示。" +
-                                "未连接服务器时只做本地加密备份/还原并明示。",
-                            fontSize = tokens.captionSize,
-                            color = tokens.onSurfaceMuted,
-                        )
-                        Row(
-                            horizontalArrangement =
-                                Arrangement.spacedBy(tokens.itemSpacing),
-                        ) {
-                            Button(
-                                onClick = onOneKeyBackup,
-                                modifier = Modifier.weight(1f),
-                            ) { Text("一键备份", maxLines = 1) }
-                            OutlinedButton(
-                                onClick = onOneKeyRestore,
-                                modifier = Modifier.weight(1f),
-                            ) { Text("一键还原", maxLines = 1) }
+                        Column {
+                            Text(
+                                "备份与还原",
+                                fontSize = tokens.itemTitleSize,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                "一键备份 · 一键还原 · 高级选项",
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                            )
                         }
                         Text(
-                            "高级选项（原入口保留）",
-                            fontSize = tokens.captionSize,
+                            "›", fontSize = tokens.sectionTitleSize,
                             color = tokens.onSurfaceMuted,
                         )
-                        Row(
-                            horizontalArrangement =
-                                Arrangement.spacedBy(tokens.itemSpacing),
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    settingsPage = SettingsPage.PLUGINS
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) { Text("插件备份与还原", maxLines = 1) }
-                            TextButton(
-                                onClick = {
-                                    settingsPage = SettingsPage.LIBRARY
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) { Text("服务器同步", maxLines = 1) }
-                        }
-                        }
                     }
                 }
             }
@@ -2556,6 +2525,86 @@ fun MineScreen(
                 )
             }
         }
+        }
+        if (settingsPage == SettingsPage.BACKUP) {
+        item {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = { settingsPage = SettingsPage.HOME }) {
+                    Text("‹ 返回", fontSize = tokens.bodySize)
+                }
+                Text(
+                    "备份与还原", fontSize = tokens.sectionTitleSize,
+                    fontWeight = FontWeight.Bold, color = tokens.onBackground,
+                )
+            }
+        }
+                // fix133 一键备份与还原（原型定版）：设置一级入口，
+                // 新手向导之下；一键备份=服务器同步+本地加密文件，
+                // 一键还原=加密备份合并导入+服务器同步，冲突明示；
+                // 高级选项保留原插件备份/服务器同步入口不移位
+        item {
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                        .then(highlightModifier(sectionBase + 1)),
+                    shape = cardShape, colors = cardColors,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(tokens.cardPadding),
+                        verticalArrangement =
+                            Arrangement.spacedBy(tokens.itemSpacing),
+                    ) {
+                        Text(
+                            "一键备份与还原",
+                            fontSize = tokens.sectionTitleSize,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "一键备份：先同步到服务器，再导出本地加密" +
+                                "备份文件（含插件、订阅与 NAS 设置）；" +
+                                "一键还原：选加密备份合并导入，再与" +
+                                "服务器同步合并，覆盖与待确认冲突会明示。" +
+                                "未连接服务器时只做本地加密备份/还原并明示。",
+                            fontSize = tokens.captionSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                        Row(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(tokens.itemSpacing),
+                        ) {
+                            Button(
+                                onClick = onOneKeyBackup,
+                                modifier = Modifier.weight(1f),
+                            ) { Text("一键备份", maxLines = 1) }
+                            OutlinedButton(
+                                onClick = onOneKeyRestore,
+                                modifier = Modifier.weight(1f),
+                            ) { Text("一键还原", maxLines = 1) }
+                        }
+                        Text(
+                            "高级选项（原入口保留）",
+                            fontSize = tokens.captionSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                        Row(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(tokens.itemSpacing),
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    settingsPage = SettingsPage.PLUGINS
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text("插件备份与还原", maxLines = 1) }
+                            TextButton(
+                                onClick = {
+                                    settingsPage = SettingsPage.LIBRARY
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text("服务器同步", maxLines = 1) }
+                        }
+                    }
+                }
+            }
         }
         if (settingsPage == SettingsPage.ABOUT) {
         item {
