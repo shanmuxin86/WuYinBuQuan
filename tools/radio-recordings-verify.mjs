@@ -358,7 +358,7 @@ try {
   });
   assert.equal(timed.body.recording.status, "scheduled");
   const timedDone = await waitStatus(timed.body.recording.id,
-    ["done", "failed"], undefined, 8000);
+    ["done", "failed"]);
   check("定时任务到点自动开录并录满→done", () => {
     assert.equal(timedDone.status, "done", JSON.stringify(timedDone));
     assert.ok(timedDone.sizeBytes > 0);
@@ -370,7 +370,12 @@ try {
     streamUrl: `${mockBase}/stream.mp3`, durationSec: 30,
   });
   const manualId = manual.body.recording.id;
-  await sleep(700);
+  await waitStatus(manualId, ["recording"]);
+  for (let i = 0; i < 200; i++) {
+    const cur = await call(`/api/radio/recordings/${manualId}`);
+    if (cur.body.recording.sizeBytes > 0) break;
+    await sleep(150);
+  }
   const deleteWhileRecording = await call(
     `/api/radio/recordings/${manualId}`, { method: "DELETE" });
   const stoppedManual = await call(

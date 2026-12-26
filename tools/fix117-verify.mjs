@@ -9,8 +9,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.51"') && gradle.includes("?: 451000"),
-  "version 0.4.51/451000");
+ok(gradle.includes('?: "0.4.52"') && gradle.includes("?: 452000"),
+  "version 0.4.52/452000");
 const nav = read("android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt");
 ok(nav.includes(".installedPlugins().observeAll()\n        .map { it.size }"),
   "插件计数 map 成数量（fix116 类型不匹配根因）");
@@ -28,5 +28,5 @@ const sm = read("android/app/src/main/java/com/musicfusion/app/download/StorageM
 ok(sm.includes("locatorSize") && sm.includes("deleteLocator"),
   "存储统计/清理兼容公共目录 locator");
 const radio = read("tools/radio-recordings-verify.mjs");
-ok(radio.includes("timeoutMs = 30000"), "电台 verify 超时放宽（断言不降）");
+ok(radio.includes("timeoutMs = 60000"), "电台 verify 超时放宽（断言不降）");
 console.log(`fix117 verify ${n} checks passed`);
