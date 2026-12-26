@@ -14,8 +14,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.49"') && gradle.includes("?: 449000"),
-  "version 0.4.49/449000");
+ok(gradle.includes('?: "0.4.50"') && gradle.includes("?: 450000"),
+  "version 0.4.50/450000");
 const mine = read(
   "android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt");
 ok(mine.includes("import androidx.compose.runtime.key"),
@@ -45,7 +45,7 @@ ok(mine.includes("private fun CollapsibleTitle") &&
    mine.includes('if (expanded) "▾" else "▸"'),
   "板块伸缩标题左侧按钮+标题行点按");
 ok(mine.includes("expandFavPlugins") &&
-   mine.includes("rememberSaveable { mutableStateOf(false) }"),
+   mine.includes('rememberPersistedExpand("fix135-expandFavPlugins")'),
   "常用插件默认收起且状态记住");
 ok(mine.includes("expandChartFav") &&
    mine.includes("if (expandChartFav)"),

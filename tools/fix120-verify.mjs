@@ -9,7 +9,7 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.49"') && gradle.includes("?: 449000"), "version 0.4.49/449000");
+ok(gradle.includes('?: "0.4.50"') && gradle.includes("?: 450000"), "version 0.4.50/450000");
 const ui = "android/app/src/main/java/com/musicfusion/app/ui/";
 const nav = read(ui + "AppNav.kt");
 ok(nav.includes("openDownloadForRecording"), "收藏/歌单下载接线");

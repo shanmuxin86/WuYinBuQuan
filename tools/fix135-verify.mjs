@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+/** fix135：设置一级板块默认收起（含备份与还原）+展开状态记住。 */
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const r = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p) => readFileSync(join(r, p), "utf8");
+let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
+const g = read("android/app/build.gradle.kts");
+ok(g.includes('?: "0.4.50"') && g.includes("?: 450000"), "version 0.4.50/450000");
+const m = read("android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt");
+ok(!/expand\w+ by rememberPersistedExpand/.test(m) === false, "板块展开走持久化");
+ok((m.match(/rememberPersistedExpand\("fix135-/g) || []).length >= 18, "全部板块含备份默认收起记住");
+ok(m.includes("prefs.getBoolean(key, false)"), "默认收起");
+ok(m.includes('putBoolean(key, state.value)'), "展开状态持久记住");
+ok(m.includes('CollapsibleTitle(\n                            "备份与还原", expandOneKeyBackup'), "备份与还原可收起");
+ok(m.includes("if (expandOneKeyBackup)"), "备份内容收起隐藏");
+ok(m.includes('entry.label == "备份与还原"'), "搜索备份自动展开");
+ok(m.indexOf("备份与还原移到关于之前") > m.indexOf("设备连接"), "备份与还原在关于之前");
+console.log(`fix135 verify ${n} checks passed`);

@@ -285,47 +285,28 @@ fun MineScreen(
     val cardColors = CardDefaults.cardColors(
         containerColor = tokens.card, contentColor = tokens.onSurface,
     )
-    // fix111 板块伸缩：仅在线订阅地址与插件清单默认展开，其余默认收起；
-    // rememberSaveable 记住展开状态（旋转/返回不丢）
-    var expandFavPlugins by androidx.compose.runtime.saveable
-        .rememberSaveable { mutableStateOf(false) }
-    var expandChartFav by androidx.compose.runtime.saveable
-        .rememberSaveable { mutableStateOf(false) }
-    var expandSubscription by androidx.compose.runtime.saveable
-        .rememberSaveable { mutableStateOf(true) }
-    var expandProxy by androidx.compose.runtime.saveable
-        .rememberSaveable("fix111-expandProxy") { mutableStateOf(false) }
-    var expandUpdate by androidx.compose.runtime.saveable
-        .rememberSaveable("fix111-expandUpdate") { mutableStateOf(false) }
-    var expandBackup by androidx.compose.runtime.saveable
-        .rememberSaveable("fix111-expandBackup") { mutableStateOf(false) }
-    var expandPluginList by androidx.compose.runtime.saveable
-        .rememberSaveable { mutableStateOf(true) }
-    // fix123 设置各板块伸缩一致（▸/▾ 在标题前，默认展开）
-    var expandNavMenu by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandNavMenu") { mutableStateOf(true) }
-    var expandDiscoverPage by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandDiscoverPage") { mutableStateOf(true) }
-    var expandThemeCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandThemeCard") { mutableStateOf(true) }
-    var expandVisualizerCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandVisualizerCard") { mutableStateOf(true) }
-    var expandPlayerControlCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandPlayerControlCard") { mutableStateOf(true) }
-    var expandNasCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandNasCard") { mutableStateOf(true) }
-    var expandStorageCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandStorageCard") { mutableStateOf(true) }
-    var expandDownloadSettingsCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandDownloadSettingsCard") { mutableStateOf(true) }
-    var expandPlayQualityCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandPlayQualityCard") { mutableStateOf(true) }
-    var expandPlaybackSettingsCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandPlaybackSettingsCard") { mutableStateOf(true) }
-    var expandAboutVersion by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandAboutVersion") { mutableStateOf(true) }
-    var expandLicenseCard by androidx.compose.runtime.saveable
-        .rememberSaveable("fix123-expandLicenseCard") { mutableStateOf(true) }
+    // fix135 设置一级板块默认收起（含备份与还原），展开状态持久记住
+    var expandFavPlugins by rememberPersistedExpand("fix135-expandFavPlugins")
+    var expandChartFav by rememberPersistedExpand("fix135-expandChartFav")
+    var expandSubscription by rememberPersistedExpand("fix135-expandSubscription")
+    var expandProxy by rememberPersistedExpand("fix135-expandProxy")
+    var expandUpdate by rememberPersistedExpand("fix135-expandUpdate")
+    var expandBackup by rememberPersistedExpand("fix135-expandBackup")
+    var expandPluginList by rememberPersistedExpand("fix135-expandPluginList")
+    // fix123 设置各板块伸缩一致（▸/▾ 在标题前）；fix135 默认收起
+    var expandNavMenu by rememberPersistedExpand("fix135-expandNavMenu")
+    var expandDiscoverPage by rememberPersistedExpand("fix135-expandDiscoverPage")
+    var expandThemeCard by rememberPersistedExpand("fix135-expandThemeCard")
+    var expandVisualizerCard by rememberPersistedExpand("fix135-expandVisualizerCard")
+    var expandPlayerControlCard by rememberPersistedExpand("fix135-expandPlayerControlCard")
+    var expandNasCard by rememberPersistedExpand("fix135-expandNasCard")
+    var expandStorageCard by rememberPersistedExpand("fix135-expandStorageCard")
+    var expandDownloadSettingsCard by rememberPersistedExpand("fix135-expandDownloadSettingsCard")
+    var expandPlayQualityCard by rememberPersistedExpand("fix135-expandPlayQualityCard")
+    var expandPlaybackSettingsCard by rememberPersistedExpand("fix135-expandPlaybackSettingsCard")
+    var expandAboutVersion by rememberPersistedExpand("fix135-expandAboutVersion")
+    var expandLicenseCard by rememberPersistedExpand("fix135-expandLicenseCard")
+    var expandOneKeyBackup by rememberPersistedExpand("fix135-expandOneKeyBackup")
     var showImportFileChooser by remember { mutableStateOf(false) }
     var showConnect by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<InstalledPlugin?>(null) }
@@ -426,7 +407,7 @@ fun MineScreen(
             SettingsPage.HOME, sectionBase + 1),
         SettingsEntry("备份与还原", "设置",
             "备份 还原 一键备份 一键还原 加密备份 服务器同步 冲突 合并",
-            SettingsPage.HOME, sectionBase + 2),
+            SettingsPage.HOME, sectionBase + 7),
         SettingsEntry("底部菜单", "设置 › 界面与导航",
             "底部菜单 我的 MV K歌 演奏 电台 入口开关 导航 默认不显示",
             SettingsPage.UI_NAV, sectionBase + 1),
@@ -532,7 +513,10 @@ fun MineScreen(
                             onClick = {
                                 settingsPage = entry.page
                                 settingsQuery = ""
-                                if (entry.label == "新手向导") {
+                                if (entry.label == "备份与还原") {
+                                    expandOneKeyBackup = true
+                                    highlightItem(entry.index)
+                                } else if (entry.label == "新手向导") {
                                     onOpenWizard()
                                 } else {
                                     highlightItem(entry.index)
@@ -632,6 +616,22 @@ fun MineScreen(
                     }
                 }
             }
+            listOf(
+                Triple(SettingsPage.UI_NAV, "界面与导航",
+                    "底部菜单 · 发现页（搜索/继续听/推荐/MV/榜单/最近）· 主题"),
+                Triple(SettingsPage.PLUGINS, "插件与音源",
+                    "音源插件导入 · 启停 · 备份"),
+                Triple(SettingsPage.LIBRARY, "曲库与存储",
+                    "NAS服务器 · 下载设置 · 存储管理"),
+                Triple(SettingsPage.PLAYBACK, "播放",
+                    "在线播放音质 · 省流 · 码率 · 睡眠定时"),
+                Triple(SettingsPage.DEVICES, "设备连接",
+                    "车载蓝牙 · 耳机音箱 · DLNA投放"),
+                Triple(SettingsPage.ABOUT, "关于",
+                    "版本与更新 · 开源许可 · 法律声明"),
+            ).forEach { (page, title, subtitle) ->
+                // fix135 备份与还原移到关于之前
+                if (page == SettingsPage.ABOUT) {
             item {
                 // fix133 一键备份与还原（原型定版）：设置一级入口，
                 // 新手向导之下；一键备份=服务器同步+本地加密文件，
@@ -639,7 +639,7 @@ fun MineScreen(
                 // 高级选项保留原插件备份/服务器同步入口不移位
                 Card(
                     modifier = Modifier.fillMaxWidth()
-                        .then(highlightModifier(sectionBase + 2)),
+                        .then(highlightModifier(sectionBase + 7)),
                     shape = cardShape, colors = cardColors,
                 ) {
                     Column(
@@ -647,11 +647,11 @@ fun MineScreen(
                         verticalArrangement =
                             Arrangement.spacedBy(tokens.itemSpacing),
                     ) {
-                        Text(
-                            "备份与还原",
-                            fontSize = tokens.itemTitleSize,
-                            fontWeight = FontWeight.Medium,
-                        )
+                        CollapsibleTitle(
+                            "备份与还原", expandOneKeyBackup,
+                            "一键备份 · 一键还原 · 高级选项",
+                        ) { expandOneKeyBackup = !expandOneKeyBackup }
+                        if (expandOneKeyBackup) {
                         Text(
                             "一键备份：先同步到服务器，再导出本地加密" +
                                 "备份文件（含插件、订阅与 NAS 设置）；" +
@@ -696,23 +696,11 @@ fun MineScreen(
                                 modifier = Modifier.weight(1f),
                             ) { Text("服务器同步", maxLines = 1) }
                         }
+                        }
                     }
                 }
             }
-            listOf(
-                Triple(SettingsPage.UI_NAV, "界面与导航",
-                    "底部菜单 · 发现页（搜索/继续听/推荐/MV/榜单/最近）· 主题"),
-                Triple(SettingsPage.PLUGINS, "插件与音源",
-                    "音源插件导入 · 启停 · 备份"),
-                Triple(SettingsPage.LIBRARY, "曲库与存储",
-                    "NAS服务器 · 下载设置 · 存储管理"),
-                Triple(SettingsPage.PLAYBACK, "播放",
-                    "在线播放音质 · 省流 · 码率 · 睡眠定时"),
-                Triple(SettingsPage.DEVICES, "设备连接",
-                    "车载蓝牙 · 耳机音箱 · DLNA投放"),
-                Triple(SettingsPage.ABOUT, "关于",
-                    "版本与更新 · 开源许可 · 法律声明"),
-            ).forEach { (page, title, subtitle) ->
+                }
                 item {
                     Card(
                         onClick = { settingsPage = page },
@@ -3309,6 +3297,26 @@ private fun VisualizerSettingsEditor(
 private fun DiscoverSubTitle(title: String) {
     val tokens = LocalMusicFusionTokens.current
     Text(title, fontSize = tokens.bodySize, fontWeight = FontWeight.Bold, color = tokens.primary)
+}
+
+/** fix135 板块展开状态持久化：默认收起，用户展开/收起
+ *  记住到 SharedPreferences，重启/返回不丢。 */
+@Composable
+private fun rememberPersistedExpand(
+    key: String,
+): androidx.compose.runtime.MutableState<Boolean> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember {
+        context.getSharedPreferences(
+            "settings_expand", android.content.Context.MODE_PRIVATE)
+    }
+    val state = androidx.compose.runtime.saveable.rememberSaveable(key) {
+        mutableStateOf(prefs.getBoolean(key, false))
+    }
+    androidx.compose.runtime.LaunchedEffect(state.value) {
+        prefs.edit().putBoolean(key, state.value).apply()
+    }
+    return state
 }
 
 /** fix108 板块伸缩标题：左侧展开/收起按钮，标题行点按切换，
