@@ -1,0 +1,15 @@
+import assert from "node:assert";import{readFileSync}from"node:fs";import{dirname,join}from"node:path";import{fileURLToPath}from"node:url";
+const r=join(dirname(fileURLToPath(import.meta.url)),"..");const read=p=>readFileSync(join(r,p),"utf8");let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log("ok -",m)};
+const g=read("android/app/build.gradle.kts");ok(g.includes('?: "0.4.62"')&&g.includes("?: 462000"),"version 0.4.62/462000");
+const fq=read("android/app/src/main/java/com/musicfusion/app/player/FileQuality.kt");
+ok(fq.includes("高品质 FLAC")&&fq.includes("estimateKbps")&&fq.includes("tierLabel"),"无损格式+码率估算识别");
+const vm=read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/PlayerViewModel.kt");
+ok(vm.includes("badge.bestQuality")&&vm.includes("BadgeKind.ONLINE"),"播放详情NAS/本地标音质");
+ok(read("android/app/src/main/java/com/musicfusion/app/AppContainer.kt").includes("FileQuality"),"本地/NAS队列来源带音质");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverViewModel.kt").split("FileQuality").length>=3,"搜索与集合详情带音质");
+ok(read("android/app/src/main/java/com/musicfusion/app/library/LocalLibrary.kt").includes("METADATA_KEY_BITRATE"),"本地扫描读实际码率");
+ok(read("android/app/src/main/java/com/musicfusion/app/sync/JellyfinClient.kt").includes("MediaSources"),"Jellyfin媒体源识别");
+ok(read("android/app/src/main/java/com/musicfusion/app/sync/SyncManager.kt").includes("nasDuplicateTitle"),"NAS下载去重预检");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt").includes("未重复下载"),"命中提示不重复下载");
+ok(read("docs/decisions.md").includes("fix149"),"decisions 记录 fix149");
+console.log(`fix149 verify ${n} checks passed`);

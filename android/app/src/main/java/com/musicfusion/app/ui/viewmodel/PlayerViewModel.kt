@@ -227,11 +227,15 @@ class PlayerViewModel(
         else track
         _state.update {
             it.copy(title = track.title, artistText = track.artistText,
+                // fix149 在线标实际档；NAS/本地标自动识别音质
                 sourceLabel = badge.label + (actualQuality?.let {
                     " · " +
                         com.musicfusion.app.settings.QualityLogic
                             .label(it)
-                } ?: ""),
+                } ?: badge.bestQuality?.takeIf {
+                    badge.kind != BadgeKind.ONLINE &&
+                        !badge.label.contains(it)
+                }?.let { " · $it" } ?: ""),
                 // fix128 音质下拉数据：具体平台名/实际档/声明档位
                 sourceName = badge.label,
                 actualQuality = actualQuality,

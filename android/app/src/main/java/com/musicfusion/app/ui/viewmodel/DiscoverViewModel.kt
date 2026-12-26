@@ -1289,6 +1289,10 @@ class DiscoverViewModel(
                             ?: "在线音乐"
                         else -> "本地音乐"
                     },
+                    bestQuality = if (src.kind == "online") null
+                    else com.musicfusion.app.player.FileQuality
+                        .label(src.format, src.quality,
+                            src.sizeBytes, row.durationMs),
                     locator = src.locator, sourceId = src.id,
                     pluginId = src.pluginId,
                 )
@@ -1731,6 +1735,9 @@ class DiscoverViewModel(
                             BadgeKind.NAS_FILE else BadgeKind.LOCAL_FILE,
                         label = if (src.kind == "nas_file") "NAS曲库"
                             else "本地音乐",
+                        bestQuality = com.musicfusion.app.player
+                            .FileQuality.label(src.format, src.quality,
+                                src.sizeBytes, row.durationMs),
                         locator = src.locator, sourceId = src.id,
                     )
                 },

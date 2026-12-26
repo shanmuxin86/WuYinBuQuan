@@ -72,6 +72,10 @@ data class JellyfinItem(
     val durationMs: Long? = null,
     val childCount: Int? = null,
     val coverUrl: String? = null,
+    /** fix149 媒体源格式/码率，自动识别音质。 */
+    val format: String? = null,
+    val bitrateKbps: Int? = null,
+    val sizeBytes: Long? = null,
 )
 
 class JellyfinClient(private val config: JellyfinConfig) {
@@ -111,6 +115,13 @@ class JellyfinClient(private val config: JellyfinConfig) {
             SourceBadgeUi(
                 kind = BadgeKind.NAS_FILE,
                 label = config.displayName,
+                bestQuality = if (config.transcodeKbps > 0)
+                    com.musicfusion.app.player.FileQuality
+                        .tierLabel(config.transcodeKbps) + " 转码"
+                else com.musicfusion.app.player.FileQuality.label(
+                    item.format,
+                    item.bitrateKbps?.let { "${it}k" },
+                    item.sizeBytes, item.durationMs),
                 locator = audioStreamUrl(item.id),
                 sourceId = "jellyfin:${item.id}",
             ),
@@ -130,7 +141,7 @@ class JellyfinClient(private val config: JellyfinConfig) {
             "IncludeItemTypes=$includeTypes",
             "SortBy=SortName",
             "Limit=$limit",
-            "Fields=ChildCount,RunTimeTicks",
+            "Fields=ChildCount,RunTimeTicks,MediaSources",
         )
         parentId?.let { params += "ParentId=${enc(it)}" }
         searchTerm?.takeIf { it.isNotBlank() }
@@ -190,6 +201,8 @@ class JellyfinClient(private val config: JellyfinConfig) {
                 ?.let { artists += it }
         }
         val ticks = obj.optLong("RunTimeTicks")
+        val media = obj.optJSONArray("MediaSources")
+            ?.optJSONObject(0)
         return JellyfinItem(
             id = id,
             name = obj.optString("Name").ifBlank { "未命名" },
@@ -201,6 +214,11 @@ class JellyfinClient(private val config: JellyfinConfig) {
                 .takeIf { it >= 0 },
             coverUrl = coverUrl(
                 obj.optString("AlbumId").takeIf { it.isNotBlank() } ?: id),
+            format = media?.optString("Container")
+                ?.takeIf { it.isNotBlank() },
+            bitrateKbps = media?.optLong("Bitrate")
+                ?.takeIf { it > 0 }?.let { (it / 1000).toInt() },
+            sizeBytes = media?.optLong("Size")?.takeIf { it > 0 },
         )
     }
 

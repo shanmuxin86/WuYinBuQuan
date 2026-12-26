@@ -3087,6 +3087,19 @@ private fun downloadTrack(
     }
     container.appScope.launch {
         try {
+            // fix149 NAS下载去重预检：已在NAS曲库直接提示，
+            // 不取链不重复下载；镜像漏检服务端duplicate兜底
+            if (target == DownloadTarget.NAS) {
+                val dup = track.sources.any {
+                    it.kind == com.musicfusion.app.data.BadgeKind.NAS_FILE
+                }.takeIf { it }?.let { track.title }
+                    ?: container.syncManager.nasDuplicateTitle(
+                        track.title, track.artists, track.durationMs)
+                if (dup != null) {
+                    onMessage("NAS 曲库已存在，未重复下载：$dup")
+                    return@launch
+                }
+            }
             // fix89 按选定音质起多档回退链取链：自动换档开
             // 全链（升/降都明示实际音质），关只试选定档；
             // 失败文案带尝试摘要，诊断记插件健康

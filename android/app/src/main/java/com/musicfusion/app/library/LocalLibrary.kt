@@ -32,6 +32,8 @@ data class AudioMeta(
     val album: String? = null,
     val durationMs: Long? = null,
     val isrc: String? = null,
+    /** fix149 文件实际码率 kbps（识别音质用）。 */
+    val bitrateKbps: Int? = null,
 )
 
 /** 元数据读取接口：默认 MediaMetadataRetriever，jaudiotagger 接入后可替换增强。 */
@@ -75,6 +77,10 @@ class RetrieverMetadataReader(private val context: Context) : MetadataReader {
         album = extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
         durationMs = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
             ?.toLongOrNull(),
+        bitrateKbps = extractMetadata(
+            MediaMetadataRetriever.METADATA_KEY_BITRATE)
+            ?.toLongOrNull()?.let { (it / 1000).toInt() }
+            ?.takeIf { it in 32..2000 },
         // ISRC 无标准 METADATA_KEY，jaudiotagger 步补读；此处留空走模糊匹配
         isrc = null,
     )
@@ -227,7 +233,9 @@ class LocalLibraryImporter(
             coverUrl = request.coverUrl,
             kind = if (request.isMv) "mv" else "local_file",
             pluginId = request.pluginId,
-            quality = request.quality,
+            // fix149 实际档优先，文件码率兜底识别
+            quality = request.actualQuality ?: request.quality
+                ?: fileMeta.bitrateKbps?.let { "${it}k" },
             rawJson = request.mvMetaJson,
         )
     }
@@ -269,7 +277,7 @@ class LocalLibraryImporter(
                 kind = kind,
                 locator = locator,
                 pluginId = pluginId,
-                quality = quality,
+                quality = quality ?: meta.bitrateKbps?.let { "${it}k" },
                 rawJson = rawJson,
                 format = format,
                 sizeBytes = sizeBytes,

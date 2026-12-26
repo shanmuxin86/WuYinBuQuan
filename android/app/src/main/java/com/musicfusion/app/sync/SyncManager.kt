@@ -265,6 +265,40 @@ class SyncManager(
         return true
     }
 
+    /**
+     * fix149 NAS下载去重预检：下载前查本地 NAS 镜像
+     * （nas_file 来源），歌名+歌手归一化相同且时长差<=4s
+     * 视为已存在，命中返回已有曲名，调用方不再取链下载。
+     * 镜像未同步到时服务端 duplicate 仍兜底。
+     */
+    suspend fun nasDuplicateTitle(
+        title: String, artists: List<String>, durationMs: Long?,
+    ): String? {
+        fun norm(s: String) = s.lowercase()
+            .replace(Regex("[\\s\\p{Punct}]+"), "")
+        val escaped = title.replace("\\", "\\\\")
+            .replace("%", "\\%").replace("_", "\\_")
+        val rows = runCatching { database.recordings().search(escaped) }
+            .getOrDefault(emptyList())
+        for (row in rows) {
+            if (norm(row.title) != norm(title)) continue
+            val rowArtists = runCatching {
+                val arr = JSONArray(row.artistsJson)
+                (0 until arr.length()).map { arr.optString(it) }
+            }.getOrDefault(emptyList())
+            val artistOk = artists.isEmpty() || rowArtists.isEmpty() ||
+                artists.any { a -> rowArtists.any { norm(it) == norm(a) } }
+            val durationOk = durationMs == null || row.durationMs == null ||
+                kotlin.math.abs(durationMs - row.durationMs) <= 4_000
+            if (!artistOk || !durationOk) continue
+            val hasNas = database.sources().ofRecording(row.id)
+                .any { it.kind == "nas_file" &&
+                    it.availability != "unavailable" }
+            if (hasNas) return row.title
+        }
+        return null
+    }
+
     suspend fun refreshNasDownloads(): Boolean {
         val client = client() ?: return false
         val mirrors = database.downloadTasks().listAll()

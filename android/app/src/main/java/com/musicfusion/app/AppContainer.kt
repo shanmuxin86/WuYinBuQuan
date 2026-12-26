@@ -763,6 +763,10 @@ class AppContainer(context: Context) {
                                 .SourcePriority.localLabel(
                                     src.format, src.quality)
                         },
+                        bestQuality = if (src.kind == "online") null
+                        else com.musicfusion.app.player.FileQuality
+                            .label(src.format, src.quality,
+                                src.sizeBytes, row.durationMs),
                         locator = src.locator,
                         sourceId = src.id,
                     )
