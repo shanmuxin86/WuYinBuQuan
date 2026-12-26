@@ -105,7 +105,10 @@ class DiscoverViewModel(
             }
             fun str(o: JSONObject, k: String): String? =
                 o.optString(k).takeIf { it.isNotBlank() }
-            val playlists = cards("playlists").mapIndexed { i, o ->
+            // fix123 缓存同序：旧缓存按导入序落盘，恢复时按常用优先
+            // 轮次重排（同轮常用在前），首屏不再冷门平台打头
+            val playlists = reorderCachedCards(
+                cards("playlists").mapIndexed { i, o ->
                 com.musicfusion.app.ui.PlaylistCardUi(
                     key = "cache-pl-$i",
                     pluginName = o.optString("plugin"),
@@ -113,7 +116,7 @@ class DiscoverViewModel(
                     coverUrl = str(o, "cover"),
                     playCountText = str(o, "play"),
                 )
-            }
+            }) { it.pluginName }
             // fix121 缓存已是落盘时选定的默认6卡（含常用无榜单时
             // 的补位卡），恢复时不再按常用名过滤，否则补位卡被
             // 滤掉、首屏又只剩2卡；只截前6保三行口径
@@ -126,7 +129,8 @@ class DiscoverViewModel(
                     coverUrl = str(o, "cover"),
                 )
             }
-            val mvs = cards("mvs").mapIndexed { i, o ->
+            val mvs = reorderCachedCards(
+                cards("mvs").mapIndexed { i, o ->
                 com.musicfusion.app.ui.MvCardUi(
                     key = "cache-mv-$i",
                     pluginName = o.optString("plugin"),
@@ -135,7 +139,7 @@ class DiscoverViewModel(
                     coverUrl = str(o, "cover"),
                     durationText = o.optString("duration"),
                 )
-            }
+            }) { it.pluginName }
             if (playlists.isEmpty() && charts.isEmpty() && mvs.isEmpty())
                 return@launch
             _state.update {
@@ -314,12 +318,27 @@ class DiscoverViewModel(
             plugins.joinToString(",") { it.manifest.id } + "|" +
             // fix107 榜单常用变更要重排榜单墙
             sourceSettings.chartFavoritesCustomized + ":" +
-            sourceSettings.chartFavoritePlugins.joinToString(",")
+            sourceSettings.chartFavoritePlugins.joinToString(",") + "|" +
+            // fix123 常用插件变更要重排推荐歌单/MV推荐
+            sourceSettings.favoritesCustomized + ":" +
+            sourceSettings.favoritePlugins.joinToString(",")
         if (onlineJob?.isActive == true && onlineKey == key) return
         onlineKey = key
+        // fix123 推荐歌单/MV推荐常用优先：交错顺序常用插件在前
+        // （默认网易云/QQ/酷狗/汽水/酷我/咪咕/B站，自定义常用
+        // 同序），其余平台随后补位；榜单仍走 ChartPriority 口径
+        val priorityOrder = com.musicfusion.app.settings.SearchPriority
+            .ordered(
+                plugins.map { it.manifest.name },
+                sourceSettings.favoritePlugins,
+                sourceSettings.favoritesCustomized,
+            )
+        val priorityPlugins = plugins.sortedBy {
+            priorityOrder.indexOf(it.manifest.name)
+        }
         _state.update {
             it.copy(
-                onlinePlugins = plugins.map { p -> p.manifest.name },
+                onlinePlugins = priorityPlugins.map { p -> p.manifest.name },
                 selectedOnlinePlugin = selected?.manifest?.name,
                 playlistsLoading = true,
                 chartsLoading = true,
@@ -459,9 +478,10 @@ class DiscoverViewModel(
                                         acc[plugin.manifest.id] =
                                             plugin to sheets
                                         if (onlineKey != key) return@withLock
-                                        val ordered = plugins.mapNotNull {
-                                            acc[it.manifest.id]
-                                        }
+                                        val ordered = priorityPlugins
+                                            .mapNotNull {
+                                                acc[it.manifest.id]
+                                            }
                                         playlistSources = interleave(
                                             ordered.map { (pl, ss) ->
                                                 ss.map { pl to it }
@@ -513,9 +533,10 @@ class DiscoverViewModel(
                                         acc[plugin.manifest.id] =
                                             plugin to mvs
                                         if (onlineKey != key) return@withLock
-                                        val ordered = plugins.mapNotNull {
-                                            acc[it.manifest.id]
-                                        }
+                                        val ordered = priorityPlugins
+                                            .mapNotNull {
+                                                acc[it.manifest.id]
+                                            }
                                         mvSources = interleave(
                                             ordered.map { (pl, ms) ->
                                                 ms.map { pl to it }
@@ -603,6 +624,31 @@ class DiscoverViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * fix123 缓存卡按常用优先重排：保持交错轮次（每插件第 n 张
+     * 为第 n 轮），同轮内常用插件在前、其余补位，不把同插件
+     * 卡片聚成一团。
+     */
+    private fun <T> reorderCachedCards(
+        cards: List<T>,
+        pluginName: (T) -> String,
+    ): List<T> {
+        if (cards.size < 2) return cards
+        val order = com.musicfusion.app.settings.SearchPriority.ordered(
+            cards.map(pluginName).distinct(),
+            sourceSettings.favoritePlugins,
+            sourceSettings.favoritesCustomized,
+        )
+        val seen = mutableMapOf<String, Int>()
+        return cards.map { card ->
+            val name = pluginName(card)
+            val round = seen.getOrDefault(name, 0)
+            seen[name] = round + 1
+            Triple(round, order.indexOf(name), card)
+        }.sortedWith(compareBy({ it.first }, { it.second }))
+            .map { it.third }
     }
 
     private fun <T> interleave(lists: List<List<T>>): List<T> {
@@ -1188,9 +1234,14 @@ class DiscoverViewModel(
                 sourceSettings.chartFavoritePlugins ||
                 settings.chartFavoritesCustomized !=
                 sourceSettings.chartFavoritesCustomized
+        // fix123 常用插件勾选/排序后立即重排推荐歌单/MV推荐
+        val favChanged =
+            settings.favoritePlugins != sourceSettings.favoritePlugins ||
+                settings.favoritesCustomized !=
+                sourceSettings.favoritesCustomized
         sourceSettings = settings
         // fix107 榜单常用勾选/排序后立即重排榜单墙
-        if (chartFavChanged) loadOnlineSection()
+        if (chartFavChanged || favChanged) loadOnlineSection()
         // 全部固定首位，其余按设置顺序
         val visible = buildList {
             if (settings.showAll) add(com.musicfusion.app.ui.DiscoverScope.ALL)

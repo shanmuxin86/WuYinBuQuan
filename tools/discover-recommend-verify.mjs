@@ -49,15 +49,15 @@ check("设置一级目录五类齐全且有序", groupIdx.every((i) => i >= 0) &
   groupIdx.every((v, i) => i === 0 || groupIdx[i - 1] < v));
 check("分组归属：底部菜单+主题在界面与导航子页",
   mine.indexOf("SettingsPage.UI_NAV) {") <
-    mine.indexOf('"底部菜单", fontSize = tokens.sectionTitleSize') &&
-  mine.indexOf('"主题", fontSize = tokens.sectionTitleSize') <
+    mine.indexOf('"底部菜单", expandNavMenu') &&
+  mine.indexOf('"主题", expandThemeCard') <
     mine.indexOf("SettingsPage.PLUGINS) {"));
 check("分组归属：NAS+存储在曲库与存储组",
   mine.indexOf("SettingsPage.LIBRARY) {") <
-    mine.indexOf('"NAS服务器", fontSize = tokens.sectionTitleSize') &&
-  mine.indexOf('"存储管理", fontSize = tokens.sectionTitleSize') <
+    mine.indexOf('"NAS服务器", expandNasCard') &&
+  mine.indexOf('"存储管理", expandStorageCard') <
     mine.indexOf('"播放", fontSize = tokens.sectionTitleSize') &&
-  mine.indexOf('"播放设置", fontSize = tokens.sectionTitleSize') >
+  mine.indexOf('"播放设置", expandPlaybackSettingsCard') >
     mine.indexOf('"播放", fontSize = tokens.sectionTitleSize'));
 
 // 3) 发现页空载推荐分区与空态引导

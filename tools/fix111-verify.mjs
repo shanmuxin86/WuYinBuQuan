@@ -11,8 +11,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.37"') && gradle.includes("?: 437000"),
-  "version 0.4.37/437000");
+ok(gradle.includes('?: "0.4.38"') && gradle.includes("?: 438000"),
+  "version 0.4.38/438000");
 const mine = read(
   "android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt");
 // 默认展开口径
@@ -27,14 +27,14 @@ for (const v of ["expandFavPlugins", "expandChartFav",
 ok(mine.includes('rememberSaveable("fix111-expandProxy")'),
   "新默认覆盖旧伸缩状态");
 // 板块顺序：订阅第一
+// fix123 常用/榜单常用移界面与导航，插件页只留导入启停备份
 const order = ["在线订阅地址", "GitHub 国内加速代理",
-  "一键更新与自动更新", "常用插件（搜索优先）",
-  "榜单常用平台", "插件备份与还原", "插件清单"]
+  "一键更新与自动更新", "插件备份与还原", "插件清单"]
   .map((t) => t === "插件清单"
     ? mine.indexOf('"插件清单",') : mine.indexOf('"' + t));
 ok(order.every((i) => i >= 0) &&
    order.every((v, i) => i === 0 || order[i - 1] < v),
-  "板块顺序 订阅第一/代理/更新/常用/榜单/备份/清单");
+  "板块顺序 订阅第一/代理/更新/备份/清单（常用已移界面与导航）");
 // 备份改名+胶囊卡片
 ok(mine.includes('"插件备份与还原"') &&
    !mine.includes('"插件备份",'),

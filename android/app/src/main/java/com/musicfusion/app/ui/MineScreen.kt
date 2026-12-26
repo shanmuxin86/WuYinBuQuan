@@ -292,6 +292,31 @@ fun MineScreen(
         .rememberSaveable("fix111-expandBackup") { mutableStateOf(false) }
     var expandPluginList by androidx.compose.runtime.saveable
         .rememberSaveable { mutableStateOf(true) }
+    // fix123 设置各板块伸缩一致（▸/▾ 在标题前，默认展开）
+    var expandNavMenu by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandNavMenu") { mutableStateOf(true) }
+    var expandDiscoverPage by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandDiscoverPage") { mutableStateOf(true) }
+    var expandThemeCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandThemeCard") { mutableStateOf(true) }
+    var expandVisualizerCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandVisualizerCard") { mutableStateOf(true) }
+    var expandPlayerControlCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandPlayerControlCard") { mutableStateOf(true) }
+    var expandNasCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandNasCard") { mutableStateOf(true) }
+    var expandStorageCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandStorageCard") { mutableStateOf(true) }
+    var expandDownloadSettingsCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandDownloadSettingsCard") { mutableStateOf(true) }
+    var expandPlayQualityCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandPlayQualityCard") { mutableStateOf(true) }
+    var expandPlaybackSettingsCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandPlaybackSettingsCard") { mutableStateOf(true) }
+    var expandAboutVersion by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandAboutVersion") { mutableStateOf(true) }
+    var expandLicenseCard by androidx.compose.runtime.saveable
+        .rememberSaveable("fix123-expandLicenseCard") { mutableStateOf(true) }
     var showImportFileChooser by remember { mutableStateOf(false) }
     var showConnect by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<InstalledPlugin?>(null) }
@@ -366,7 +391,7 @@ fun MineScreen(
     androidx.compose.runtime.LaunchedEffect(highlightVisualizerNonce) {
         if (highlightVisualizerNonce > 0) {
             settingsPage = SettingsPage.UI_NAV
-            highlightItem(sectionBase + 4)
+            highlightItem(sectionBase + 6)
         }
     }
     androidx.compose.runtime.LaunchedEffect(highlightPluginsNonce) {
@@ -398,14 +423,20 @@ fun MineScreen(
             SettingsPage.UI_NAV, sectionBase + 2),
         SettingsEntry("主题", "设置 › 界面与导航 › 主题与播放控制",
             "主题 风格 颜色 白天 黑夜 强调色 预设 封面效果 留声机 黑胶 打碟 音响 进度条 形状 动态 波浪 流光 绑定 一键组合",
-            SettingsPage.UI_NAV, sectionBase + 3),
+            SettingsPage.UI_NAV, sectionBase + 5),
         SettingsEntry("播放可视化", "设置 › 界面与导航 › 主题与播放控制",
-            "可视化 频谱 波形", SettingsPage.UI_NAV, sectionBase + 4),
+            "可视化 频谱 波形", SettingsPage.UI_NAV, sectionBase + 6),
         SettingsEntry("播放控制", "设置 › 界面与导航 › 主题与播放控制",
             "播放控制 进度条 滑块 时间标签",
-            SettingsPage.UI_NAV, sectionBase + 5),
+            SettingsPage.UI_NAV, sectionBase + 7),
+        SettingsEntry("常用插件", "设置 › 界面与导航",
+            "常用插件 搜索优先 优先顺序 推荐歌单 MV推荐 发现页显示",
+            SettingsPage.UI_NAV, sectionBase + 3),
+        SettingsEntry("榜单常用平台", "设置 › 界面与导航",
+            "榜单常用平台 榜单墙 发现页显示 优先顺序",
+            SettingsPage.UI_NAV, sectionBase + 4),
         SettingsEntry("音源插件", "设置 › 插件与音源",
-            "插件 音源 导入 MusicFree LX 备份 订阅 GitHub Gitee 常用插件 搜索优先 优先顺序 榜单常用平台 " +
+            "插件 音源 导入 MusicFree LX 备份 订阅 GitHub Gitee " +
                 "加速代理 自动更新 一键更新",
             SettingsPage.PLUGINS, sectionBase + 1),
         SettingsEntry("NAS服务器", "设置 › 曲库与存储",
@@ -591,7 +622,7 @@ fun MineScreen(
             }
             listOf(
                 Triple(SettingsPage.UI_NAV, "界面与导航",
-                    "底部菜单 · 发现页 · 主题与播放控制"),
+                    "底部菜单 · 发现页 · 常用插件 · 榜单常用 · 主题与播放控制"),
                 Triple(SettingsPage.PLUGINS, "插件与音源",
                     "音源插件导入 · 启停 · 备份"),
                 Triple(SettingsPage.LIBRARY, "曲库与存储",
@@ -659,10 +690,10 @@ fun MineScreen(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "底部菜单", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "底部菜单", expandNavMenu,
+                    ) { expandNavMenu = !expandNavMenu }
+                    if (expandNavMenu) {
                     Text(
                         "除设置固定最后不可开关外，其余可开关显隐、" +
                             "长按拖放排序（电视左栏同步）；" +
@@ -682,7 +713,8 @@ fun MineScreen(
                         onToggle = onNavTabToggle,
                         onOrderChange = onNavOrderChange,
                     )
-                    NavTabToggleRow("设置（固定最后）", true, enabled = false) {}
+                    NavTabToggleRow("设置（固定最后）", true, enabled = false) {}                    }
+
                 }
             }
         }
@@ -696,10 +728,10 @@ fun MineScreen(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "发现页", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "发现页", expandDiscoverPage,
+                    ) { expandDiscoverPage = !expandDiscoverPage }
+                    if (expandDiscoverPage) {
                     Text(
                         "勾选哪些来源显示在「发现」界面，默认四类全显示；" +
                             "「全部」位置固定并自动绑定勾选来源做聚合搜索，" +
@@ -740,24 +772,134 @@ fun MineScreen(
                     DiscoverSourceEditor(
                         settings = state.discoverSourceSettings,
                         onChange = onDiscoverSourceSettingsChange,
+                    )                    }
+
+                }
+            }
+        }
+        item {
+            // fix123 常用插件移界面与导航（发现显示设置，
+            // 不归插件与音源）；fix106 搜索优先：勾选+拖放排序，
+            // 第一梯队先搜逐个上屏，其余后台补齐
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = cardShape, colors = cardColors,
+            ) {
+                Column(
+                    modifier = Modifier.padding(tokens.cardPadding),
+                    verticalArrangement =
+                        Arrangement.spacedBy(tokens.itemSpacing),
+                ) {
+                    CollapsibleTitle(
+                        "常用插件（搜索优先）", expandFavPlugins,
+                        summary = com.musicfusion.app.settings
+                            .SearchPriority.effectiveFavorites(
+                                state.plugins.filter {
+                                    it.enabled &&
+                                        com.musicfusion.app.plugin
+                                            .PluginCapability.SEARCH in
+                                            it.capabilities
+                                }.map { it.name }.distinct(),
+                                state.discoverSourceSettings
+                                    .favoritePlugins,
+                                state.discoverSourceSettings
+                                    .favoritesCustomized,
+                            ).let {
+                                it.take(3).joinToString("、") +
+                                    if (it.size > 3)
+                                        " 等 ${it.size} 个"
+                                    else "（${it.size} 个）"
+                            },
+                    ) { expandFavPlugins = !expandFavPlugins }
+                    if (expandFavPlugins) {
+                    Text(
+                        "勾选的常用插件聚合搜索时先搜先出结果，" +
+                            "其余插件后台补齐；长按拖放调整优先顺序" +
+                            "（最多 8 个）。未自定义时默认网易云、QQ、" +
+                            "酷狗、汽水等主流平台在前。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
                     )
+                    FavoritePluginsEditor(
+                        names = state.plugins
+                            .filter {
+                                it.enabled &&
+                                    com.musicfusion.app.plugin
+                                        .PluginCapability.SEARCH in
+                                        it.capabilities
+                            }
+                            .map { it.name }.distinct(),
+                        settings = state.discoverSourceSettings,
+                        onChange = onDiscoverSourceSettingsChange,
+                    )
+                    }
+                }
+            }
+        }
+        item {
+            // fix107 榜单常用平台：榜单墙默认三行6个，
+            // 勾选+拖放排序，下拉仍可选长尾平台看全部榜单
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = cardShape, colors = cardColors,
+            ) {
+                Column(
+                    modifier = Modifier.padding(tokens.cardPadding),
+                    verticalArrangement =
+                        Arrangement.spacedBy(tokens.itemSpacing),
+                ) {
+                    CollapsibleTitle(
+                        "榜单常用平台", expandChartFav,
+                        summary = com.musicfusion.app.settings
+                            .ChartPriority.effectiveFavorites(
+                                state.plugins.filter { it.enabled }
+                                    .map { it.name }.distinct(),
+                                state.discoverSourceSettings
+                                    .chartFavoritePlugins,
+                                state.discoverSourceSettings
+                                    .chartFavoritesCustomized,
+                            ).let {
+                                it.take(3).joinToString("、") +
+                                    if (it.size > 3)
+                                        " 等 ${it.size} 个"
+                                    else "（${it.size} 个）"
+                            },
+                    ) { expandChartFav = !expandChartFav }
+                    if (expandChartFav) {
+                    Text(
+                        "发现页榜单默认只显示这几个平台（三行 6 个），" +
+                            "长按拖放调整顺序（最多 6 个）；" +
+                            "榜单下拉仍可选择其他平台看全部榜单。" +
+                            "未自定义时默认网易云、汽水、QQ、酷狗、" +
+                            "酷我、咪咕。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    ChartFavoritesEditor(
+                        names = state.plugins
+                            .filter { it.enabled }
+                            .map { it.name }.distinct(),
+                        settings = state.discoverSourceSettings,
+                        onChange = onDiscoverSourceSettingsChange,
+                    )
+                    }
                 }
             }
         }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 3)),
+                    .then(highlightModifier(sectionBase + 5)),
                 shape = cardShape, colors = cardColors,
             ) {
                 Column(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "主题", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "主题", expandThemeCard,
+                    ) { expandThemeCard = !expandThemeCard }
+                    if (expandThemeCard) {
                     Text(
                         "推荐主题一键搭配，或在下方自由组合风格与颜色",
                         fontSize = tokens.captionSize,
@@ -814,24 +956,25 @@ fun MineScreen(
                         onVisualizerSettingsChange = onVisualizerSettingsChange,
                         onBindingChange = onAppearanceBindingChange,
                         onApplyCombo = onApplyAppearanceCombo,
-                    )
+                    )                    }
+
                 }
             }
         }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 4)),
+                    .then(highlightModifier(sectionBase + 6)),
                 shape = cardShape, colors = cardColors,
             ) {
                 Column(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "播放可视化", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "播放可视化", expandVisualizerCard,
+                    ) { expandVisualizerCard = !expandVisualizerCard }
+                    if (expandVisualizerCard) {
                     Text(
                         "播放页与可视化窗口共用，改动即时保存",
                         fontSize = tokens.captionSize,
@@ -843,24 +986,25 @@ fun MineScreen(
                     )
                     TextButton(onClick = onOpenVisualizer) {
                         Text("打开可视化窗口", color = tokens.primary)
-                    }
+                    }                    }
+
                 }
             }
         }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 5)),
+                    .then(highlightModifier(sectionBase + 7)),
                 shape = cardShape, colors = cardColors,
             ) {
                 Column(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "播放控制", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "播放控制", expandPlayerControlCard,
+                    ) { expandPlayerControlCard = !expandPlayerControlCard }
+                    if (expandPlayerControlCard) {
                     Text(
                         "进度条美化与播放页控件个性化，改动即时保存",
                         fontSize = tokens.captionSize,
@@ -869,7 +1013,8 @@ fun MineScreen(
                     PlayerControlEditor(
                         settings = state.playerControlSettings,
                         onChange = onPlayerControlSettingsChange,
-                    )
+                    )                    }
+
                 }
             }
         }
@@ -1763,114 +1908,6 @@ fun MineScreen(
             }
         }
         item {
-            // fix106 常用插件（搜索优先）：勾选+拖放排序，
-            // 第一梯队先搜逐个上屏，其余后台补齐
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape, colors = cardColors,
-            ) {
-                Column(
-                    modifier = Modifier.padding(tokens.cardPadding),
-                    verticalArrangement =
-                        Arrangement.spacedBy(tokens.itemSpacing),
-                ) {
-                    CollapsibleTitle(
-                        "常用插件（搜索优先）", expandFavPlugins,
-                        summary = com.musicfusion.app.settings
-                            .SearchPriority.effectiveFavorites(
-                                state.plugins.filter {
-                                    it.enabled &&
-                                        com.musicfusion.app.plugin
-                                            .PluginCapability.SEARCH in
-                                            it.capabilities
-                                }.map { it.name }.distinct(),
-                                state.discoverSourceSettings
-                                    .favoritePlugins,
-                                state.discoverSourceSettings
-                                    .favoritesCustomized,
-                            ).let {
-                                it.take(3).joinToString("、") +
-                                    if (it.size > 3)
-                                        " 等 ${it.size} 个"
-                                    else "（${it.size} 个）"
-                            },
-                    ) { expandFavPlugins = !expandFavPlugins }
-                    if (expandFavPlugins) {
-                    Text(
-                        "勾选的常用插件聚合搜索时先搜先出结果，" +
-                            "其余插件后台补齐；长按拖放调整优先顺序" +
-                            "（最多 8 个）。未自定义时默认网易云、QQ、" +
-                            "酷狗、汽水等主流平台在前。",
-                        fontSize = tokens.captionSize,
-                        color = tokens.onSurfaceMuted,
-                    )
-                    FavoritePluginsEditor(
-                        names = state.plugins
-                            .filter {
-                                it.enabled &&
-                                    com.musicfusion.app.plugin
-                                        .PluginCapability.SEARCH in
-                                        it.capabilities
-                            }
-                            .map { it.name }.distinct(),
-                        settings = state.discoverSourceSettings,
-                        onChange = onDiscoverSourceSettingsChange,
-                    )
-                    }
-                }
-            }
-        }
-        item {
-            // fix107 榜单常用平台：榜单墙默认三行6个，
-            // 勾选+拖放排序，下拉仍可选长尾平台看全部榜单
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape, colors = cardColors,
-            ) {
-                Column(
-                    modifier = Modifier.padding(tokens.cardPadding),
-                    verticalArrangement =
-                        Arrangement.spacedBy(tokens.itemSpacing),
-                ) {
-                    CollapsibleTitle(
-                        "榜单常用平台", expandChartFav,
-                        summary = com.musicfusion.app.settings
-                            .ChartPriority.effectiveFavorites(
-                                state.plugins.filter { it.enabled }
-                                    .map { it.name }.distinct(),
-                                state.discoverSourceSettings
-                                    .chartFavoritePlugins,
-                                state.discoverSourceSettings
-                                    .chartFavoritesCustomized,
-                            ).let {
-                                it.take(3).joinToString("、") +
-                                    if (it.size > 3)
-                                        " 等 ${it.size} 个"
-                                    else "（${it.size} 个）"
-                            },
-                    ) { expandChartFav = !expandChartFav }
-                    if (expandChartFav) {
-                    Text(
-                        "发现页榜单默认只显示这几个平台（三行 6 个），" +
-                            "长按拖放调整顺序（最多 6 个）；" +
-                            "榜单下拉仍可选择其他平台看全部榜单。" +
-                            "未自定义时默认网易云、汽水、QQ、酷狗、" +
-                            "酷我、咪咕。",
-                        fontSize = tokens.captionSize,
-                        color = tokens.onSurfaceMuted,
-                    )
-                    ChartFavoritesEditor(
-                        names = state.plugins
-                            .filter { it.enabled }
-                            .map { it.name }.distinct(),
-                        settings = state.discoverSourceSettings,
-                        onChange = onDiscoverSourceSettingsChange,
-                    )
-                    }
-                }
-            }
-        }
-        item {
             // 插件备份：卸载/换机前导出、重装后导入恢复，避免
             // 逐个重新导入。无插件时入口仍显示（导入恢复正是在
             // 空列表时用；导出无插件由 AppNav 提示不写空文件）。
@@ -2147,10 +2184,10 @@ fun MineScreen(
                 shape = cardShape, colors = cardColors,
             ) {
                 Column(modifier = Modifier.padding(tokens.cardPadding)) {
-                    Text(
-                        "NAS服务器", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "NAS服务器", expandNasCard,
+                    ) { expandNasCard = !expandNasCard }
+                    if (expandNasCard) {
                     NasStatusRow(state.nasState, onClick = {
                         if (!state.serverConnected) showConnect = true
                     })
@@ -2188,7 +2225,8 @@ fun MineScreen(
                         TextButton(onClick = { showConnect = true }) {
                             Text("配置NAS服务器")
                         }
-                    }
+                    }                    }
+
                 }
             }
         }
@@ -2202,10 +2240,10 @@ fun MineScreen(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "存储管理", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "存储管理", expandStorageCard,
+                    ) { expandStorageCard = !expandStorageCard }
+                    if (expandStorageCard) {
                     Text(
                         "下载目录：${state.downloadDir.displayLabel}",
                         fontSize = tokens.bodySize,
@@ -2261,7 +2299,8 @@ fun MineScreen(
                                 enabled = storage.failedTaskCount > 0,
                             ) { Text("清理失败记录") }
                         }
-                    }
+                    }                    }
+
                 }
             }
         }
@@ -2275,10 +2314,10 @@ fun MineScreen(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "下载设置", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "下载设置", expandDownloadSettingsCard,
+                    ) { expandDownloadSettingsCard = !expandDownloadSettingsCard }
+                    if (expandDownloadSettingsCard) {
                     Text(
                         "下载默认音质", fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
@@ -2347,7 +2386,8 @@ fun MineScreen(
                             checked = state.qualitySettings.autoDowngrade,
                             onCheckedChange = onAutoDowngradeChange,
                         )
-                    }
+                    }                    }
+
                 }
             }
         }
@@ -2374,11 +2414,10 @@ fun MineScreen(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "在线播放默认音质",
-                        fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "在线播放默认音质", expandPlayQualityCard,
+                    ) { expandPlayQualityCard = !expandPlayQualityCard }
+                    if (expandPlayQualityCard) {
                     QualityChips(
                         state.qualitySettings.playQuality,
                         onPlayQualityChange)
@@ -2390,7 +2429,8 @@ fun MineScreen(
                             "转码选源）也互不影响，三处各管各的。",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
-                    )
+                    )                    }
+
                 }
             }
         }
@@ -2404,10 +2444,10 @@ fun MineScreen(
                     modifier = Modifier.padding(tokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "播放设置", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "播放设置", expandPlaybackSettingsCard,
+                    ) { expandPlaybackSettingsCard = !expandPlaybackSettingsCard }
+                    if (expandPlaybackSettingsCard) {
                     Text(
                         "省流模式（仅影响 NAS 转码选源；本地音乐直放、在线取链不受影响）",
                         fontSize = tokens.captionSize,
@@ -2426,7 +2466,8 @@ fun MineScreen(
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )
-                    SleepTimerChips(state.sleepTimer, onSleepTimer)
+                    SleepTimerChips(state.sleepTimer, onSleepTimer)                    }
+
                 }
             }
         }
@@ -2478,10 +2519,10 @@ fun MineScreen(
                     verticalArrangement =
                         Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "版本与更新", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "版本与更新", expandAboutVersion,
+                    ) { expandAboutVersion = !expandAboutVersion }
+                    if (expandAboutVersion) {
                     Text(
                         "五音不全 · 听歌 / MV / K歌 / 电台融合播放器",
                         fontSize = tokens.bodySize,
@@ -2498,7 +2539,8 @@ fun MineScreen(
                         "更新经 GitHub 发布：github.com/shanmuxin86/WuYinBuQuan",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
-                    )
+                    )                    }
+
                 }
             }
         }
@@ -2513,16 +2555,17 @@ fun MineScreen(
                     verticalArrangement =
                         Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Text(
-                        "开源许可", fontSize = tokens.sectionTitleSize,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    CollapsibleTitle(
+                        "开源许可", expandLicenseCard,
+                    ) { expandLicenseCard = !expandLicenseCard }
+                    if (expandLicenseCard) {
                     Text(
                         "本应用以 GNU AGPL-3.0 许可证开源，按现状提供，" +
                             "不作任何明示或默示担保。源码与许可证全文见" +
                             " GitHub 仓库。",
                         fontSize = tokens.bodySize,
-                    )
+                    )                    }
+
                 }
             }
         }
