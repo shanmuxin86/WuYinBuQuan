@@ -7,6 +7,18 @@ package com.musicfusion.app.settings
  * 插件顺序口径）；用户勾选/拖放后按用户顺序，不强顶回；
  * 恢复默认清掉自定义标记。
  */
+
+/** fix121 默认常用匹配：优先官方名（QQ音乐而非QQDJ），
+ * 其次前缀命中，最后最短包含名；防同词长尾插件抢名额。 */
+internal fun bestDefaultMatch(names: List<String>, key: String): String? {
+    val cands = names.filter { it.contains(key, ignoreCase = true) }
+    return cands.firstOrNull { it.equals(key, true) }
+        ?: cands.firstOrNull { it.equals(key + "音乐", true) }
+        ?: cands.filter { it.startsWith(key, true) }
+            .minByOrNull { it.length }
+        ?: cands.minByOrNull { it.length }
+}
+
 object SearchPriority {
     /** 默认常用匹配词（按序，插件名包含即命中，每词取首个）。 */
     val DEFAULT_FAVORITE_KEYS = listOf(
@@ -19,7 +31,7 @@ object SearchPriority {
     /** 未自定义时按默认词从已装插件名里挑常用（保持默认序）。 */
     fun defaultFavorites(names: List<String>): List<String> =
         DEFAULT_FAVORITE_KEYS.mapNotNull { key ->
-            names.firstOrNull { it.contains(key, ignoreCase = true) }
+            bestDefaultMatch(names, key)
         }.distinct().take(TIER1_MAX)
 
     /**
@@ -77,7 +89,7 @@ object ChartPriority {
     /** 未自定义时按默认词从已装插件名里挑（保持默认序）。 */
     fun defaultFavorites(names: List<String>): List<String> =
         DEFAULT_CHART_KEYS.mapNotNull { key ->
-            names.firstOrNull { it.contains(key, ignoreCase = true) }
+            bestDefaultMatch(names, key)
         }.distinct().take(CHART_MAX)
 
     /** 生效名单：自定义用用户名单（过滤已卸载、去重、封顶 6）。 */

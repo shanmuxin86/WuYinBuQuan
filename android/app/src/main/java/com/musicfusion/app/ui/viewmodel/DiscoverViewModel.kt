@@ -114,16 +114,10 @@ class DiscoverViewModel(
                     playCountText = str(o, "play"),
                 )
             }
-            // fix107 缓存榜单卡只留榜单常用平台（旧缓存长尾不闪现）
-            val chartFavNames = com.musicfusion.app.settings
-                .ChartPriority.effectiveFavorites(
-                    cards("charts").map { it.optString("plugin") },
-                    sourceSettings.chartFavoritePlugins,
-                    sourceSettings.chartFavoritesCustomized,
-                )
-            val charts = cards("charts")
-                .filter { it.optString("plugin") in chartFavNames }
-                .sortedBy { chartFavNames.indexOf(it.optString("plugin")) }
+            // fix121 缓存已是落盘时选定的默认6卡（含常用无榜单时
+            // 的补位卡），恢复时不再按常用名过滤，否则补位卡被
+            // 滤掉、首屏又只剩2卡；只截前6保三行口径
+            val charts = cards("charts").take(6)
                 .mapIndexed { i, o ->
                 com.musicfusion.app.ui.ChartCardUi(
                     key = "cache-ch-$i",
@@ -397,7 +391,19 @@ class DiscoverViewModel(
                                             }
                                         chartSources =
                                             favSources + extraSources
-                                        val favCount = favSources.size
+                                        // fix121 默认模式常用平台无榜单/
+                                        // 取链失败时从其余平台补位到6卡
+                                        // （真机曾只剩汽水+QQDJ 2卡+更多51）；
+                                        // 自定义名单尊重用户勾选数不补位；
+                                        // 总数不足6按实际数
+                                        val favCount =
+                                            if (sourceSettings
+                                                .chartFavoritesCustomized)
+                                                favSources.size
+                                            else minOf(
+                                                com.musicfusion.app.settings
+                                                    .ChartPriority.CHART_MAX,
+                                                chartSources.size)
                                         val fresh = chartSources
                                             .mapIndexed { i, (pl, c) ->
                                                 chartCardUi(i, pl, c)

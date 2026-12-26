@@ -52,6 +52,18 @@ class SearchPriorityTest {
         assertEquals(listOf("插件3", "插件1"), fav.take(2))
     }
 
+    @Test fun chartDefaultPrefersOfficialNameOverDj() {
+        // fix121 QQDJ 在名单靠前也不能抢 QQ音乐名额
+        val all = listOf("QQDJ", "汽水音乐", "QQ音乐", "网易云电台",
+            "网易云音乐")
+        assertEquals(
+            listOf("网易云音乐", "汽水音乐", "QQ音乐"),
+            ChartPriority.defaultFavorites(all),
+        )
+        assertEquals("QQ音乐",
+            SearchPriority.defaultFavorites(all)[1])
+    }
+
     @Test fun orderedFavoritesFirst() {
         assertEquals(
             "网易云音乐",
