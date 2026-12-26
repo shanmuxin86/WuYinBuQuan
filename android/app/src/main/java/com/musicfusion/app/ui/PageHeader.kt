@@ -59,6 +59,8 @@ fun PageHeader(
     searchActionLabel: String = "搜索",
     /** 标题行右侧附加动作（如电台页「添加流地址」）。 */
     trailing: @Composable () -> Unit = {},
+    /** fix153 标题前附加动作（如我的音乐我做主返回设置图标）。 */
+    leading: @Composable () -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
     var showInfo by remember { mutableStateOf(false) }
@@ -73,6 +75,7 @@ fun PageHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false),
             ) {
+                leading()
                 Text(
                     title, fontSize = (tokens.titleSize.value + 5).sp,
                     fontWeight = FontWeight.ExtraBold,

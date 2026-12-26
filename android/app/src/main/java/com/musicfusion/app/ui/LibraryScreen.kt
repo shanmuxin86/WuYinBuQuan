@@ -17,6 +17,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.musicfusion.app.R
 import com.musicfusion.app.data.db.DownloadTaskRow
 import com.musicfusion.app.data.db.PlaylistRow
 import com.musicfusion.app.data.db.RecordingRow
@@ -85,6 +88,8 @@ fun LibraryScreen(
     state: LibraryUiState,
     /** NAS 状态/提示卡点按：跳设置曲库与存储配置位置并高亮。 */
     onNasStatusClick: () -> Unit,
+    /** fix153 标题前返回设置图标。 */
+    onBackToSettings: () -> Unit = {},
     onPlayLocal: (RecordingRow) -> Unit,
     onOpenPlaylist: (PlaylistRow) -> Unit,
     onRetryDownload: (DownloadTaskRow) -> Unit,
@@ -161,7 +166,20 @@ fun LibraryScreen(
             nasState = state.nasState,
             onNasStatusClick = onNasStatusClick,
             title = "我的音乐我做主",
-            subtitle = "曲库 · 个人资产与管理",
+            leading = {
+                IconButton(
+                    onClick = onBackToSettings,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        painter = androidx.compose.ui.res
+                            .painterResource(R.drawable.ic_tab_settings),
+                        contentDescription = "返回设置",
+                        tint = tokens.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            },
             searchPlaceholder = "搜索歌单、收藏、本地、NAS",
             searchValue = libraryQuery,
             onSearchValueChange = { libraryQuery = it },

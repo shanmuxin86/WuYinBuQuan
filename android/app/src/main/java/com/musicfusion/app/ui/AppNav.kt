@@ -1960,6 +1960,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                 playerExpanded = true
                             },
                             onNasStatusClick = onNasStatusClick,
+                            onBackToSettings = { current = Tab.MINE },
                             onNasTabShown = {
                                 scope.launch {
                                     container.syncManager.refreshNasLibrary()
