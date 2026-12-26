@@ -97,6 +97,9 @@ class PlaybackQueue(
         com.musicfusion.app.plugin.PluginResolveBehavior = {
             com.musicfusion.app.plugin.PluginResolveBehavior.UNKNOWN
         },
+    /** fix150 来源耗尽时跨插件自动补源（收藏单来源无源可换）。 */
+    private val rescueSources: suspend (MergedTrackUi) ->
+        List<SourceBadgeUi> = { emptyList() },
 ) {
     /** 启动前台服务用 applicationContext，避免持有 Activity 引用。 */
     private val appContext: Context = context.applicationContext
@@ -162,6 +165,7 @@ class PlaybackQueue(
         launchPlay(gen)
     }
     private var sourceIndex: Int = 0
+    private var rescueTriedFor: String? = null
     // 播放代次：每次 setQueue/next/previous/switchSource 自增，
     // 在途取链回来时若代次已变直接丢弃，防止旧曲取链迟到覆盖新点击
     // （真机回归：点新歌却仍显示/播放上一首）。
@@ -662,6 +666,8 @@ class PlaybackQueue(
             }
             sourceIndex++
             launchPlay(++generation)
+        } else if (tryRescue(track)) {
+            // fix150 自动补到其他插件来源，继续换源播放
         } else {
             // 来源耗尽只上报不自动跳下一首：静默跳歌会让播放页
             // 与用户点击的歌曲不一致且无任何提示（真机回归）。
@@ -670,8 +676,43 @@ class PlaybackQueue(
         }
     }
 
+    /** fix150 手动换源但只有一个来源时也自动补源。 */
+    fun rescueCurrent(): Boolean {
+        val track = queue.getOrNull(index) ?: return false
+        rescueTriedFor = null
+        return tryRescue(track)
+    }
+
+    /** fix150 补源一次：成功把新来源并入当前曲并起播下一来源。 */
+    private fun tryRescue(track: MergedTrackUi): Boolean {
+        val key = track.recordingId ?: track.title
+        if (rescueTriedFor == key) return false
+        if (track.sources.none { it.kind == BadgeKind.ONLINE }) return false
+        rescueTriedFor = key
+        val gen = ++generation
+        onSourceFallback(track, "当前来源不可用，正在自动换其他来源…")
+        playJob?.cancel()
+        playJob = scope.launch {
+            val extra = runCatching { rescueSources(track) }
+                .getOrDefault(emptyList())
+                .filter { b -> track.sources.none { it.locator == b.locator } }
+            if (gen != generation) return@launch
+            if (extra.isEmpty()) {
+                onAllSourcesFailed(track,
+                    "播放失败：当前来源返回试听/权限提示片段，" +
+                        "其他来源也没找到这首歌")
+            } else {
+                val updated = track.copy(sources = track.sources + extra)
+                queue = queue.toMutableList().also { it[index] = updated }
+                sourceIndex = track.sources.size
+                playCurrent(gen)
+            }
+        }
+        return true
+    }
+
     private suspend fun playCurrent(gen: Int, resumeMs: Long = 0) {
-        val track = queue.getOrNull(index) ?: return
+        var track = queue.getOrNull(index) ?: return
         var lastError: String? = null
         // 逐个来源尝试：取链成功才交给 ExoPlayer，失败直接下一来源
         while (sourceIndex <= track.sources.lastIndex) {
@@ -740,6 +781,31 @@ class PlaybackQueue(
                         .build())
                 player.prepare()
                 refreshAudioSessionId()
+                // fix150 在线来源先等媒体时长就绪再出声：插件
+                // 跨源兜底可能返回酷我等平台的试听/权限提示
+                // 短片段（十几秒），时长远短于歌曲即判该来源
+                // 失败，清直链缓存并自动换源/补源，不播提示语音。
+                if (badge.kind == BadgeKind.ONLINE &&
+                    (track.durationMs ?: 0) >= 90_000L) {
+                    var waited = 0L
+                    while (waited < 4_000L && gen == generation &&
+                        player.playbackState != Player.STATE_READY &&
+                        player.playbackState != Player.STATE_ENDED) {
+                        delay(100); waited += 100
+                    }
+                    if (gen != generation) return
+                    if (ShortClipLogic.isPromptClip(
+                            track.durationMs, player.duration)) {
+                        urlCache.remove(
+                            badge.locator + "|" + playQuality())
+                        if (prefetched?.locator == badge.locator)
+                            prefetched = null
+                        stopCurrentImmediately()
+                        lastError = "${badge.label} 返回试听/权限提示片段"
+                        sourceIndex++
+                        continue
+                    }
+                }
                 if (resumeMs > 0) player.seekTo(resumeMs)
                 switchingTrack = false
                 player.play()
@@ -763,7 +829,7 @@ class PlaybackQueue(
         }
         switchingTrack = false
         refreshPhoneMusicRoute()
-        if (gen == generation) {
+        if (gen == generation && !tryRescue(track)) {
             onAllSourcesFailed(
                 track,
                 "播放失败：${lastError ?: "所有来源均不可用"}",

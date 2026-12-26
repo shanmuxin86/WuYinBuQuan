@@ -95,6 +95,9 @@ fun LibraryScreen(
     onRemoveFavorite: (RecordingRow) -> Unit = {},
     /** fix120 收藏行直接下载（在线来源取链存本机/NAS）。 */
     onDownloadTrack: (RecordingRow) -> Unit = {},
+    onAddFavoriteToPlaylist: (RecordingRow) -> Unit = {},
+    onEnqueueRecording: (RecordingRow) -> Unit = {},
+    onFavoriteRecording: (RecordingRow) -> Unit = {},
     /** NAS 选项卡显示时回调（fix45 拉服务端曲库刷新镜像）。 */
     onNasTabShown: () -> Unit = {},
     onJellyfinCategory: (JellyfinCategory) -> Unit = {},
@@ -272,6 +275,12 @@ fun LibraryScreen(
                                 onAction = { onRemoveFavorite(track) },
                                 downloadLabel = "下载",
                                 onDownload = { onDownloadTrack(track) },
+                                addToPlaylistLabel = "加歌单",
+                                onAddToPlaylist = {
+                                    onAddFavoriteToPlaylist(track)
+                                },
+                                onEnqueue = { onEnqueueRecording(track) },
+                                onFavorite = { onFavoriteRecording(track) },
                             )
                         }
                     }
@@ -287,7 +296,15 @@ fun LibraryScreen(
                             }
                         }
                         items(visibleLocal, key = { "local-" + it.id }) { track ->
-                            TrackRow(track, stampLabel = "本地音乐") { onPlayLocal(track) }
+                            TrackRow(
+                                track, stampLabel = "本地音乐",
+                                addToPlaylistLabel = "加歌单",
+                                onAddToPlaylist = {
+                                    onAddFavoriteToPlaylist(track)
+                                },
+                                onEnqueue = { onEnqueueRecording(track) },
+                                onFavorite = { onFavoriteRecording(track) },
+                            ) { onPlayLocal(track) }
                         }
                     }
                     LibraryTab.NAS -> {
@@ -344,6 +361,16 @@ fun LibraryScreen(
                                 TrackRow(
                                     track,
                                     stampLabel = "五音不全服务器",
+                                    addToPlaylistLabel = "加歌单",
+                                    onAddToPlaylist = {
+                                        onAddFavoriteToPlaylist(track)
+                                    },
+                                    onEnqueue = {
+                                        onEnqueueRecording(track)
+                                    },
+                                    onFavorite = {
+                                        onFavoriteRecording(track)
+                                    },
                                 ) { onPlayLocal(track) }
                             }
                         }
@@ -656,6 +683,10 @@ private fun TrackRow(
     onAction: (() -> Unit)? = null,
     downloadLabel: String? = null,
     onDownload: (() -> Unit)? = null,
+    addToPlaylistLabel: String? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onEnqueue: (() -> Unit)? = null,
+    onFavorite: (() -> Unit)? = null,
     onPlay: () -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
@@ -690,6 +721,12 @@ private fun TrackRow(
                         Text(downloadLabel)
                     }
                 }
+                if (addToPlaylistLabel != null &&
+                    onAddToPlaylist != null) {
+                    TextButton(onClick = onAddToPlaylist) {
+                        Text(addToPlaylistLabel)
+                    }
+                }
                 if (actionLabel != null && onAction != null) {
                     TextButton(onClick = onAction) { Text(actionLabel) }
                 }
@@ -699,6 +736,16 @@ private fun TrackRow(
                     it, fontSize = tokens.captionSize,
                     color = tokens.onSurfaceMuted,
                 )
+            }
+            if (onEnqueue != null || onFavorite != null) {
+                Row {
+                    onEnqueue?.let {
+                        TextButton(onClick = it) { Text("加队列") }
+                    }
+                    onFavorite?.let {
+                        TextButton(onClick = it) { Text("收藏") }
+                    }
+                }
             }
         }
         }

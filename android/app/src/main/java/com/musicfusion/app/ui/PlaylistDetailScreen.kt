@@ -49,6 +49,9 @@ fun PlaylistDetailScreen(
     onMoveTrack: (RecordingRow, Int) -> Unit,
     onAddTrack: (RecordingRow) -> Unit,
     onRename: (String) -> Unit,
+    onEnqueueTrack: (RecordingRow) -> Unit = {},
+    onFavoriteTrack: (RecordingRow) -> Unit = {},
+    onAddTrackToPlaylist: (RecordingRow) -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
     val cardShape = RoundedCornerShape(tokens.cardRadius)
@@ -153,6 +156,15 @@ fun PlaylistDetailScreen(
                         TextButton(onClick = { onDownloadTrack(track) }) {
                             Text("下载")
                         }
+                        TextButton(onClick = { onEnqueueTrack(track) }) {
+                            Text("加队列")
+                        }
+                        TextButton(onClick = { onFavoriteTrack(track) }) {
+                            Text("收藏")
+                        }
+                        TextButton(
+                            onClick = { onAddTrackToPlaylist(track) },
+                        ) { Text("加歌单") }
                         TextButton(onClick = { pendingRemove = track }) {
                             Text("移除")
                         }

@@ -421,6 +421,7 @@ class AppContainer(context: Context) {
         resolveBehaviorOf = { pluginId ->
             pluginHealthStore.behaviorOf(pluginId)
         },
+        rescueSources = { track -> discoverViewModel.rescueSources(track) },
     )
 
     init {
@@ -627,6 +628,78 @@ class AppContainer(context: Context) {
             added++
         }
         return added
+    }
+
+    /** fix150 列表行收藏切换（本地/NAS/最近/歌单详情）。 */
+    suspend fun toggleFavoriteRecording(recordingId: String): Boolean {
+        val dao = database.favorites()
+        val exists = dao.listAll().any {
+            it.userId == "local" && it.recordingId == recordingId
+        }
+        if (exists) dao.remove("local", recordingId)
+        else dao.add(
+            com.musicfusion.app.data.db.FavoriteRow(
+                userId = "local", recordingId = recordingId,
+                createdAt = java.time.Instant.now().toString(),
+            ),
+        )
+        return !exists
+    }
+
+    /** fix150 单曲添加到歌单（收藏行/推荐歌单每首）：去重追加。 */
+    suspend fun addRecordingToPlaylist(
+        playlistId: String, recordingId: String,
+    ): Boolean {
+        val dao = database.playlists()
+        if (dao.byId(playlistId) == null) return false
+        val items = dao.itemsOf(playlistId)
+        if (items.any { it.recordingId == recordingId }) return true
+        dao.upsertItem(
+            com.musicfusion.app.data.db.PlaylistItemRow(
+                playlistId = playlistId, recordingId = recordingId,
+                position = (items.maxOfOrNull { it.position } ?: -1) + 1,
+                addedAt = java.time.Instant.now().toString(),
+            ),
+        )
+        dao.touch(playlistId, java.time.Instant.now().toString())
+        return true
+    }
+
+    /** fix150 在线单曲添加到歌单：先物化来源再加入。 */
+    suspend fun addTrackToPlaylist(
+        playlistId: String, track: MergedTrackUi,
+    ): Boolean {
+        val recordingId = track.recordingId ?: run {
+            val badge = track.sources.firstOrNull {
+                it.kind == BadgeKind.ONLINE
+            } ?: return false
+            val now = java.time.Instant.now().toString()
+            val onlineId = "online:" + badge.locator
+            if (database.recordings().byId(onlineId) == null) {
+                database.recordings().upsert(
+                    RecordingRow(
+                        id = onlineId, title = track.title,
+                        artistsJson = org.json.JSONArray(track.artists)
+                            .toString(),
+                        album = track.album,
+                        durationMs = track.durationMs,
+                        coverUrl = track.coverUrl,
+                        createdAt = now, updatedAt = now,
+                    ),
+                )
+            }
+            database.sources().upsert(
+                SourceRow(
+                    id = "online-src:" + badge.locator,
+                    recordingId = onlineId, kind = "online",
+                    locator = badge.locator, pluginId = badge.pluginId,
+                    rawJson = discoverViewModel.trackOf(badge)?.rawJson,
+                    createdAt = now, updatedAt = now,
+                ),
+            )
+            onlineId
+        }
+        return addRecordingToPlaylist(playlistId, recordingId)
     }
 
     /** 删除歌单：条目经 FK 级联删除，本地文件/曲库记录不受影响。 */

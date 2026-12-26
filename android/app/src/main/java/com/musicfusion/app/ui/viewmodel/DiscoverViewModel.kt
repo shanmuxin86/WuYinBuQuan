@@ -58,6 +58,64 @@ class DiscoverViewModel(
         trackIndex[locator] = track
     }
 
+    /**
+     * fix150 单来源失败/返回试听提示片段时自动补源：常用插件
+     * 并发搜同歌（歌名归一相等，且歌手重合或时长差<=8s），
+     * 注册原始对象并返回新来源供队列自动换源，不让收藏的
+     * 单来源歌无源可换。排除已在队列中的插件。
+     */
+    suspend fun rescueSources(track: MergedTrackUi): List<SourceBadgeUi> {
+        val existing = track.sources.mapNotNull { it.pluginId }.toSet()
+        val order = com.musicfusion.app.settings.SearchPriority.ordered(
+            pluginManager.searchPlugins().map { it.manifest.name },
+            sourceSettings.favoritePlugins,
+            sourceSettings.favoritesCustomized,
+        )
+        val plugins = pluginManager.searchPlugins()
+            .filter { it.manifest.id !in existing }
+            .sortedBy { order.indexOf(it.manifest.name) }
+            .take(8)
+        val keyword = (track.title + " " +
+            track.artists.joinToString(" ")).trim()
+        val gate = Semaphore(4)
+        return coroutineScope {
+            plugins.map { plugin ->
+                async {
+                    gate.withPermit {
+                        val page = withTimeoutOrNull(12_000L) {
+                            runCatching { plugin.search(keyword, 1) }
+                                .getOrNull()
+                        } ?: return@withPermit null
+                        val hit = page.tracks.firstOrNull { cand ->
+                            normalize(cand.title) == normalize(track.title) &&
+                                (cand.artists.any { a ->
+                                    track.artists.any { b ->
+                                        normalize(a) == normalize(b)
+                                    }
+                                } || (cand.durationMs != null &&
+                                    track.durationMs != null &&
+                                    kotlin.math.abs(
+                                        cand.durationMs - track.durationMs,
+                                    ) <= 8_000L))
+                        } ?: return@withPermit null
+                        val locator =
+                            "${plugin.manifest.id}:${hit.platformSongId}"
+                        trackIndex[locator] = hit
+                        SourceBadgeUi(
+                            kind = BadgeKind.ONLINE,
+                            pluginId = plugin.manifest.id,
+                            label = plugin.manifest.name,
+                            bestQuality = hit.qualities
+                                .maxByOrNull { qualityRank(it) },
+                            qualities = hit.qualities,
+                            locator = locator,
+                        )
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
     /** 来源显示勾选（全部聚合绑定勾选项，设置页同步进来）。 */
     private var sourceSettings =
         com.musicfusion.app.settings.DiscoverSourceSettings()

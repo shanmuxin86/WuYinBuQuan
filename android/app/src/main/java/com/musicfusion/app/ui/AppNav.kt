@@ -361,6 +361,13 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     var pendingDownload by remember {
         mutableStateOf<PendingDownload?>(null)
     }
+    // fix150 添加到歌单选择（收藏行/推荐歌单每首共用）
+    var pendingAddTrack by remember {
+        mutableStateOf<com.musicfusion.app.data.MergedTrackUi?>(null)
+    }
+    var pendingAddRecording by remember {
+        mutableStateOf<com.musicfusion.app.data.db.RecordingRow?>(null)
+    }
     val nasDownloadAvailable = container.syncManager.isConnected
     val nasDownloadNote = when {
         nasDownloadAvailable ->
@@ -429,6 +436,60 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
             }
         }
     val downloadSheetHost: @Composable () -> Unit = {
+        if (pendingAddTrack != null || pendingAddRecording != null) {
+            val addPlaylists by container.database.playlists()
+                .observeAll().collectAsState(initial = emptyList())
+            val addTitle = pendingAddTrack?.title
+                ?: pendingAddRecording?.title.orEmpty()
+            AlertDialog(
+                onDismissRequest = {
+                    pendingAddTrack = null; pendingAddRecording = null
+                },
+                title = { Text("添加到歌单") },
+                text = {
+                    Column {
+                        Text("「$addTitle」加入哪个歌单？")
+                        if (addPlaylists.isEmpty()) {
+                            Text("还没有歌单，先到「我的音乐我做主」新建歌单")
+                        }
+                        addPlaylists.forEach { playlist ->
+                            TextButton(onClick = {
+                                val track = pendingAddTrack
+                                val row = pendingAddRecording
+                                pendingAddTrack = null
+                                pendingAddRecording = null
+                                scope.launch {
+                                    val ok = runCatching {
+                                        when {
+                                            track != null -> container
+                                                .addTrackToPlaylist(
+                                                    playlist.id, track)
+                                            row != null -> container
+                                                .addRecordingToPlaylist(
+                                                    playlist.id, row.id)
+                                            else -> false
+                                        }
+                                    }.getOrDefault(false)
+                                    val msg = if (ok)
+                                        "已添加到歌单「${playlist.name}」：$addTitle"
+                                    else "添加到歌单失败，请重试"
+                                    libraryMessage = msg
+                                    container.discoverViewModel
+                                        .showDetailMessage(msg)
+                                }
+                            }) { Text(playlist.name) }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = {
+                        pendingAddTrack = null
+                        pendingAddRecording = null
+                    }) { Text("取消") }
+                },
+            )
+        }
         pendingDownload?.let { pending ->
             val badge = pending.track.sources
                 .firstOrNull { it.pluginId != null }
@@ -476,6 +537,32 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                     else "「${row.title}」已在本机或 NAS 曲库，" +
                         "无在线来源可重新下载"
                 }
+            }
+        }
+
+    // fix150 全歌曲列表行：加队列/收藏（Recording 口径）
+    val enqueueRecording:
+        (com.musicfusion.app.data.db.RecordingRow) -> Unit = { row ->
+            scope.launch {
+                val track = runCatching {
+                    container.trackForRecording(row)
+                }.getOrNull()
+                if (track != null) {
+                    container.playerViewModel.enqueueTracks(listOf(track))
+                    libraryMessage = "已加入播放队列：${row.title}"
+                } else {
+                    libraryMessage = "「${row.title}」没有可用来源，未能加入队列"
+                }
+            }
+        }
+    val favoriteRecording:
+        (com.musicfusion.app.data.db.RecordingRow) -> Unit = { row ->
+            scope.launch {
+                val fav = runCatching {
+                    container.toggleFavoriteRecording(row.id)
+                }.getOrDefault(false)
+                libraryMessage = if (fav) "已收藏：${row.title}"
+                    else "已取消收藏：${row.title}"
             }
         }
 
@@ -1721,6 +1808,29 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                         "已切换收藏：${track.title}")
                             }
                     },
+                    onDetailAddToPlaylist = { index ->
+                        pendingAddTrack = discoverState.detail
+                            ?.tracks?.getOrNull(index)
+                    },
+                    onTrackEnqueue = { track ->
+                        container.playerViewModel
+                            .enqueueTracks(listOf(track))
+                        discoverDownloadMessage =
+                            "已加入播放队列：${track.title}"
+                    },
+                    onTrackFavorite = { track ->
+                        container.playerViewModel.toggleFavoriteTrack(track)
+                        discoverDownloadMessage =
+                            "已切换收藏：${track.title}"
+                    },
+                    onTrackAddToPlaylist = { track ->
+                        pendingAddTrack = track
+                    },
+                    onRecordingEnqueue = enqueueRecording,
+                    onRecordingFavorite = favoriteRecording,
+                    onRecordingAddToPlaylist = { row ->
+                        pendingAddRecording = row
+                    },
                     onDetailEnqueueTrack = { index ->
                         discoverState.detail?.tracks?.getOrNull(index)
                             ?.let { track ->
@@ -1771,6 +1881,11 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                 detailViewModel.addTrack(track.id)
                             },
                             onRename = detailViewModel::rename,
+                            onEnqueueTrack = enqueueRecording,
+                            onFavoriteTrack = favoriteRecording,
+                            onAddTrackToPlaylist = { track ->
+                                pendingAddRecording = track
+                            },
                         )
                     } else {
                         // 本地歌曲只列 local_file 来源（下载/扫描），
@@ -1909,6 +2024,11 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                 }
                             },
                             onDownloadTrack = openDownloadForRecording,
+                            onAddFavoriteToPlaylist = { track ->
+                                pendingAddRecording = track
+                            },
+                            onEnqueueRecording = enqueueRecording,
+                            onFavoriteRecording = favoriteRecording,
                             onRemoveFavorite = { track ->
                                 scope.launch {
                                     libraryMessage = runCatching {

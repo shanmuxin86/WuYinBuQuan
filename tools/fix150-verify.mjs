@@ -1,0 +1,17 @@
+import assert from "node:assert";import{readFileSync}from"node:fs";import{dirname,join}from"node:path";import{fileURLToPath}from"node:url";
+const r=join(dirname(fileURLToPath(import.meta.url)),"..");const read=p=>readFileSync(join(r,p),"utf8");let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log("ok -",m)};
+ok(read("android/app/build.gradle.kts").includes('?: "0.4.63"'),"version 0.4.63");
+ok(read("android/app/src/main/java/com/musicfusion/app/player/ShortClipLogic.kt").includes("isPromptClip"),"短片段判定");
+const q=read("android/app/src/main/java/com/musicfusion/app/player/PlaybackQueue.kt");
+ok(q.includes("ShortClipLogic.isPromptClip")&&q.includes("tryRescue")&&q.includes("rescueCurrent"),"出声前拦截+自动补源");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverViewModel.kt").includes("rescueSources"),"跨插件补源搜索");
+ok(read("android/app/src/main/java/com/musicfusion/app/AppContainer.kt").includes("rescueSources ="),"补源装配");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/PlayerViewModel.kt").includes("rescueCurrent"),"单来源手动换源补源");
+ok(read("docs/decisions.md").includes("fix150"),"decisions fix150");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt").includes("换源图标移到歌名下音源名前"),"换源移音源名前");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/LibraryScreen.kt").includes("加歌单"),"收藏行加歌单");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/CollectionDetailScreen.kt").includes("添加到歌单"),"推荐每首加歌单");
+ok(read("android/app/src/main/java/com/musicfusion/app/AppContainer.kt").includes("addTrackToPlaylist"),"单曲入歌单");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/DiscoverScreen.kt").includes("添加到播放队列"),"搜索/最近补三入口");
+ok(read("android/app/src/main/java/com/musicfusion/app/ui/PlaylistDetailScreen.kt").includes("加队列"),"歌单详情补三入口");
+console.log(`fix150 verify ${n} checks passed`);

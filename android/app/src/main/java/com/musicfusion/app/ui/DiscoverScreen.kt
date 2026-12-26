@@ -421,6 +421,13 @@ fun DiscoverScreen(
     onDetailPlayMv: (Int) -> Unit = {},
     onDetailFavorite: (Int) -> Unit = {},
     onDetailEnqueueTrack: (Int) -> Unit = {},
+    onDetailAddToPlaylist: (Int) -> Unit = {},
+    onTrackEnqueue: (MergedTrackUi) -> Unit = {},
+    onTrackFavorite: (MergedTrackUi) -> Unit = {},
+    onTrackAddToPlaylist: (MergedTrackUi) -> Unit = {},
+    onRecordingEnqueue: (RecordingRow) -> Unit = {},
+    onRecordingFavorite: (RecordingRow) -> Unit = {},
+    onRecordingAddToPlaylist: (RecordingRow) -> Unit = {},
     // fix119 悬浮胶囊显隐联动底部预留：无当前曲不留空白
     miniPlayerVisible: Boolean = false,
 ) {
@@ -1001,6 +1008,9 @@ fun DiscoverScreen(
                     title = "最近播放", rows = state.recentTracks,
                     sourceLabels = state.recentSourceLabels,
                     onPlayRecording = onPlayRecording,
+                    onEnqueueRecording = onRecordingEnqueue,
+                    onFavoriteRecording = onRecordingFavorite,
+                    onAddRecordingToPlaylist = onRecordingAddToPlaylist,
                 )
             }
         }
@@ -1034,6 +1044,7 @@ fun DiscoverScreen(
             onPlayMv = onDetailPlayMv,
             onFavorite = onDetailFavorite,
             onEnqueueTrack = onDetailEnqueueTrack,
+            onAddToPlaylist = onDetailAddToPlaylist,
             onKaraoke = onKaraoke,
             onDownload = onDownload,
             miniPlayerVisible = miniPlayerVisible,
@@ -1056,6 +1067,9 @@ fun DiscoverScreen(
             onPlayMv = onPlayMv,
             onKaraoke = onKaraoke,
             onDownload = onDownload,
+            onEnqueue = onTrackEnqueue,
+            onFavorite = onTrackFavorite,
+            onAddToPlaylist = onTrackAddToPlaylist,
             miniPlayerVisible = miniPlayerVisible,
         )
     }
@@ -1080,8 +1094,12 @@ private fun DiscoverTrackCard(
     onPlayMv: () -> Unit,
     onKaraoke: () -> Unit,
     onDownload: (DownloadTarget) -> Unit,
+    onEnqueue: () -> Unit = {},
+    onFavorite: () -> Unit = {},
+    onAddToPlaylist: () -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
+    var moreMenuExpanded by remember { mutableStateOf(false) }
     var downloadMenuExpanded by remember { mutableStateOf(false) }
     val inFlight = DownloadTarget.entries.filter {
         discoverDownloadKey(track, it) in downloadingKeys
@@ -1159,6 +1177,30 @@ private fun DiscoverTrackCard(
                         else "MV（无）")
                 }
                 TextButton(onClick = onKaraoke) { Text("K歌") }
+                Box {
+                    TextButton(onClick = { moreMenuExpanded = true }) {
+                        Text("更多 ▾")
+                    }
+                    DropdownMenu(
+                        expanded = moreMenuExpanded,
+                        onDismissRequest = { moreMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("添加到播放队列") },
+                            onClick = { moreMenuExpanded = false; onEnqueue() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("添加到歌单") },
+                            onClick = {
+                                moreMenuExpanded = false; onAddToPlaylist()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("收藏/取消收藏") },
+                            onClick = { moreMenuExpanded = false; onFavorite() },
+                        )
+                    }
+                }
                 Box {
                     TextButton(onClick = { downloadMenuExpanded = true }) {
                         Text(if (inFlight.isEmpty()) "下载 ▾" else "下载提交中… ▾")
@@ -1589,6 +1631,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection
     rows: List<RecordingRow>,
     sourceLabels: Map<String, String> = emptyMap(),
     onPlayRecording: (List<RecordingRow>, RecordingRow) -> Unit,
+    onEnqueueRecording: (RecordingRow) -> Unit = {},
+    onFavoriteRecording: (RecordingRow) -> Unit = {},
+    onAddRecordingToPlaylist: (RecordingRow) -> Unit = {},
 ) {
     if (rows.isEmpty()) return
     item { DiscoverSectionHeader(title = title, trailing = "") }
@@ -1640,6 +1685,40 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection
                             sourceLabels[row.id].orEmpty()),
                     ),
                 )
+                var menuExpanded by remember(row.id) {
+                    mutableStateOf(false)
+                }
+                Box {
+                    TextButton(onClick = { menuExpanded = true }) {
+                        Text("更多 ▾")
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("添加到播放队列") },
+                            onClick = {
+                                menuExpanded = false
+                                onEnqueueRecording(row)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("添加到歌单") },
+                            onClick = {
+                                menuExpanded = false
+                                onAddRecordingToPlaylist(row)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("收藏/取消收藏") },
+                            onClick = {
+                                menuExpanded = false
+                                onFavoriteRecording(row)
+                            },
+                        )
+                    }
+                }
             }
             }
         }
@@ -1882,6 +1961,9 @@ private fun SearchResultsPage(
     onPlayMv: (MergedTrackUi, Int) -> Unit,
     onKaraoke: (MergedTrackUi) -> Unit,
     onDownload: (MergedTrackUi, DownloadTarget) -> Unit,
+    onEnqueue: (MergedTrackUi) -> Unit = {},
+    onFavorite: (MergedTrackUi) -> Unit = {},
+    onAddToPlaylist: (MergedTrackUi) -> Unit = {},
     miniPlayerVisible: Boolean = false,
 ) {
     val tokens = LocalMusicFusionTokens.current
@@ -2066,6 +2148,9 @@ private fun SearchResultsPage(
                     onPlayMv = { onPlayMv(track, index) },
                     onKaraoke = { onKaraoke(track) },
                     onDownload = { target -> onDownload(track, target) },
+                    onEnqueue = { onEnqueue(track) },
+                    onFavorite = { onFavorite(track) },
+                    onAddToPlaylist = { onAddToPlaylist(track) },
                 )
             }
             if (state.searchHasMore && state.results.isNotEmpty()) {

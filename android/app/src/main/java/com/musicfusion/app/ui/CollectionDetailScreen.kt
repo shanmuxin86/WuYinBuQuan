@@ -67,6 +67,7 @@ fun CollectionDetailScreen(
     onPlayMv: (Int) -> Unit,
     onFavorite: (Int) -> Unit,
     onEnqueueTrack: (Int) -> Unit,
+    onAddToPlaylist: (Int) -> Unit = {},
     onKaraoke: (MergedTrackUi) -> Unit,
     onDownload: (MergedTrackUi, DownloadTarget) -> Unit,
     miniPlayerVisible: Boolean = false,
@@ -258,6 +259,7 @@ fun CollectionDetailScreen(
                     onPlayMv = { onPlayMv(index) },
                     onFavorite = { onFavorite(index) },
                     onEnqueue = { onEnqueueTrack(index) },
+                    onAddToPlaylist = { onAddToPlaylist(index) },
                     onKaraoke = { onKaraoke(track) },
                     onDownload = { target -> onDownload(track, target) },
                 )
@@ -295,6 +297,7 @@ private fun DetailTrackRow(
     onPlayMv: () -> Unit,
     onFavorite: () -> Unit,
     onEnqueue: () -> Unit,
+    onAddToPlaylist: () -> Unit = {},
     onKaraoke: () -> Unit,
     onDownload: (DownloadTarget) -> Unit,
 ) {
@@ -374,6 +377,10 @@ private fun DetailTrackRow(
                     DropdownMenuItem(
                         text = { Text("加入队列") },
                         onClick = { menuExpanded = false; onEnqueue() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("添加到歌单") },
+                        onClick = { menuExpanded = false; onAddToPlaylist() },
                     )
                     DropdownMenuItem(
                         text = { Text("收藏/取消收藏") },

@@ -472,7 +472,8 @@ private fun ClassicPlayer(
         Spacer(Modifier.height(tokens.sectionSpacing))
         PlayerTitleBlock(state, tokens, muted = tokens.onSurfaceMuted,
             playQuality = playQuality,
-            onPlayQualityChange = onPlayQualityChange)
+            onPlayQualityChange = onPlayQualityChange,
+            onSwitchSource = onSwitchSource)
         Spacer(Modifier.height(tokens.sectionSpacing))
         // fix73 封面原位不动，只换呈现效果；可视化已移控制条上方
         // fix99 矮屏/横屏隐藏封面给歌词与控制行让高
@@ -613,6 +614,7 @@ private fun StagePlayer(
                 muted = gradient?.muted ?: tokens.onSurfaceMuted,
                 playQuality = playQuality,
                 onPlayQualityChange = onPlayQualityChange,
+                onSwitchSource = onSwitchSource,
             )
             Spacer(Modifier.height(tokens.sectionSpacing))
             if (availableHeight >= 520.dp) Box(
@@ -681,6 +683,7 @@ private fun PlayerTitleBlock(
         com.musicfusion.app.plugin.QualityTier.STANDARD,
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
+    onSwitchSource: () -> Unit = {},
 ) {
   // fix129 标题块自带 Column：歌词全屏放在 Box 里时三行
   // 不再同位重叠（经典/舞台在 Column 里原本靠父级排布）
@@ -713,6 +716,13 @@ private fun PlayerTitleBlock(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // fix150 换源图标移到歌名下音源名前
+            IconButton(onClick = onSwitchSource,
+                modifier = Modifier.size(32.dp)) {
+                Icon(painterResource(R.drawable.ic_player_switch_source),
+                    contentDescription = "换源", tint = muted,
+                    modifier = Modifier.size(20.dp))
+            }
             if (state.sourceName.isNotBlank()) Text(
                 state.sourceName + " · ",
                 fontSize = artistSize, color = muted, maxLines = 1,
@@ -725,15 +735,20 @@ private fun PlayerTitleBlock(
                 onSelect = onPlayQualityChange,
             )
         }
-    } else if (state.sourceLabel.isNotBlank()) Text(
-        state.sourceLabel,
-        fontSize = artistSize,
-        color = muted,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    } else if (state.sourceLabel.isNotBlank()) Row(
         modifier = Modifier.fillMaxWidth(),
-    )
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onSwitchSource,
+            modifier = Modifier.size(32.dp)) {
+            Icon(painterResource(R.drawable.ic_player_switch_source),
+                contentDescription = "换源", tint = muted,
+                modifier = Modifier.size(20.dp))
+        }
+        Text(state.sourceLabel, fontSize = artistSize, color = muted,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
   }
 }
 
@@ -793,6 +808,7 @@ private fun FullscreenLyricPlayer(
                     artistSize = tokens.bodySize,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
+                    onSwitchSource = onSwitchSource,
                 )
             }
             // fix80 右上角齿轮「歌词设置」：首节歌词同步微调
@@ -2239,23 +2255,6 @@ private fun PlayerControls(
                     modifier = Modifier.size(24.dp),
                 )
                 Text(state.playOrderLabel.removeSuffix("播放"), fontSize = tokens.captionSize, color = content, maxLines = 1)
-                }
-            }
-            IconButton(
-                onClick = {
-                    showControlHint("换源：切到同歌的下一个来源")
-                    onSwitchSource()
-                },
-                modifier = Modifier.size(width = 56.dp, height = 52.dp),
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    painterResource(R.drawable.ic_player_switch_source),
-                    contentDescription = "换源",
-                    tint = content,
-                    modifier = Modifier.size(24.dp),
-                )
-                Text("换源", fontSize = tokens.captionSize, color = content, maxLines = 1)
                 }
             }
             IconButton(
