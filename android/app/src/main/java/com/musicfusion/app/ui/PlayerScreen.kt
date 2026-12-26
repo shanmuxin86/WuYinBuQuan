@@ -541,13 +541,16 @@ private fun ClassicPlayer(
             LyricBlock(state, tokens, centered = true,
                 lyricEffect = appearance.lyricEffect,
                 modifier = Modifier.fillMaxSize())
+            // fix157 可视化背景全透明叠在歌词区下部，歌词透出
+            PlayerVisualizerOverlay(
+                visualizerEnabled, vizHeight, visualizerFrameSource,
+                visualizerParams, visualizerDemoMode,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
         LyricFallbackActions(state, tokens, centered = true,
             onOpenLyricSearch, onUploadLyric)
-        PlayerVisualizerStrip(
-            visualizerEnabled, vizHeight, visualizerFrameSource,
-            visualizerParams, visualizerDemoMode,
-        )
+        Spacer(Modifier.height(4.dp))
         PlayerControls(
             state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
             onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
@@ -689,13 +692,15 @@ private fun StagePlayer(
                     lyricEffect = appearance.lyricEffect,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // fix157 可视化背景全透明叠在歌词区下部，歌词透出
+                PlayerVisualizerOverlay(
+                    visualizerEnabled, vizHeight, visualizerFrameSource,
+                    visualizerParams, visualizerDemoMode, coverPalette,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
             LyricFallbackActions(state, tokens, centered = true,
                 onOpenLyricSearch, onUploadLyric)
-            PlayerVisualizerStrip(
-                visualizerEnabled, vizHeight, visualizerFrameSource,
-                visualizerParams, visualizerDemoMode, coverPalette,
-            )
             PlayerControls(
                 state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
                 onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
@@ -869,11 +874,11 @@ private fun FullscreenLyricPlayer(
                     onSwitchSource = onSwitchSource,
                 )
             }
-            // fix80 右上角齿轮「歌词设置」：首节歌词同步微调
+            // fix157 右上上下箭头组合图标示意歌词调整（原齿轮）
             IconButton(onClick = { lyricSettingsOpen = !lyricSettingsOpen }) {
                 Icon(
-                    painterResource(R.drawable.ic_tab_settings),
-                    contentDescription = "歌词设置",
+                    painterResource(R.drawable.ic_lyric_adjust),
+                    contentDescription = "歌词调整",
                     tint = if (lyricSettingsOpen) tokens.primary
                         else tokens.onBackground,
                     modifier = Modifier.size(24.dp),
@@ -913,27 +918,50 @@ private fun FullscreenLyricPlayer(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = {
+            IconButton(onClick = {
                 onSeek((state.positionMs - 10_000).coerceAtLeast(0))
-            }) { Text("-10秒", color = tokens.onBackground) }
+            }) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_seek_back_10),
+                        contentDescription = "后退10秒",
+                        tint = tokens.onBackground,
+                        modifier = Modifier.size(34.dp))
+                    Text("10s", fontSize = tokens.captionSize,
+                        color = tokens.onBackground,
+                        modifier = Modifier.padding(top = 6.dp))
+                }
+            }
             TextButton(onClick = {
                 if (sleepTimerRemainingMinutes != null) onSleepTimer(null)
                 else onSleepTimer(30)
             }) {
-                Text(
-                    sleepTimerRemainingMinutes?.let { "睡眠 ${it}分" }
-                        ?: "睡眠定时",
-                    color = if (sleepTimerRemainingMinutes != null)
+                Icon(painterResource(R.drawable.ic_sleep_alarm),
+                    contentDescription = "睡眠定时",
+                    tint = if (sleepTimerRemainingMinutes != null)
                         tokens.primary else tokens.onBackground,
+                    modifier = Modifier.size(26.dp))
+                Text(
+                    sleepTimerRemainingMinutes?.let { " ${it}分" } ?: "",
+                    color = tokens.primary,
                 )
             }
-            TextButton(onClick = {
+            IconButton(onClick = {
                 val target = state.positionMs + 10_000
                 onSeek(
                     if (state.durationMs > 0)
                         target.coerceAtMost(state.durationMs) else target,
                 )
-            }) { Text("+10秒", color = tokens.onBackground) }
+            }) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_seek_forward_10),
+                        contentDescription = "前进10秒",
+                        tint = tokens.onBackground,
+                        modifier = Modifier.size(34.dp))
+                    Text("10s", fontSize = tokens.captionSize,
+                        color = tokens.onBackground,
+                        modifier = Modifier.padding(top = 6.dp))
+                }
+            }
         }
         PlayerControls(
             state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
@@ -1049,31 +1077,31 @@ private fun LyricOffsetPanel(
 }
 
 /**
- * fix73 可视化条：固定在播放控制条正上方（详情/歌词全屏同位）。
+ * fix157 可视化透明叠加层：叠在歌词区下部（详情经典/舞台），背景全透明露歌词。
  * 关或无帧源且非演示时不占位。效果本体（频谱柱/波形/环形
  * 声波圈）由 VisualizerSettings.params.effect 决定。
  */
 @Composable
-private fun PlayerVisualizerStrip(
+private fun PlayerVisualizerOverlay(
     enabled: Boolean,
     heightDp: Int,
     frameSource: VisualizerFrameSource?,
     params: VisualizerParams,
     demoMode: Boolean,
     coverPalette: CoverPalette? = null,
+    modifier: Modifier = Modifier,
 ) {
-    // fix129 启用即占位显示：无真实帧源（未授权/会话未就绪）
-    // 也渲染基线+明示，不再整条消失让用户以为没生效
+    // fix157 背景全透明叠加歌词区：只画频谱/波形本体，
+    // 不加底色不占布局，歌词从背景透出；无帧源仍显基线+明示
     if (enabled && heightDp > 0) {
         VisualizerView(
-            modifier = Modifier.fillMaxWidth().height(heightDp.dp),
+            modifier = modifier.fillMaxWidth().height(heightDp.dp)
+                .background(Color.Transparent),
             params = params,
             frameSource = frameSource,
             coverPalette = coverPalette,
             demoMode = demoMode,
         )
-        // fix131 可视化贴近进度条下移，腾高给歌词多显几行
-        Spacer(Modifier.height(4.dp))
     }
 }
 

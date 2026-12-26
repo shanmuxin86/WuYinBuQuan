@@ -1,0 +1,5 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- fix157 前进10秒：顺时针方向箭头圈（圈内10s由界面叠字） -->
+    <path android:pathData="M18.5,5.5A8.5,8.5 0,1 0,20.5,12" android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round"/>
+    <path android:pathData="M20.8,3.8v4.4h-4.4" android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

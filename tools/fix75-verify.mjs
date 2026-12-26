@@ -28,9 +28,9 @@ ok(appearance.includes("player.lyric_effect")&&appearance.includes("lyric_effect
 ok(mine.includes("绑定歌词特效")&&mine.includes("onLyricEffectChange"),"settings lyric sync");
 // 3 歌词全屏只留歌词+设置+快捷
 ok(player.includes("歌词全屏只留歌词+歌词设置+播放快捷"),"fullscreen scope");
-ok(player.includes('"-10秒"')&&player.includes('"+10秒"')&&player.includes("睡眠定时"),"fullscreen shortcuts");
-const fs=player.slice(player.indexOf("private fun FullscreenLyricPlayer"),player.indexOf("private fun PlayerVisualizerStrip"));
-ok(!fs.includes("PlayerVisualizerStrip(")&&!fs.includes("CoverEffectView")&&!fs.includes("CustomizePanel"),"fullscreen no cover/viz/panel");
+ok(player.includes("ic_seek_back_10")&&player.includes("ic_seek_forward_10")&&player.includes("ic_sleep_alarm"),"fullscreen shortcuts icons fix157");
+const fs=player.slice(player.indexOf("private fun FullscreenLyricPlayer"),player.indexOf("private fun PlayerVisualizerOverlay"));
+ok(!fs.includes("PlayerVisualizerOverlay(")&&!fs.includes("CoverEffectView")&&!fs.includes("CustomizePanel"),"fullscreen no cover/viz/panel");
 ok(fs.includes("showActions = false"),"fullscreen no action row");
 ok(/0\.\d+\.\d+/.test(gradle),"version 0.x");
 console.log(`fix75 verify ${n} checks ok`);

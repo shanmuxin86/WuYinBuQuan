@@ -1,0 +1,4 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- fix157 睡眠定时闹钟 -->
+    <path android:pathData="M12,21a7.5,7.5 0,1 0,0 -15,7.5,7.5 0,1 0,0 15M12,9.5V13l2.5,1.5M5,3.5L3,5.5M19,3.5l2,2" android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

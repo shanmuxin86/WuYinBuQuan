@@ -12,8 +12,8 @@ const mvDetail = read("android/app/src/main/java/com/musicfusion/app/ui/MvDetail
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.69"') && gradle.includes("?: 469000"),
-  "version 0.4.69/469000");
+ok(gradle.includes('?: "0.4.70"') && gradle.includes("?: 470000"),
+  "version 0.4.70/470000");
 
 // 歌词区三处（经典/舞台/全屏）均为 weight 弹性分区 + 裁切
 ok((player.match(/Modifier\.fillMaxWidth\(\)\.weight\(1f\)\s*\n?\s*\.clipToBounds\(\)/g) || []).length >= 2 &&
@@ -34,9 +34,9 @@ ok((player.match(/maxLines = 3/g) || []).length >= 2 &&
 const classic = player.slice(player.indexOf("private fun ClassicPlayer"),
   player.indexOf("private fun StagePlayer"));
 ok(classic.indexOf("weight(1f)") < classic.indexOf("LyricFallbackActions") &&
-  classic.indexOf("LyricFallbackActions") < classic.indexOf("PlayerVisualizerStrip") &&
-  classic.indexOf("PlayerVisualizerStrip") < classic.indexOf("PlayerControls("),
-  "经典布局顺序：歌词弹性区→功能框→可视化→控制行固定底部");
+  classic.indexOf("PlayerVisualizerOverlay") < classic.indexOf("LyricFallbackActions") &&
+  classic.indexOf("LyricFallbackActions") < classic.indexOf("PlayerControls("),
+  "经典布局顺序：歌词弹性区(透明可视化叠加)→功能框→控制行固定底部 fix157");
 const full = player.slice(player.indexOf("private fun FullscreenLyricPlayer"),
   player.indexOf("private fun LyricOffsetPanel"));
 ok(full.indexOf("weight(1f)") < full.indexOf("LyricFallbackActions") &&
