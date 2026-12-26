@@ -208,15 +208,22 @@ class DiscoverViewModel(
         viewModelScope.launch {
             db.playHistory().observeRecent(10).collect { rows ->
                 // fix74 来源标记一次批量查询，不再逐首串行查库
-                val kindsById = if (rows.isEmpty()) emptyMap() else
+                val sourcesById = if (rows.isEmpty()) emptyMap() else
                     db.sources().ofRecordings(rows.map { it.id })
-                        .groupBy({ it.recordingId }, { it.kind })
+                        .groupBy { it.recordingId }
+                // fix126 印戳显示具体平台（网易云音乐/QQ音乐…），
+                // 不再笼统「在线音乐」；插件已删才回落
+                val pluginNames = db.installedPlugins().list()
+                    .associate { it.id to it.name }
                 val labels = rows.associate { row ->
-                    val kinds = kindsById[row.id].orEmpty()
+                    val sources = sourcesById[row.id].orEmpty()
+                    val kinds = sources.map { it.kind }
                     row.id to when {
                         "local_file" in kinds -> "本地音乐"
                         "nas_file" in kinds -> "NAS曲库"
-                        else -> "在线音乐"
+                        else -> sources.firstNotNullOfOrNull {
+                            pluginNames[it.pluginId]
+                        } ?: "在线音乐"
                     }
                 }
                 _state.update {
@@ -1119,6 +1126,8 @@ class DiscoverViewModel(
             (0 until arr.length()).map { arr.optString(it) }
                 .filter { it.isNotBlank() }
         }.getOrDefault(emptyList())
+        val pluginNames = db.installedPlugins().list()
+            .associate { it.id to it.name }
         val sources = db.sources().ofRecording(row.id)
             .filter { it.availability != "unavailable" }
             .map { src ->
@@ -1130,7 +1139,9 @@ class DiscoverViewModel(
                     },
                     label = when (src.kind) {
                         "nas_file" -> "NAS曲库"
-                        "online" -> "在线音乐"
+                        // fix126 具体平台名，插件已删才回落
+                        "online" -> pluginNames[src.pluginId]
+                            ?: "在线音乐"
                         else -> "本地音乐"
                     },
                     locator = src.locator, sourceId = src.id,

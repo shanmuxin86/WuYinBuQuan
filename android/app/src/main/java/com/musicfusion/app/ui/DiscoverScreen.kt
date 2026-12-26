@@ -1571,9 +1571,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection
                     }
                 }.getOrDefault(emptyList())
                 Text(
+                    // fix126 来源只留印戳一处，副标题不重复
                     listOf(
                         artists.joinToString(" / "), row.album.orEmpty(),
-                        sourceLabels[row.id].orEmpty(),
                     ).filter { it.isNotEmpty() }.joinToString(" · "),
                     fontSize = tokens.captionSize,
                     color = tokens.onSurfaceMuted,

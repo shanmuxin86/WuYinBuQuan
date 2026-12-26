@@ -12,8 +12,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.40"') && gradle.includes("?: 440000"),
-  "version 0.4.40/440000");
+ok(gradle.includes('?: "0.4.41"') && gradle.includes("?: 441000"),
+  "version 0.4.41/441000");
 const discover = read(
   "android/app/src/main/java/com/musicfusion/app/ui/DiscoverScreen.kt");
 const playlistCard = discover.slice(
@@ -87,9 +87,9 @@ ok(!discover.includes("items(onlinePluginNames)"),
 const player = read(
   "android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt");
 ok((player.match(/PlayerTitleBlock\(/g) || []).length === 4 &&
-   player.includes("alignByBaseline") &&
+   player.includes("歌名一行、歌手一行") &&
    player.includes("state.sourceLabel"),
-  "歌名歌手同行居中基线对齐，来源音质下一行，三处共用");
+  "歌名歌手分行居中（fix126），来源音质下一行，三处共用");
 ok(!player.includes('"${state.artistText} · ${state.sourceLabel}"'),
   "旧歌手·来源同行拆分");
 ok(!player.includes("centered = false") &&

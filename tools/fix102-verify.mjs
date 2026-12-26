@@ -15,8 +15,8 @@ const test = read(
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.40"') && gradle.includes("?: 440000"),
-  "version 0.4.40/440000");
+ok(gradle.includes('?: "0.4.41"') && gradle.includes("?: 441000"),
+  "version 0.4.41/441000");
 
 // 根因：hebijunge 混淆导出无字面 module.exports，探测放宽
 ok(store.includes('Regex("""\\b(?:module|exports)\\s*\\[""")') &&

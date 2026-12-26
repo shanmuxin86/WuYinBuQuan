@@ -16,8 +16,8 @@ const visualizer = read("android/app/src/main/java/com/musicfusion/app/ui/Visual
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.40"') && gradle.includes("?: 440000"),
-  "version 0.4.40/440000");
+ok(gradle.includes('?: "0.4.41"') && gradle.includes("?: 441000"),
+  "version 0.4.41/441000");
 
 // 来源优先级纯逻辑：本地 > NAS > 在线，稳定排序
 ok(priority.includes("BadgeKind.LOCAL_FILE -> 0") &&
@@ -47,7 +47,7 @@ ok(priority.includes('"本地音乐 · $detail"') &&
   "副标题本地音乐·实际格式，加载文案按来源不显示取链");
 
 // 本地缺失/损坏回退明示不静默
-ok(container.includes("在线音乐（本地文件缺失，已回退）") &&
+ok(container.includes("（本地文件缺失，已回退）") &&
   queue.includes("本地文件不可播，已回退在线取链") &&
   vm.includes("fun onSourceFallback"),
   "本地缺失副标题标注回退，损坏回退明示原因");

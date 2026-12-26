@@ -620,10 +620,10 @@ private fun StagePlayer(
 }
 
 /**
- * 播放标题区（fix109）：歌名（大）与歌手（小）同一行居中、
- * 基线对齐，下一行插件来源+音质居中保留。长歌名/长歌手
- * 各自 weight 截断不挤爆。播放详情（经典/渐变）与歌词
- * 全屏共用；K歌舞台/MV影院版式不同，明确排除。
+ * 播放标题区（fix126）：歌名一行、歌手一行、来源音质下一行，
+ * 全部居中；多人歌手同行挤压错乱，改两行各自截断。
+ * 播放详情（经典/渐变）与歌词全屏共用；K歌舞台/MV影院
+ * 版式不同，明确排除。
  */
 @Composable
 private fun PlayerTitleBlock(
@@ -634,30 +634,25 @@ private fun PlayerTitleBlock(
         tokens.playerTitleSize,
     artistSize: androidx.compose.ui.unit.TextUnit = tokens.bodySize,
 ) {
-    Row(
+    Text(
+        state.title,
+        fontSize = titleSize,
+        fontWeight = FontWeight.Bold,
+        color = tokens.onBackground,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            state.title,
-            fontSize = titleSize,
-            fontWeight = FontWeight.Bold,
-            color = tokens.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-                .alignByBaseline(),
-        )
-        if (state.artistText.isNotBlank()) Text(
-            "  ${state.artistText}",
-            fontSize = artistSize,
-            color = muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-                .alignByBaseline(),
-        )
-    }
+    )
+    if (state.artistText.isNotBlank()) Text(
+        state.artistText,
+        fontSize = artistSize,
+        color = muted,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth(),
+    )
     if (state.sourceLabel.isNotBlank()) Text(
         state.sourceLabel,
         fontSize = artistSize,

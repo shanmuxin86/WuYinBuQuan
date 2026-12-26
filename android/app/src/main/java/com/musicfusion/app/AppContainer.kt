@@ -685,6 +685,9 @@ class AppContainer(context: Context) {
                 }
             }
             if (sources.isEmpty()) return@mapNotNull null
+            // fix126 来源标签具体平台名（插件已删才回落在线音乐）
+            val pluginNames = database.installedPlugins().list()
+                .associate { it.id to it.name }
             val artists = runCatching {
                 val arr = org.json.JSONArray(row.artistsJson)
                 (0 until arr.length()).map { arr.optString(it) }
@@ -734,9 +737,13 @@ class AppContainer(context: Context) {
                         // 本地文件缺失回退在线时副标题明示回退
                         label = when (src.kind) {
                             "nas_file" -> "NAS"
-                            "online" -> if (localMissing)
-                                "在线音乐（本地文件缺失，已回退）"
-                            else "在线音乐"
+                            "online" -> {
+                                val name = pluginNames[src.pluginId]
+                                    ?: "在线音乐"
+                                if (localMissing)
+                                    "$name（本地文件缺失，已回退）"
+                                else name
+                            }
                             else -> com.musicfusion.app.player
                                 .SourcePriority.localLabel(
                                     src.format, src.quality)

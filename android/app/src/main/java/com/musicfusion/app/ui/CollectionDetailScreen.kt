@@ -351,9 +351,9 @@ private fun DetailTrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
+                    // fix126 来源只留印戳一处，副标题不重复
                     listOf(
                         track.artistText, track.album.orEmpty(),
-                        track.sources.firstOrNull()?.label.orEmpty(),
                         track.durationText,
                     ).filter { it.isNotEmpty() }.joinToString(" · "),
                     fontSize = tokens.captionSize,
