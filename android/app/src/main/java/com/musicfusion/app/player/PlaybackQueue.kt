@@ -244,7 +244,8 @@ class PlaybackQueue(
             // 让当前曲缓冲/歌词先行，预取不抢首秒资源
             delay(1_000)
             val resolved = runCatching {
-                withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
+                // fix145 预取短预算：失败预取不占门整轮75s
+                withTimeoutOrNull(PREFETCH_TIMEOUT_MS) {
                     resolveUrl(next, badge, forPrefetch = true)
                 }
             }.getOrNull() ?: return@launch // 失败不阻塞
@@ -683,11 +684,18 @@ class PlaybackQueue(
             // 异常传播停旧轮，而靠紧随其后的 generation 检查返回
             // ——launchPlay 的每个调用方都先自增代次，故旧轮醒来
             // 必见 gen != generation 直接退出，不推进 sourceIndex。
-            val attempt = runCatching {
-                withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
-                    resolveUrl(track, badge)
-                } ?: throw IllegalStateException(
-                    "${badge.label} 取链超时，请重试或换源")
+            val attempt = try {
+                Result.success(
+                    withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
+                        resolveUrl(track, badge)
+                    } ?: throw IllegalStateException(
+                        "${badge.label} 取链超时，请重试或换源"))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // fix145 切歌取消不吞：旧轮立即退出释放取链门，
+                // 不再靠代次检查事后丢弃（期间堵塞新曲取链）
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             }
             if (gen != generation) return
             val resolved = attempt.getOrNull()
@@ -793,7 +801,7 @@ class PlaybackQueue(
                     cached.actualQuality)
             }
         }
-        val fresh = resolveUrlFresh(track, badge)
+        val fresh = resolveUrlFresh(track, badge, forPrefetch)
         if (fresh != null && badge.kind == BadgeKind.ONLINE) {
             if (urlCache.size > 64) urlCache.clear()
             urlCache[badge.locator + "|" + playQuality()] =
@@ -807,6 +815,7 @@ class PlaybackQueue(
     private suspend fun resolveUrlFresh(
         track: MergedTrackUi,
         badge: SourceBadgeUi,
+        forPrefetch: Boolean = false,
     ): Triple<String, Map<String, String>, QualityTier?>? =
         when (badge.kind) {
             BadgeKind.LOCAL_FILE ->
@@ -836,13 +845,22 @@ class PlaybackQueue(
                 try {
                     val resolution =
                         com.musicfusion.app.plugin.PluginResolveGate
-                            .run(plugin.manifest.id) {
+                            .run(plugin.manifest.id,
+                                foreground = !forPrefetch) {
                         com.musicfusion.app.plugin.QualityFallbackLogic
                             .resolve(
                                 preferred,
                                 excludeTiers = httpTriedTiers,
                                 behavior = resolveBehaviorOf(
                                     plugin.manifest.id),
+                                // fix145 预取只给20s预算，
+                                // 失败不堵塞切歌前台取链
+                                budgetMs = if (forPrefetch)
+                                    PREFETCH_BUDGET_MS
+                                else com.musicfusion.app.plugin
+                                    .QualityFallbackLogic.budgetFor(
+                                        resolveBehaviorOf(
+                                            plugin.manifest.id)),
                                 traceOf = {
                                     com.musicfusion.app.plugin
                                         .AttemptTrace(
@@ -916,6 +934,9 @@ class PlaybackQueue(
 
         /** 单来源取链总超时（插件 playUrl 排队上限 30s + 执行 22s + 余量；外层不得小于内层总和，否则误杀正常取链并触发锁移交毒化下一来源）。 */
         const val RESOLVE_TIMEOUT_MS = 70_000L
+        /** fix145 下一首预取预算/外层超时（短于前台整轮）。 */
+        const val PREFETCH_BUDGET_MS = 20_000L
+        const val PREFETCH_TIMEOUT_MS = 25_000L
     }
 
     /** 音质标签 → kbps 估算（flac 按 1000，解析不出返回 null 不参与比较）。 */

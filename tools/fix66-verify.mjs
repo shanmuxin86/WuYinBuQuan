@@ -13,7 +13,7 @@ ok((adapters.match(/EvalPriority\.USER/g) || []).length >= 5, "搜索/详情/MV/
 ok(!adapters.includes("EvalPriority.BACKGROUND"), "歌单/榜单/MV可见段升USER（fix104）");
 ok(adapters.includes("timeoutMs = 15_000, priority = EvalPriority.USER"), "可见段超时15s USER（fix104）");
 ok(quickjs.includes("if (priority < 0) 5_000"), "后台等锁封顶5s");
-ok(quickjs.includes("if (priority < 0) 800 else 3_000"), "后台取消宽限800ms");
+ok(quickjs.includes("priority < 0 -> 800")&&quickjs.includes("priority >= 10 -> 500"), "后台取消宽限800ms/取链500ms(fix145)");
 ok(discover.includes("onlineJob?.isActive == true && onlineKey == key"), "在线区同key合并");
 ok(discover.includes("分段上屏"), "三段分段上屏");
 ok(discover.includes("refreshSources(reloadOnline = false)"), "搜索不重拉在线区");

@@ -427,7 +427,7 @@ fun MineScreen(
             "播放控制 进度条 滑块 时间标签",
             SettingsPage.UI_NAV, sectionBase + 5),
         SettingsEntry("常用插件", "设置 › 界面与导航 › 发现页 › 搜索",
-            "常用插件 搜索优先 优先顺序 推荐歌单 MV推荐 发现页显示",
+            "常用插件 搜索优先 优先顺序 推荐歌单 MV推荐 榜单 常用优先排序 加载成功先后 发现页显示",
             SettingsPage.UI_NAV, sectionBase + 2),
         SettingsEntry("榜单常用平台", "设置 › 界面与导航 › 发现页 › 榜单",
             "榜单常用平台 榜单墙 发现页显示 优先顺序",
@@ -835,9 +835,47 @@ fun MineScreen(
                         color = tokens.onSurfaceMuted,
                     )
                     DiscoverSubTitle("推荐歌单")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "常用插件优先排序",
+                                fontSize = tokens.bodySize,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                if (state.discoverSourceSettings
+                                        .commonFirstEnabled)
+                                    "开：推荐歌单、MV推荐、榜单等插件" +
+                                        "全部加载完成后统一刷新，" +
+                                        "常用插件卡片按上方顺序排前面，" +
+                                        "其余随后补位"
+                                else
+                                    "关：不等待全部插件，按加载成功" +
+                                        "先后快速出结果",
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                        Switch(
+                            checked = state.discoverSourceSettings
+                                .commonFirstEnabled,
+                            onCheckedChange = { enabled ->
+                                onDiscoverSourceSettingsChange(
+                                    state.discoverSourceSettings.copy(
+                                        commonFirstEnabled = enabled,
+                                    ),
+                                )
+                            },
+                        )
+                    }
                     Text(
-                        "推荐歌单按常用插件优先顺序交错显示，" +
-                            "其余平台随后补位（常用顺序在上方搜索中调整）。",
+                        "常用插件与榜单常用平台在上方勾选、拖放排序，" +
+                            "决定默认优先加载与排序的资源。",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )
@@ -855,7 +893,7 @@ fun MineScreen(
                             )
                             Text(
                                 "发现页显示 MV推荐横滑预览（无数据时自动隐藏），" +
-                                    "按常用插件优先顺序显示",
+                                    "排序跟随上方常用插件优先排序开关",
                                 fontSize = tokens.captionSize,
                                 color = tokens.onSurfaceMuted,
                             )

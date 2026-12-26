@@ -847,7 +847,13 @@ class QuickJsRuntime(
         fun handOffLock() {
             handedOff = true
             CoroutineScope(Dispatchers.Default).launch {
-                withTimeoutOrNull(if (priority < 0) 800 else 3_000) {
+                // fix145 取链被切歌取消后只宽限500ms放锁，
+                // 不让残留eval再堵新曲3s
+                withTimeoutOrNull(when {
+                    priority >= 10 -> 500
+                    priority < 0 -> 800
+                    else -> 3_000
+                }) {
                     runCatching { deferred.await() }
                 }
                 evalResults.remove(id)

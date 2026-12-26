@@ -305,26 +305,64 @@ object PluginResolveGate {
             kotlinx.coroutines.sync.Mutex>()
     private val lastFailureAt =
         java.util.concurrent.ConcurrentHashMap<String, Long>()
+    // fix145 当前持门者：切歌前台取链可取消同插件旧取链/
+    // 预取/下载，不再被失败中的旧轮整轮预算（最长75s）堵塞
+    private class Holder(
+        val job: kotlinx.coroutines.Job?,
+        val foreground: Boolean,
+    )
+    private val holders =
+        java.util.concurrent.ConcurrentHashMap<String, Holder>()
     const val FAILURE_BACKOFF_MS = 2_000L
+    /** 前台等门上限：超限绕门直达 eval 优先级锁，不无限排队。 */
+    const val FOREGROUND_WAIT_MS = 5_000L
 
-    suspend fun <T> run(pluginId: String, block: suspend () -> T): T {
+    suspend fun <T> run(
+        pluginId: String,
+        foreground: Boolean = false,
+        block: suspend () -> T,
+    ): T {
         val mutex = mutexes.getOrPut(pluginId) {
             kotlinx.coroutines.sync.Mutex()
         }
-        return mutex.withLock {
-            val last = lastFailureAt[pluginId] ?: 0L
-            val wait = FAILURE_BACKOFF_MS -
-                (System.currentTimeMillis() - last)
-            if (last > 0 && wait > 0)
-                kotlinx.coroutines.delay(wait)
-            try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lastFailureAt[pluginId] =
-                    System.currentTimeMillis()
-                throw e
+        val self = kotlinx.coroutines.currentCoroutineContext()[
+            kotlinx.coroutines.Job]
+        if (foreground) {
+            // 最新用户意图优先：取消同插件在途旧取链（播放中
+            // 失败轮/下一首预取/下载），其结果本就不再需要
+            holders[pluginId]?.takeIf { it.job != self }
+                ?.job?.cancel(kotlinx.coroutines
+                    .CancellationException("切歌取链优先，旧取链让位"))
+        }
+        val locked = if (foreground) {
+            kotlinx.coroutines.withTimeoutOrNull(
+                FOREGROUND_WAIT_MS) { mutex.lock(); true } ?: false
+        } else {
+            mutex.lock(); true
+        }
+        if (locked) holders[pluginId] = Holder(self, foreground)
+        try {
+            // 失败退避只约束后台/下载；前台切歌不因上一首
+            // 失败再被罚等2s
+            if (!foreground) {
+                val last = lastFailureAt[pluginId] ?: 0L
+                val wait = FAILURE_BACKOFF_MS -
+                    (System.currentTimeMillis() - last)
+                if (last > 0 && wait > 0)
+                    kotlinx.coroutines.delay(wait)
+            }
+            return block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastFailureAt[pluginId] =
+                System.currentTimeMillis()
+            throw e
+        } finally {
+            if (locked) {
+                if (holders[pluginId]?.job == self)
+                    holders.remove(pluginId)
+                mutex.unlock()
             }
         }
     }

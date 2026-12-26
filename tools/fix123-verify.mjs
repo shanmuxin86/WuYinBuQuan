@@ -9,13 +9,13 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.57"') && gradle.includes("?: 457000"),
-  "version 0.4.57/457000");
+ok(gradle.includes('?: "0.4.58"') && gradle.includes("?: 458000"),
+  "version 0.4.58/458000");
 const vm = read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverViewModel.kt");
-ok(vm.includes("val priorityPlugins = plugins.sortedBy"), "常用优先排序插件");
+ok(vm.includes("val priorityPlugins = if (commonFirst) plugins.sortedBy"), "常用优先排序插件（fix145开关开）");
 ok(vm.includes("SearchPriority") && vm.includes("sourceSettings.favoritePlugins"),
   "默认/自定义常用同序");
-ok((vm.match(/val ordered = priorityPlugins/g) || []).length === 2,
+ok((vm.match(/priorityPlugins\.mapNotNull/g) || []).length === 2,
   "推荐歌单与MV推荐两段同口径");
 ok(vm.includes("reorderCachedCards"), "缓存同序重排");
 ok((vm.match(/reorderCachedCards\(/g) || []).length >= 3,

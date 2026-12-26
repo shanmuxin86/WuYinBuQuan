@@ -24,6 +24,9 @@ data class DiscoverSourceSettings(
     val order: List<String> = listOf("LOCAL", "NAS", "ONLINE"),
     /** 发现页 MV推荐横滑预览开关（设置›界面与导航›发现页）。 */
     val mvPreviewEnabled: Boolean = true,
+    /** fix145 发现页常用优先排序：开=全部加载完统一刷新常用在前；
+     * 关=按插件加载成功先后快速出结果。默认开。 */
+    val commonFirstEnabled: Boolean = true,
     /** fix106 常用插件（搜索第一梯队，勾选+拖放序，存插件名）。 */
     val favoritePlugins: List<String> = emptyList(),
     /** fix106 是否已自定义常用（false=默认主流平台网易云第一）。 */
@@ -57,6 +60,7 @@ class DiscoverSourceSettingsStore(
             showNas = dao.get(KEY_NAS) != "false",
             showOnline = dao.get(KEY_ONLINE) != "false",
             mvPreviewEnabled = dao.get(KEY_MV_PREVIEW) != "false",
+            commonFirstEnabled = dao.get(KEY_COMMON_FIRST) != "false",
             favoritePlugins = dao.get(KEY_FAVORITES)
                 ?.split("\u0001")?.filter { it.isNotBlank() }
                 ?.distinct() ?: emptyList(),
@@ -89,6 +93,7 @@ class DiscoverSourceSettingsStore(
         persist(KEY_NAS, safe.showNas)
         persist(KEY_ONLINE, safe.showOnline)
         persist(KEY_MV_PREVIEW, safe.mvPreviewEnabled)
+        persist(KEY_COMMON_FIRST, safe.commonFirstEnabled)
         persist(KEY_FAVORITES_CUSTOM, safe.favoritesCustomized)
         persist(KEY_CHART_FAVORITES_CUSTOM, safe.chartFavoritesCustomized)
         scope.launch {
@@ -127,6 +132,7 @@ class DiscoverSourceSettingsStore(
         const val KEY_ONLINE = "discover.show_online"
         const val KEY_ORDER = "discover.source_order"
         const val KEY_MV_PREVIEW = "discover.mv_preview"
+        const val KEY_COMMON_FIRST = "discover.common_first"
         const val KEY_FAVORITES = "discover.favorite_plugins"
         const val KEY_FAVORITES_CUSTOM = "discover.favorites_customized"
         const val KEY_CHART_FAVORITES = "discover.chart_favorite_plugins"

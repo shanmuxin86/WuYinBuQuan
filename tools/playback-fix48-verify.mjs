@@ -14,7 +14,7 @@ const engine = read("plugin/QuickJsPluginEngine.kt");
 const queue = read("player/PlaybackQueue.kt");
 let passed = 0;
 const check = (n, c) => { assert(c, n); passed++; console.log(`ok - ${n}`); };
-check("锁移交宽限3s不毒化下一来源", engine.includes("withTimeoutOrNull(if (priority < 0) 800 else 3_000)"));
+check("锁移交宽限封顶不毒化下一来源(fix145取链500ms)", engine.includes("priority >= 10 -> 500")&&engine.includes("else -> 3_000"));
 check("超宽限强制放锁", engine.includes("plugin eval abandoned") &&
   engine.includes("evalUnlock()"));
 check("等锁上限30s不误杀慢网络取链", engine.includes("minOf(timeoutMs + 20_000, 30_000)"));

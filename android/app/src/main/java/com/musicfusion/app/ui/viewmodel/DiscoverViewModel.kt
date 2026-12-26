@@ -332,7 +332,9 @@ class DiscoverViewModel(
             sourceSettings.chartFavoritePlugins.joinToString(",") + "|" +
             // fix123 常用插件变更要重排推荐歌单/MV推荐
             sourceSettings.favoritesCustomized + ":" +
-            sourceSettings.favoritePlugins.joinToString(",")
+            sourceSettings.favoritePlugins.joinToString(",") + "|" +
+            // fix145 常用优先开关变更要按新口径重排三段
+            sourceSettings.commonFirstEnabled
         if (onlineJob?.isActive == true && onlineKey == key) return
         onlineKey = key
         // fix123 推荐歌单/MV推荐常用优先：交错顺序常用插件在前
@@ -344,9 +346,12 @@ class DiscoverViewModel(
                 sourceSettings.favoritePlugins,
                 sourceSettings.favoritesCustomized,
             )
-        val priorityPlugins = plugins.sortedBy {
+        // fix145 开：常用先入队加载、全部完成后统一刷新常用在前；
+        // 关：按原名单入队，谁先加载成功谁先上屏
+        val commonFirst = sourceSettings.commonFirstEnabled
+        val priorityPlugins = if (commonFirst) plugins.sortedBy {
             priorityOrder.indexOf(it.manifest.name)
-        }
+        } else plugins
         // fix136 发现页加载优化：缓存已先显（restoreOnlineCache），
         // 加载队列按常用优先入队，长尾后台补齐，不再按导入序
         // 让冷门插件占满 6 路闸门、常用平台排队干等
@@ -357,10 +362,10 @@ class DiscoverViewModel(
                     sourceSettings.chartFavoritePlugins,
                     sourceSettings.chartFavoritesCustomized,
                 )
-            plugins.sortedBy {
+            if (commonFirst) plugins.sortedBy {
                 favs.indexOf(it.manifest.name)
                     .let { i -> if (i < 0) Int.MAX_VALUE else i }
-            }
+            } else plugins
         }
         _state.update {
             it.copy(
@@ -389,6 +394,7 @@ class DiscoverViewModel(
                     launch {
                         val acc = mutableMapOf<String, Pair<LoadedPlugin,
                             List<com.musicfusion.app.plugin.PluginChart>>>()
+                        val arrival = mutableListOf<String>()
                         val lock = kotlinx.coroutines.sync.Mutex()
                         coroutineScope {
                             chartLaunchOrder.forEach { plugin ->
@@ -397,9 +403,30 @@ class DiscoverViewModel(
                                     lock.withLock {
                                         acc[plugin.manifest.id] =
                                             plugin to charts
+                                        arrival += plugin.manifest.id
                                         if (onlineKey != key) return@withLock
-                                        val ordered = plugins.mapNotNull {
-                                            acc[it.manifest.id]
+                                        // fix145 开：等全部插件加载完成
+                                        // 才统一刷新（期间保缓存+计数）；
+                                        // 关：按加载成功先后立即上屏
+                                        if (commonFirst &&
+                                            acc.size < plugins.size) {
+                                            _state.update {
+                                                it.copy(
+                                                    chartsLoading = true,
+                                                    chartLoadedPluginCount =
+                                                        acc.size,
+                                                    chartTotalPluginCount =
+                                                        plugins.size,
+                                                )
+                                            }
+                                            return@withLock
+                                        }
+                                        val ordered = if (commonFirst)
+                                            plugins.mapNotNull {
+                                                acc[it.manifest.id]
+                                            }
+                                        else arrival.mapNotNull {
+                                            acc[it]
                                         }
                                         // fix107 榜单墙只显示常用平台
                                         // （默认六个三行6卡，每平台首榜）；
@@ -437,15 +464,28 @@ class DiscoverViewModel(
                                                 cs.firstOrNull()
                                                     ?.let { pl to it }
                                             }
-                                        chartSources =
+                                        chartSources = if (commonFirst)
                                             favSources + extraSources
+                                                .sortedBy { (pl, _) ->
+                                                    priorityOrder.indexOf(
+                                                        pl.manifest.name)
+                                                }
+                                        else ordered.mapNotNull {
+                                            (pl, cs) ->
+                                            cs.firstOrNull()
+                                                ?.let { pl to it }
+                                        }
                                         // fix121 默认模式常用平台无榜单/
                                         // 取链失败时从其余平台补位到6卡
                                         // （真机曾只剩汽水+QQDJ 2卡+更多51）；
                                         // 自定义名单尊重用户勾选数不补位；
                                         // 总数不足6按实际数
                                         val favCount =
-                                            if (sourceSettings
+                                            if (!commonFirst) minOf(
+                                                com.musicfusion.app.settings
+                                                    .ChartPriority.CHART_MAX,
+                                                chartSources.size)
+                                            else if (sourceSettings
                                                 .chartFavoritesCustomized)
                                                 favSources.size
                                             else minOf(
@@ -509,6 +549,7 @@ class DiscoverViewModel(
                     launch {
                         val acc = mutableMapOf<String, Pair<LoadedPlugin,
                             List<com.musicfusion.app.plugin.PluginPlaylist>>>()
+                        val arrival = mutableListOf<String>()
                         val lock = kotlinx.coroutines.sync.Mutex()
                         coroutineScope {
                             priorityPlugins.forEach { plugin ->
@@ -518,11 +559,23 @@ class DiscoverViewModel(
                                     lock.withLock {
                                         acc[plugin.manifest.id] =
                                             plugin to sheets
+                                        arrival += plugin.manifest.id
                                         if (onlineKey != key) return@withLock
-                                        val ordered = priorityPlugins
-                                            .mapNotNull {
+                                        if (commonFirst &&
+                                            acc.size < plugins.size) {
+                                            _state.update {
+                                                it.copy(
+                                                    playlistsLoading = true)
+                                            }
+                                            return@withLock
+                                        }
+                                        val ordered = if (commonFirst)
+                                            priorityPlugins.mapNotNull {
                                                 acc[it.manifest.id]
                                             }
+                                        else arrival.mapNotNull {
+                                            acc[it]
+                                        }
                                         playlistSources = interleave(
                                             ordered.map { (pl, ss) ->
                                                 ss.map { pl to it }
@@ -565,6 +618,7 @@ class DiscoverViewModel(
                     launch {
                         val acc = mutableMapOf<String, Pair<LoadedPlugin,
                             List<com.musicfusion.app.plugin.MvCandidate>>>()
+                        val arrival = mutableListOf<String>()
                         val lock = kotlinx.coroutines.sync.Mutex()
                         coroutineScope {
                             priorityPlugins.forEach { plugin ->
@@ -573,11 +627,22 @@ class DiscoverViewModel(
                                     lock.withLock {
                                         acc[plugin.manifest.id] =
                                             plugin to mvs
+                                        arrival += plugin.manifest.id
                                         if (onlineKey != key) return@withLock
-                                        val ordered = priorityPlugins
-                                            .mapNotNull {
+                                        if (commonFirst &&
+                                            acc.size < plugins.size) {
+                                            _state.update {
+                                                it.copy(mvsLoading = true)
+                                            }
+                                            return@withLock
+                                        }
+                                        val ordered = if (commonFirst)
+                                            priorityPlugins.mapNotNull {
                                                 acc[it.manifest.id]
                                             }
+                                        else arrival.mapNotNull {
+                                            acc[it]
+                                        }
                                         mvSources = interleave(
                                             ordered.map { (pl, ms) ->
                                                 ms.map { pl to it }
@@ -678,6 +743,8 @@ class DiscoverViewModel(
         cards: List<T>,
         pluginName: (T) -> String,
     ): List<T> {
+        // fix145 关：缓存也保持上次加载成功先后，不强行常用在前
+        if (!sourceSettings.commonFirstEnabled) return cards
         if (cards.size < 2) return cards
         val order = com.musicfusion.app.settings.SearchPriority.ordered(
             cards.map(pluginName).distinct(),
@@ -1350,9 +1417,13 @@ class DiscoverViewModel(
             settings.favoritePlugins != sourceSettings.favoritePlugins ||
                 settings.favoritesCustomized !=
                 sourceSettings.favoritesCustomized
+        val commonFirstChanged =
+            settings.commonFirstEnabled !=
+                sourceSettings.commonFirstEnabled
         sourceSettings = settings
-        // fix107 榜单常用勾选/排序后立即重排榜单墙
-        if (chartFavChanged || favChanged) loadOnlineSection()
+        // fix107/fix145 常用勾选/排序/开关后立即按新口径重排
+        if (chartFavChanged || favChanged || commonFirstChanged)
+            loadOnlineSection()
         // 全部固定首位，其余按设置顺序
         val visible = buildList {
             if (settings.showAll) add(com.musicfusion.app.ui.DiscoverScope.ALL)
