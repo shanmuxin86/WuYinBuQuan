@@ -124,7 +124,21 @@ fun AppNav(container: AppContainer) {
             }
         }
         Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
-            AppNavContent(container, themeSettings)
+            Box(modifier = Modifier.fillMaxSize()) {
+                // 主界面在开屏后同步组装/预加载封面，揭开即就绪
+                AppNavContent(container, themeSettings)
+                // fix155 开屏品牌动态页缓冲：插件恢复+发现页三段
+                // 后台加载，就绪（最短1s、最长10s兜底）才揭开，
+                // 不再灰屏后进发现页转圈卡顿、下拉迟出
+                var splashDone by rememberSaveable {
+                    mutableStateOf(false)
+                }
+                if (!splashDone) {
+                    SplashOverlay(container.discoverViewModel.state) {
+                        splashDone = true
+                    }
+                }
+            }
         }
     }
 }

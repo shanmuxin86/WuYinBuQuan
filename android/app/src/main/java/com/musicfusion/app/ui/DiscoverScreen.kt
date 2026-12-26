@@ -750,6 +750,8 @@ fun DiscoverScreen(
                                 plugins = state.playlistPlugins,
                                 selected = state.selectedOnlinePlugin,
                                 onSelect = onSelectOnlinePlugin,
+                                loading = state.pluginsLoading ||
+                                    state.playlistsLoading,
                             )
                             if (state.playlistTags.isNotEmpty()) {
                                 LazyRow(
@@ -791,6 +793,7 @@ fun DiscoverScreen(
                                 ) {
                                     itemsIndexed(
                                         state.recommendedPlaylists,
+                                        key = { _, card -> card.key },
                                     ) { index, card ->
                                         PlaylistCard(
                                             card = card,
@@ -833,6 +836,8 @@ fun DiscoverScreen(
                                 plugins = state.mvSectionPlugins,
                                 selected = state.selectedOnlinePlugin,
                                 onSelect = onSelectOnlinePlugin,
+                                loading = state.pluginsLoading ||
+                                    state.mvsLoading,
                             )
                             if (state.mvRecommendations.isEmpty()) {
                                 Text(
@@ -847,8 +852,10 @@ fun DiscoverScreen(
                                 modifier = Modifier.padding(
                                     top = tokens.chipSpacing),
                             ) {
-                                itemsIndexed(state.mvRecommendations) {
-                                        index, card ->
+                                itemsIndexed(
+                                    state.mvRecommendations,
+                                    key = { _, card -> card.key },
+                                ) { index, card ->
                                     MvRecommendCard(
                                         card = card,
                                         onClick = { onPlayMvCard(index) },
@@ -867,6 +874,8 @@ fun DiscoverScreen(
                             plugins = state.chartPlugins,
                             selected = state.selectedOnlinePlugin,
                             onSelect = onSelectOnlinePlugin,
+                            loading = state.pluginsLoading ||
+                                state.chartsLoading,
                         )
                     }
                     if (state.chartCards.isEmpty() &&
@@ -898,8 +907,10 @@ fun DiscoverScreen(
                         }
                     }
                     // 榜单卡片墙：点卡进集合详情页，发现页不展开歌曲
-                    itemsIndexed(visibleChartCards.chunked(2)) {
-                            rowIndex, pair ->
+                    itemsIndexed(
+                        visibleChartCards.chunked(2),
+                        key = { _, pair -> pair.first().key },
+                    ) { rowIndex, pair ->
                         Row(
                             horizontalArrangement =
                                 Arrangement.spacedBy(tokens.itemSpacing),
@@ -1746,6 +1757,7 @@ private fun OnlineSectionHeader(
     plugins: List<String>,
     selected: String?,
     onSelect: (String?) -> Unit,
+    loading: Boolean = false,
 ) {
     val tokens = LocalMusicFusionTokens.current
     Row(
@@ -1765,6 +1777,25 @@ private fun OnlineSectionHeader(
         Spacer(Modifier.weight(1f))
         if (plugins.isNotEmpty()) {
             PluginFilterDropdown(plugins, selected, onSelect)
+        } else if (loading) {
+            // fix155 无缓存首拉时下拉先占位（同胶囊尺寸、半透明
+            // 不可点），名单到达原地变可点，不迟出不跳版
+            Card(
+                shape = RoundedCornerShape(999.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = tokens.card.copy(alpha = 0.5f),
+                    contentColor = tokens.onSurfaceMuted,
+                ),
+            ) {
+                Text(
+                    "全部 ▾",
+                    fontSize = tokens.bodySize, maxLines = 1,
+                    modifier = Modifier.padding(
+                        horizontal = tokens.cardPadding,
+                        vertical = tokens.chipSpacing,
+                    ),
+                )
+            }
         }
     }
 }

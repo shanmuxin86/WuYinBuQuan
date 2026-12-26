@@ -9,7 +9,7 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.67"') && gradle.includes("?: 467000"), "version 0.4.67/467000");
+ok(gradle.includes('?: "0.4.68"') && gradle.includes("?: 468000"), "version 0.4.68/468000");
 const player = read("android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt");
 ok(player.includes("containerColor = tokens.dialogSurface"), "可视化弹窗实底与其他弹窗一致 dialogSurface");
 ok(player.includes("import com.musicfusion.app.ui.theme.dialogSurface"), "dialogSurface 导入");

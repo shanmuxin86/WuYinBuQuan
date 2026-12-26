@@ -540,14 +540,19 @@ class AppContainer(context: Context) {
                     else syncManager.putNasLyrics(recordingId, linesJson)
             },
         )
+        // fix155 插件恢复与服务端配置并行：旧口径串行等下载回收/
+        // 服务端/NAS 健康检查全完才恢复插件，开屏缓冲被无关
+        // 初始化拉长；插件先行、发现页三段后台加载
+        appScope.launch {
+            pluginManager.restoreEnabled()
+            discoverViewModel.refreshSources()
+        }
         appScope.launch {
             // 回收进程被杀留下的僵尸下载任务（标 failed 可重试）
             runCatching { downloader.reconcileStaleTasks() }
             serverConfigStore.load() // 恢复连接配置（不自动同步，用户触发/连接时同步）
             jellyfinManager.load() // fix76 恢复 Jellyfin/Navidrome 配置
             syncManager.refreshNasState() // 健康检查定 NAS 三态（未配置/已连接/已断开）
-            pluginManager.restoreEnabled()
-            discoverViewModel.refreshSources()
         }
     }
 

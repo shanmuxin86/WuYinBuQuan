@@ -218,6 +218,21 @@ class DiscoverViewModel(
                         else it.chartFavoriteCount,
                     mvRecommendations =
                         it.mvRecommendations.ifEmpty { mvs },
+                    // fix155 下拉名单随缓存先行：缓存卡来自有资源
+                    // 插件，三处「全部▾」首帧即在，不等三段刷新
+                    // 完成才迟出（刷新后按真实名单替换）
+                    playlistPlugins = it.playlistPlugins.ifEmpty {
+                        playlists.map { c -> c.pluginName }
+                            .filter { n -> n.isNotBlank() }.distinct()
+                    },
+                    chartPlugins = it.chartPlugins.ifEmpty {
+                        charts.map { c -> c.pluginName }
+                            .filter { n -> n.isNotBlank() }.distinct()
+                    },
+                    mvSectionPlugins = it.mvSectionPlugins.ifEmpty {
+                        mvs.map { c -> c.pluginName }
+                            .filter { n -> n.isNotBlank() }.distinct()
+                    },
                 )
             }
         }
