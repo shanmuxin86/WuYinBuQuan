@@ -25,7 +25,7 @@ fun gradlePropertyOrEnv(name: String, envName: String): String? =
         ?: System.getenv(envName)?.takeIf { it.isNotBlank() }
 
 val appVersionName: String =
-    gradlePropertyOrEnv("versionName", "VERSION_NAME") ?: "0.4.44"
+    gradlePropertyOrEnv("versionName", "VERSION_NAME") ?: "0.4.45"
 val appVersionCode: Int =
     gradlePropertyOrEnv("versionCode", "VERSION_CODE")?.let { raw ->
         raw.toIntOrNull()
@@ -33,7 +33,7 @@ val appVersionCode: Int =
                 "versionCode 必须是正整数，收到 \"$raw\"" +
                     "（-PversionCode 或环境变量 VERSION_CODE，推导公式见 docs/release-signing.md）"
             )
-    } ?: 444000
+    } ?: 445000
 if (appVersionCode <= 0) {
     throw GradleException("versionCode 必须 > 0，收到 $appVersionCode")
 }
@@ -213,11 +213,11 @@ android {
 // fix50 APK 输出名：AGP 8.7 新 Variant API 的 VariantOutput 没有
 // 输出文件名属性（unresolved），改用 Gradle base 插件的 archivesName：
 // 默认 APK 名为 <archivesName>-<buildType>.apk，archivesName 带
-// 现有 versionName，即 debug 输出 wuyinbuquan-<versionName>-debug.apk
-// （如 wuyinbuquan-0.1.0-debug.apk）；ABI splits 时 AGP 自动在名中
+// 现有 versionName，即 debug 输出 wuyinbuquan-v<versionName>-debug.apk
+// （如 wuyinbuquan-v0.4.45-debug.apk，fix130 用户定版带 v）；ABI splits 时 AGP 自动在名中
 // 带 ABI 段防同名覆盖。
 base {
-    archivesName.set("wuyinbuquan-$appVersionName")
+    archivesName.set("wuyinbuquan-v$appVersionName")
 }
 
 // ABI splits 的 versionCode 偏移（仅 -PabiSplits=true 时生效）：

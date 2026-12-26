@@ -51,6 +51,21 @@ class SourceStampColorsTest {
         assertNotEquals(SourceStampColors.ONLINE_GREY, a)
     }
 
+    @Test fun strongContrastOnColor() {
+        // fix130 平台色实底+黑/白字，对比度保底 4.5
+        for (label in listOf("网易云音乐", "QQ音乐", "汽水音乐",
+            "音悦台", "酷狗音乐", "酷我音乐", "咪咕音乐", "B站",
+            "本地音乐", "NAS曲库", "在线音乐", "全部", "某插件")) {
+            assertTrue(label, SourceStampColors.contrastRatio(
+                SourceStampColors.argbFor(label),
+                SourceStampColors.onArgbFor(label)) >= 4.5)
+        }
+        assertEquals(SourceStampColors.ON_LIGHT,
+            SourceStampColors.onArgbFor("QQ音乐"))
+        assertEquals(SourceStampColors.ON_DARK,
+            SourceStampColors.onArgbFor("NAS曲库"))
+    }
+
     @Test fun reserveScalesAndCaps() {
         assertEquals(0, SourceStampColors.reserveDp(""))
         assertTrue(SourceStampColors.reserveDp("网易云音乐") >

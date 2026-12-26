@@ -560,7 +560,10 @@ private fun DownloadCard(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
-                // 目标标记（fix43）：NAS 服务器 / 本机，MV 单独标
+                // 目标标记（fix43）：NAS 服务器 / 本机，MV 单独标；
+                // fix130 与印戳同强对比实底（平台色底+黑/白字）
+                val targetLabel =
+                    if (task.target in setOf("nas", "mv")) "NAS" else "本机"
                 Text(
                     when (task.target) {
                         "nas" -> "NAS"
@@ -569,11 +572,16 @@ private fun DownloadCard(
                         else -> "本机"
                     },
                     fontSize = tokens.captionSize,
-                    // fix101 下载目标标记与印戳同色表（本机深青/NAS靛蓝）
+                    fontWeight = FontWeight.Bold,
                     color = androidx.compose.ui.graphics.Color(
-                        SourceStampColors.argbFor(
-                            if (task.target in setOf("nas", "mv"))
-                                "NAS" else "本机")),
+                        SourceStampColors.onArgbFor(targetLabel)),
+                    modifier = Modifier
+                        .background(
+                            androidx.compose.ui.graphics.Color(
+                                SourceStampColors.argbFor(targetLabel)),
+                            RoundedCornerShape(tokens.cardRadius / 2),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
             Text(

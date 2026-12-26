@@ -56,6 +56,33 @@ object SourceStampColors {
         0xFF546E7AL, 0xFF00695CL, 0xFF5D4037L,
     )
 
+    /** fix130 强对比底色上的文字色：纯黑/纯白按 WCAG 对比度取高者。 */
+    const val ON_DARK = 0xFFFFFFFFL
+    const val ON_LIGHT = 0xFF000000L
+
+    fun onArgbFor(label: String): Long {
+        val bg = argbFor(label)
+        return if (contrastRatio(bg, ON_DARK) >=
+            contrastRatio(bg, ON_LIGHT)) ON_DARK else ON_LIGHT
+    }
+
+    /** WCAG 相对亮度对比度（纯逻辑单测保底 >= 4.5）。 */
+    fun contrastRatio(a: Long, b: Long): Double {
+        fun lum(c: Long): Double {
+            fun ch(v: Long): Double {
+                val x = v / 255.0
+                return if (x <= 0.04045) x / 12.92
+                else Math.pow((x + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * ch((c shr 16) and 0xFF) +
+                0.7152 * ch((c shr 8) and 0xFF) +
+                0.0722 * ch(c and 0xFF)
+        }
+        val hi = maxOf(lum(a), lum(b))
+        val lo = minOf(lum(a), lum(b))
+        return (hi + 0.05) / (lo + 0.05)
+    }
+
     fun argbFor(label: String): Long {
         // 多来源拼接「网易云音乐·QQ音乐」取首个来源定色
         val name = label.substringBefore('·').trim()
@@ -120,10 +147,9 @@ private fun stampColor(label: String): Color =
     Color(SourceStampColors.argbFor(label))
 
 /**
- * fix114 盖章特效只做在外圈边缘：双圈描边（外圈 2dp 实色 +
- * 内圈 1dp 半透明）模拟印章边缘，文字全不透明、无半透明层
- * 压字，完整清晰。底衬仅在文字背后（卡片印戳压封面时保
- * 可读），不覆盖文字。
+ * fix114 盖章特效只做在外圈边缘；fix130 用户拍板强对比底色：
+ * 平台官方主色实底（不透明），文字/双圈按对比度取纯黑或纯白
+ * （>=4.5），压花封面/浅色卡均可读，不再白底同色字看不清。
  */
 @Composable
 private fun StampRing(
@@ -134,30 +160,31 @@ private fun StampRing(
 ) {
     val tokens = LocalMusicFusionTokens.current
     val color = stampColor(label)
+    val onColor = Color(SourceStampColors.onArgbFor(label))
     val shape = RoundedCornerShape(tokens.cardRadius / 2)
     Box(
         modifier = modifier
-            .border(2.dp, color, shape)
+            .background(color, shape)
+            .border(2.dp, onColor, shape)
             .padding(2.dp),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .background(tokens.card.copy(alpha = 0.55f), shape)
-                .border(1.dp, color.copy(alpha = 0.55f), shape)
+                .border(1.dp, onColor.copy(alpha = 0.55f), shape)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
             Text(
                 SourceStampColors.displayLabel(label),
                 fontSize = fontSp.sp,
-                color = color,
+                color = onColor,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1, softWrap = false,
             )
             subLabel?.takeIf { it.isNotBlank() }?.let { sub ->
                 Text(
                     sub, fontSize = tokens.captionSize,
-                    color = color, maxLines = 1,
+                    color = onColor, maxLines = 1,
                 )
             }
         }
