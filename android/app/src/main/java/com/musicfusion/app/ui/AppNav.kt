@@ -189,6 +189,10 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     var showNasConnect by rememberSaveable { mutableStateOf(false) }
     var recognitionOpen by rememberSaveable { mutableStateOf(false) }
     var karaokeFullscreen by rememberSaveable { mutableStateOf(false) }
+    // fix148 K歌开唱返回听歌后，下次切底部K歌页清空搜歌内容
+    var clearKaraokeSearchOnTabEnter by rememberSaveable {
+        mutableStateOf(false)
+    }
     val onNasStatusClick: () -> Unit = {
         // fix76 直达设置三选一表单（五音/Jellyfin/Navidrome）
         current = Tab.MINE
@@ -275,6 +279,17 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
             openPlaylistId = null
             current = visibleTabs.first()
         }
+    }
+    // fix148 底部菜单与电视左栏共用切页：开唱返回听歌后首次
+    // 切K歌页（同页重按也算）清空搜索框和结果，只清一次。
+    val selectTab: (Tab) -> Unit = { tab ->
+        if (tab == Tab.KARAOKE && clearKaraokeSearchOnTabEnter) {
+            container.karaokeViewModel.clearSongSearch()
+            clearKaraokeSearchOnTabEnter = false
+        }
+        if (tab != Tab.LIBRARY || current == Tab.LIBRARY)
+            openPlaylistId = null
+        current = tab
     }
     val sleepTimer by container.playerViewModel.sleepTimer.collectAsState()
     var storageStats by remember {
@@ -1086,6 +1101,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     }
     if (karaokeFullscreen) {
         BackHandler {
+            clearKaraokeSearchOnTabEnter = true
             karaokeFullscreen = false
             if (playerState.title.isNotBlank()) playerExpanded = true
             else current = Tab.DISCOVER
@@ -1142,6 +1158,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 container.karaokeViewModel::uploadLastRecording,
             fullscreen = true,
             onBackToMusic = {
+                clearKaraokeSearchOnTabEnter = true
                 karaokeFullscreen = false
                 if (playerState.title.isNotBlank())
                     playerExpanded = true
@@ -1398,12 +1415,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                     visibleTabs.forEach { tab ->
                         NavigationBarItem(
                             selected = current == tab,
-                            onClick = {
-                                // 详情页内再点曲库 tab 回列表；切走亦关闭详情
-                                if (tab != Tab.LIBRARY || current == Tab.LIBRARY)
-                                    openPlaylistId = null
-                                current = tab
-                            },
+                            onClick = { selectTab(tab) },
                             icon = {
                                 androidx.compose.material3.Icon(
                                     painter = androidx.compose.ui.res
@@ -1446,11 +1458,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 TvNavRail(
                     current = current,
                     visibleTabs = visibleTabs,
-                    onSelect = { tab ->
-                        if (tab != Tab.LIBRARY || current == Tab.LIBRARY)
-                            openPlaylistId = null
-                        current = tab
-                    },
+                    onSelect = selectTab,
                 )
             }
             Box(

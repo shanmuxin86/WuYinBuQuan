@@ -193,17 +193,28 @@ class KaraokeViewModel(
     private var songSearchGeneration = 0
 
     fun onSongSearchKeywordChange(keyword: String) {
-        _state.update { it.copy(songSearchKeyword = keyword) }
         if (keyword.isBlank()) {
-            songSearchGeneration++
-            songSearchJob?.cancel()
-            _state.update {
-                it.copy(
-                    isSearchingSongs = false,
-                    songSearchResults = emptyList(),
-                    songSearchMessage = null,
-                )
-            }
+            clearSongSearch()
+        } else {
+            _state.update { it.copy(songSearchKeyword = keyword) }
+        }
+    }
+
+    /**
+     * fix148 清空底部K歌页歌曲搜索：关键词、结果、提示一并清，
+     * 在途搜索取消且代次作废，迟到结果不得回填。
+     */
+    fun clearSongSearch() {
+        songSearchGeneration++
+        songSearchJob?.cancel()
+        songSearchJob = null
+        _state.update {
+            it.copy(
+                songSearchKeyword = "",
+                isSearchingSongs = false,
+                songSearchResults = emptyList(),
+                songSearchMessage = null,
+            )
         }
     }
 
