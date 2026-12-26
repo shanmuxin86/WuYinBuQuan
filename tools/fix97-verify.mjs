@@ -12,8 +12,8 @@ const test = read("android/app/src/test/java/com/musicfusion/app/plugin/Subscrip
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.36"') && gradle.includes("?: 436000"),
-  "version 0.4.36/436000");
+ok(gradle.includes('?: "0.4.37"') && gradle.includes("?: 437000"),
+  "version 0.4.37/437000");
 
 // 先解码再编码，+ 保护，owner/repo/branch/path 全走同一口径
 ok(store.includes("fun encodePathSegment") &&

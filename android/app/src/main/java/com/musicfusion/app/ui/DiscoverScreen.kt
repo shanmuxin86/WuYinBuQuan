@@ -585,6 +585,14 @@ fun DiscoverScreen(
             chartsExpanded -> state.chartCards
             else -> state.chartCards.take(state.chartFavoriteCount)
         }
+        // fix122 默认6卡加载占位：逐个到达上屏期间未凑满6卡
+        // 先占位明示加载中（真机曾2卡→4卡跳变像丢卡），
+        // 到达即按常用序补齐、占位逐个消失；展开/单平台不占位
+        val chartPlaceholderCount =
+            if (state.selectedOnlinePlugin == null && !chartsExpanded &&
+                state.chartsLoading)
+                (6 - visibleChartCards.size).coerceAtLeast(0)
+            else 0
         val showMoreChartsButton =
             state.selectedOnlinePlugin == null &&
                 state.chartCards.size > state.chartFavoriteCount
@@ -865,6 +873,39 @@ fun DiscoverScreen(
                                 )
                             }
                             if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    if (chartPlaceholderCount > 0) {
+                        itemsIndexed(
+                            List(chartPlaceholderCount) { it }
+                                .chunked(2)) { _, pair ->
+                            Row(
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(
+                                        tokens.itemSpacing),
+                            ) {
+                                pair.forEach { _ ->
+                                    Box(
+                                        modifier = Modifier.weight(1f)
+                                            .height(76.dp)
+                                            .background(
+                                                tokens.card,
+                                                RoundedCornerShape(
+                                                    tokens.cardRadius)),
+                                        contentAlignment =
+                                            Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "榜单加载中…",
+                                            fontSize = tokens.captionSize,
+                                            color =
+                                                tokens.onSurfaceMuted,
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1)
+                                    Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                     if (showMoreChartsButton) {
