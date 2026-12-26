@@ -40,14 +40,14 @@ check("印戳在标题行右侧", discover.includes("Row(verticalAlignment = Ali
 check("MV 下载两项无音源标注", discover.includes("下载 MV 到本地（无MV音源）") &&
   discover.includes("下载 MV 到 NAS 服务器（无MV音源）"));
 check("MV 下载 available 守卫", (discover.match(
-  /available = track\.hasMv \|\| track\.mvId != null/g) || []).length === 2);
+  /available = hasMv/g) || []).length === 2);
 check("菜单项 available 置灰", discover.includes("enabled = available && !submitting"));
 
 // 3) 快捷入口
 check("顶部快捷入口已删", !discover.includes('"MV频道"') &&
   !discover.includes("onOpenMv") && !nav.includes("onOpenMv"));
 check("行内 MV 无音源置灰标注", discover.includes('"MV（无）"') &&
-  discover.includes("enabled = track.hasMv || track.mvId != null"));
+  discover.includes("enabled = hasMv"));
 check("行内 MV 接线进剧院", nav.includes("container.playerViewModel.enterMv()") &&
   nav.includes("onPlayMv = { _, index ->"));
 check("行内 K歌点歌切页", nav.includes("container.karaokeViewModel.enterFromPlayer(track)") &&

@@ -50,6 +50,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -75,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import com.musicfusion.app.R
 import com.musicfusion.app.data.BadgeKind
 import com.musicfusion.app.data.DownloadTarget
 import com.musicfusion.app.data.MergedTrackUi
@@ -1095,7 +1099,7 @@ fun DiscoverScreen(
 
 
 /**
- * 搜索结果行：点卡片/「播放」播放；「下载 ▾」下拉菜单与 MV 候选
+ * 搜索结果行：点卡片播放；「下载 ▾」下拉菜单与 MV 候选
  * 行内下载统一（本地离线 / NAS 服务器），歌曲与 MV 分组同菜单，
  * NAS 项未连接服务端时置灰并标注；长按卡片同样打开此菜单。
  * 某目标提交中时该菜单项置灰标注「提交中…」、按钮文案同步提示，
@@ -1118,6 +1122,8 @@ private fun DiscoverTrackCard(
 ) {
     val tokens = LocalMusicFusionTokens.current
     var downloadMenuExpanded by remember { mutableStateOf(false) }
+    var moreMenuExpanded by remember { mutableStateOf(false) }
+    val hasMv = track.hasMv || track.mvId != null
     val inFlight = DownloadTarget.entries.filter {
         discoverDownloadKey(track, it) in downloadingKeys
     }.toSet()
@@ -1180,24 +1186,9 @@ private fun DiscoverTrackCard(
                     )
                 }
             }
-            // 行内操作：播放一键；下载为单按钮下拉菜单（歌曲/MV 分组，
-            // 各选本地离线 / NAS 服务器），与 MV 候选行内下载统一
-            Row(horizontalArrangement = Arrangement.spacedBy(tokens.chipSpacing)) {
-                TextButton(onClick = onPlay) { Text("播放") }
-                // 行内 MV/K歌快捷：MV 无音源（无 mvId）置灰标注，
-                // 有 MV 才可点进剧院；K歌点歌入队切页
-                TextButton(
-                    onClick = onPlayMv,
-                    enabled = track.hasMv || track.mvId != null,
-                ) {
-                    Text(if (track.hasMv || track.mvId != null) "MV"
-                        else "MV（无）")
-                }
-                TextButton(onClick = onKaraoke) { Text("K歌") }
-                TextButton(onClick = onPerform) { Text("演奏") }
-            }
-            // fix152 下行四图标直达（原「更多」菜单项）
-            Row {
+            // fix158 与推荐歌单/榜单详情一致：四图标直达 +
+            // MV/K歌/演奏收进「更多」下拉，点卡片播放
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TrackCardIconActions(
                     onEnqueue = onEnqueue,
                     onAddToPlaylist = onAddToPlaylist,
@@ -1248,11 +1239,11 @@ private fun DiscoverTrackCard(
                             onClick = {},
                         )
                         DownloadMenuItem(
-                            label = if (track.hasMv || track.mvId != null)
+                            label = if (hasMv)
                                 "下载 MV 到本地（离线）"
                                 else "下载 MV 到本地（无MV音源）",
                             target = DownloadTarget.MV_LOCAL,
-                            available = track.hasMv || track.mvId != null,
+                            available = hasMv,
                             inFlight = inFlight,
                             serverConnected = serverConnected,
                             onPick = { target ->
@@ -1262,13 +1253,13 @@ private fun DiscoverTrackCard(
                         )
                         DownloadMenuItem(
                             label = when {
-                                !(track.hasMv || track.mvId != null) ->
+                                !(hasMv) ->
                                     "下载 MV 到 NAS 服务器（无MV音源）"
                                 serverConnected -> "下载 MV 到 NAS 服务器"
                                 else -> "下载 MV 到 NAS 服务器（未连接）"
                             },
                             target = DownloadTarget.MV,
-                            available = track.hasMv || track.mvId != null,
+                            available = hasMv,
                             inFlight = inFlight,
                             serverConnected = serverConnected,
                             onPick = { target ->
@@ -1279,6 +1270,35 @@ private fun DiscoverTrackCard(
                     }
                     },
                 )
+                // fix158 MV/K歌/演奏收进更多下拉，与集合详情同口径
+                Box {
+                    IconButton(onClick = { moreMenuExpanded = true }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_track_more),
+                            contentDescription = "更多",
+                            tint = tokens.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = moreMenuExpanded,
+                        onDismissRequest = { moreMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(if (hasMv) "MV" else "MV（无）") },
+                            enabled = hasMv,
+                            onClick = { moreMenuExpanded = false; onPlayMv() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("K歌") },
+                            onClick = { moreMenuExpanded = false; onKaraoke() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("演奏") },
+                            onClick = { moreMenuExpanded = false; onPerform() },
+                        )
+                    }
+                }
             }
         }
         }
