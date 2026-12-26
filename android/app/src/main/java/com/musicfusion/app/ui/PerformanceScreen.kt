@@ -91,6 +91,8 @@ fun filterInstruments(
 fun PerformanceScreen(
     nasState: NasConnectionState,
     onNasStatusClick: () -> Unit,
+    /** fix152 搜索结果带入的曲名（骨架明示，不冒充已可跟弹）。 */
+    seedTrackTitle: String? = null,
 ) {
     val tokens = LocalMusicFusionTokens.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -100,7 +102,11 @@ fun PerformanceScreen(
         .firstOrNull { it.name == categoryName }
     val instruments = filterInstruments(query, category)
     // 骨架明示：点演奏/练谱不静默、不冒充已可用
-    var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    var notice by rememberSaveable(seedTrackTitle) {
+        mutableStateOf(seedTrackTitle?.let {
+            "已带入「$it」：选乐器练谱，曲谱与跟弹练习开发中。"
+        })
+    }
     val cardShape = RoundedCornerShape(tokens.cardRadius)
     val cardColors = CardDefaults.cardColors(
         containerColor = tokens.card, contentColor = tokens.onSurface,

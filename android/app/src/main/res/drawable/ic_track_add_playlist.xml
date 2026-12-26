@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- fix152 添加到歌单：列表三线+加号（描边1.8圆头，与队列图标同风） -->
+    <path android:pathData="M4,6.5h11M4,12h8M4,17.5h8"
+        android:fillColor="#00000000" android:strokeColor="#FF000000"
+        android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path android:pathData="M18,14.5v6M15,17.5h6"
+        android:fillColor="#00000000" android:strokeColor="#FF000000"
+        android:strokeWidth="1.8" android:strokeLineCap="round"/>
+</vector>

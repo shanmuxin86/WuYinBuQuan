@@ -362,6 +362,9 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
         mutableStateOf<PendingDownload?>(null)
     }
     // fix150 添加到歌单选择（收藏行/推荐歌单每首共用）
+    var performanceSeedTitle by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
     var pendingAddTrack by remember {
         mutableStateOf<com.musicfusion.app.data.MergedTrackUi?>(null)
     }
@@ -550,8 +553,10 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 if (track != null) {
                     container.playerViewModel.enqueueTracks(listOf(track))
                     libraryMessage = "已加入播放队列：${row.title}"
+                    discoverDownloadMessage = libraryMessage
                 } else {
                     libraryMessage = "「${row.title}」没有可用来源，未能加入队列"
+                    discoverDownloadMessage = libraryMessage
                 }
             }
         }
@@ -563,6 +568,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 }.getOrDefault(false)
                 libraryMessage = if (fav) "已收藏：${row.title}"
                     else "已取消收藏：${row.title}"
+                discoverDownloadMessage = libraryMessage
             }
         }
 
@@ -1284,6 +1290,11 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
             onOpenQueue = { queueOpen = true },
             onCyclePlayOrder =
                 container.playerViewModel::cyclePlayOrder,
+            onAddToPlaylist = {
+                container.playerViewModel.currentTrack()?.let { track ->
+                    pendingAddTrack = track
+                }
+            },
             onCollapse = { playerExpanded = false },
             lyricPicker = lyricPickerState,
             onOpenLyricSearch = { container.playerViewModel.openLyricSearch() },
@@ -1633,6 +1644,10 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         container.karaokeViewModel.enterFromPlayer(track)
                         karaokeFullscreen = true
                     },
+                    onPerform = { track ->
+                        performanceSeedTitle = track.title
+                        current = Tab.PERFORMANCE
+                    },
                     // 空载推荐本地分区点播：分区为队列，文件不可用
                     // 时发现页反馈明示，不展开空播放页（同曲库口径）
                     onPlayRecording = { rows, row ->
@@ -1831,6 +1846,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                     onRecordingAddToPlaylist = { row ->
                         pendingAddRecording = row
                     },
+                    onRecordingDownload = openDownloadForRecording,
                     onDetailEnqueueTrack = { index ->
                         discoverState.detail?.tracks?.getOrNull(index)
                             ?.let { track ->
@@ -2208,6 +2224,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 Tab.PERFORMANCE -> PerformanceScreen(
                     nasState = nasState,
                     onNasStatusClick = onNasStatusClick,
+                    seedTrackTitle = performanceSeedTitle,
                 )
                 Tab.RADIO -> {
                     val stations by container.radioRepository.observeStations()

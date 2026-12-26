@@ -302,6 +302,8 @@ fun LibraryScreen(
                                 onAddToPlaylist = {
                                     onAddFavoriteToPlaylist(track)
                                 },
+                                downloadLabel = "下载",
+                                onDownload = { onDownloadTrack(track) },
                                 onEnqueue = { onEnqueueRecording(track) },
                                 onFavorite = { onFavoriteRecording(track) },
                             ) { onPlayLocal(track) }
@@ -364,6 +366,10 @@ fun LibraryScreen(
                                     addToPlaylistLabel = "加歌单",
                                     onAddToPlaylist = {
                                         onAddFavoriteToPlaylist(track)
+                                    },
+                                    downloadLabel = "下载",
+                                    onDownload = {
+                                        onDownloadTrack(track)
                                     },
                                     onEnqueue = {
                                         onEnqueueRecording(track)
@@ -716,20 +722,6 @@ private fun TrackRow(
                         maxLines = 1,
                     )
                 }
-                if (downloadLabel != null && onDownload != null) {
-                    TextButton(onClick = onDownload) {
-                        Text(downloadLabel)
-                    }
-                }
-                if (addToPlaylistLabel != null &&
-                    onAddToPlaylist != null) {
-                    TextButton(onClick = onAddToPlaylist) {
-                        Text(addToPlaylistLabel)
-                    }
-                }
-                if (actionLabel != null && onAction != null) {
-                    TextButton(onClick = onAction) { Text(actionLabel) }
-                }
             }
             track.album?.let {
                 Text(
@@ -737,14 +729,18 @@ private fun TrackRow(
                     color = tokens.onSurfaceMuted,
                 )
             }
-            if (onEnqueue != null || onFavorite != null) {
-                Row {
-                    onEnqueue?.let {
-                        TextButton(onClick = it) { Text("加队列") }
-                    }
-                    onFavorite?.let {
-                        TextButton(onClick = it) { Text("收藏") }
-                    }
+            // fix152 四图标直达卡片，不藏菜单/不用文字按钮
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TrackCardIconActions(
+                    onEnqueue = onEnqueue,
+                    onAddToPlaylist = if (addToPlaylistLabel != null)
+                        onAddToPlaylist else null,
+                    onFavorite = onFavorite,
+                    onDownload = if (downloadLabel != null)
+                        onDownload else null,
+                )
+                if (actionLabel != null && onAction != null) {
+                    TextButton(onClick = onAction) { Text(actionLabel) }
                 }
             }
         }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -153,18 +154,14 @@ fun PlaylistDetailScreen(
                             onClick = { onMoveTrack(track, 1) },
                             enabled = index < state.tracks.lastIndex,
                         ) { Text("下移") }
-                        TextButton(onClick = { onDownloadTrack(track) }) {
-                            Text("下载")
-                        }
-                        TextButton(onClick = { onEnqueueTrack(track) }) {
-                            Text("加队列")
-                        }
-                        TextButton(onClick = { onFavoriteTrack(track) }) {
-                            Text("收藏")
-                        }
-                        TextButton(
-                            onClick = { onAddTrackToPlaylist(track) },
-                        ) { Text("加歌单") }
+                        TrackCardIconActions(
+                            onEnqueue = { onEnqueueTrack(track) },
+                            onAddToPlaylist = {
+                                onAddTrackToPlaylist(track)
+                            },
+                            onFavorite = { onFavoriteTrack(track) },
+                            onDownload = { onDownloadTrack(track) },
+                        )
                         TextButton(onClick = { pendingRemove = track }) {
                             Text("移除")
                         }

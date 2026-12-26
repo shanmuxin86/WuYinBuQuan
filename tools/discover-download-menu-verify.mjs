@@ -37,7 +37,7 @@ function fnBody(src, signature) {
 }
 
 // ---- DiscoverScreen：行内下拉菜单 ----
-check("行内「下载 ▾」按钮 + DropdownMenu", discover.includes('"下载 ▾"') &&
+check("行内下载图标 + DropdownMenu(fix152)", discover.includes("TrackCardIconActions") &&
   discover.includes("DropdownMenu(") &&
   discover.includes("downloadMenuExpanded = true"));
 check("长按卡片同样打开下载菜单", discover.includes("onLongClick = { downloadMenuExpanded = true }"));
@@ -65,7 +65,7 @@ check("NAS 项未连接置灰、提交中置灰标注",
   discover.includes("enabled = available && !submitting") &&
   discover.includes("(!needsServer || serverConnected)") &&
   discover.includes("（提交中…）") &&
-  discover.includes('"下载提交中… ▾"'));
+  discover.includes("inFlight = inFlight"));
 check("下载反馈在发现页内展示", discover.includes("TransientNotice(") && discover.includes("state.downloadMessage") &&
   discover.includes("val downloadMessage") &&
   discover.includes("val downloadingKeys"));

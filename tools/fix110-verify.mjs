@@ -10,8 +10,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.64"') && gradle.includes("?: 464000"),
-  "version 0.4.64/464000");
+ok(gradle.includes('?: "0.4.65"') && gradle.includes("?: 465000"),
+  "version 0.4.65/465000");
 const discover = read(
   "android/app/src/main/java/com/musicfusion/app/ui/DiscoverScreen.kt");
 const entries = discover.slice(

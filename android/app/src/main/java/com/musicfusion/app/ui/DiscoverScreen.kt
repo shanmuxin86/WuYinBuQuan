@@ -391,6 +391,8 @@ fun DiscoverScreen(
     onPlayMv: (MergedTrackUi, Int) -> Unit = { _, _ -> },
     /** 行内 K歌快捷：该曲点入 K 歌队列并切到 K歌页。 */
     onKaraoke: (MergedTrackUi) -> Unit = {},
+    /** fix152 搜索结果上行演奏：带曲进演奏页。 */
+    onPerform: (MergedTrackUi) -> Unit = {},
     /** 空载推荐本地分区点播：分区列表 + 目标行（队列为该分区）。 */
     onPlayRecording: (List<RecordingRow>, RecordingRow) -> Unit = { _, _ -> },
     /** 继续听卡点按进列表页（favorite/local/playlists）。 */
@@ -428,6 +430,7 @@ fun DiscoverScreen(
     onRecordingEnqueue: (RecordingRow) -> Unit = {},
     onRecordingFavorite: (RecordingRow) -> Unit = {},
     onRecordingAddToPlaylist: (RecordingRow) -> Unit = {},
+    onRecordingDownload: (RecordingRow) -> Unit = {},
     // fix119 悬浮胶囊显隐联动底部预留：无当前曲不留空白
     miniPlayerVisible: Boolean = false,
 ) {
@@ -1011,6 +1014,7 @@ fun DiscoverScreen(
                     onEnqueueRecording = onRecordingEnqueue,
                     onFavoriteRecording = onRecordingFavorite,
                     onAddRecordingToPlaylist = onRecordingAddToPlaylist,
+                    onDownloadRecording = onRecordingDownload,
                 )
             }
         }
@@ -1066,6 +1070,7 @@ fun DiscoverScreen(
             onPlay = onPlay,
             onPlayMv = onPlayMv,
             onKaraoke = onKaraoke,
+            onPerform = onPerform,
             onDownload = onDownload,
             onEnqueue = onTrackEnqueue,
             onFavorite = onTrackFavorite,
@@ -1093,13 +1098,13 @@ private fun DiscoverTrackCard(
     onPlay: () -> Unit,
     onPlayMv: () -> Unit,
     onKaraoke: () -> Unit,
+    onPerform: () -> Unit = {},
     onDownload: (DownloadTarget) -> Unit,
     onEnqueue: () -> Unit = {},
     onFavorite: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
-    var moreMenuExpanded by remember { mutableStateOf(false) }
     var downloadMenuExpanded by remember { mutableStateOf(false) }
     val inFlight = DownloadTarget.entries.filter {
         discoverDownloadKey(track, it) in downloadingKeys
@@ -1177,34 +1182,16 @@ private fun DiscoverTrackCard(
                         else "MV（无）")
                 }
                 TextButton(onClick = onKaraoke) { Text("K歌") }
-                Box {
-                    TextButton(onClick = { moreMenuExpanded = true }) {
-                        Text("更多 ▾")
-                    }
-                    DropdownMenu(
-                        expanded = moreMenuExpanded,
-                        onDismissRequest = { moreMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("添加到播放队列") },
-                            onClick = { moreMenuExpanded = false; onEnqueue() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("添加到歌单") },
-                            onClick = {
-                                moreMenuExpanded = false; onAddToPlaylist()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("收藏/取消收藏") },
-                            onClick = { moreMenuExpanded = false; onFavorite() },
-                        )
-                    }
-                }
-                Box {
-                    TextButton(onClick = { downloadMenuExpanded = true }) {
-                        Text(if (inFlight.isEmpty()) "下载 ▾" else "下载提交中… ▾")
-                    }
+                TextButton(onClick = onPerform) { Text("演奏") }
+            }
+            // fix152 下行四图标直达（原「更多」菜单项）
+            Row {
+                TrackCardIconActions(
+                    onEnqueue = onEnqueue,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onFavorite = onFavorite,
+                    onDownload = { downloadMenuExpanded = true },
+                    downloadMenu = {
                     DropdownMenu(
                         expanded = downloadMenuExpanded,
                         onDismissRequest = { downloadMenuExpanded = false },
@@ -1278,7 +1265,8 @@ private fun DiscoverTrackCard(
                             },
                         )
                     }
-                }
+                    },
+                )
             }
         }
         }
@@ -1634,6 +1622,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection
     onEnqueueRecording: (RecordingRow) -> Unit = {},
     onFavoriteRecording: (RecordingRow) -> Unit = {},
     onAddRecordingToPlaylist: (RecordingRow) -> Unit = {},
+    onDownloadRecording: (RecordingRow) -> Unit = {},
 ) {
     if (rows.isEmpty()) return
     item { DiscoverSectionHeader(title = title, trailing = "") }
@@ -1685,40 +1674,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection
                             sourceLabels[row.id].orEmpty()),
                     ),
                 )
-                var menuExpanded by remember(row.id) {
-                    mutableStateOf(false)
-                }
-                Box {
-                    TextButton(onClick = { menuExpanded = true }) {
-                        Text("更多 ▾")
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("添加到播放队列") },
-                            onClick = {
-                                menuExpanded = false
-                                onEnqueueRecording(row)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("添加到歌单") },
-                            onClick = {
-                                menuExpanded = false
-                                onAddRecordingToPlaylist(row)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("收藏/取消收藏") },
-                            onClick = {
-                                menuExpanded = false
-                                onFavoriteRecording(row)
-                            },
-                        )
-                    }
-                }
+                TrackCardIconActions(
+                    onEnqueue = { onEnqueueRecording(row) },
+                    onAddToPlaylist = { onAddRecordingToPlaylist(row) },
+                    onFavorite = { onFavoriteRecording(row) },
+                    onDownload = { onDownloadRecording(row) },
+                )
             }
             }
         }
@@ -1960,6 +1921,7 @@ private fun SearchResultsPage(
     onPlay: (MergedTrackUi, Int) -> Unit,
     onPlayMv: (MergedTrackUi, Int) -> Unit,
     onKaraoke: (MergedTrackUi) -> Unit,
+    onPerform: (MergedTrackUi) -> Unit = {},
     onDownload: (MergedTrackUi, DownloadTarget) -> Unit,
     onEnqueue: (MergedTrackUi) -> Unit = {},
     onFavorite: (MergedTrackUi) -> Unit = {},
@@ -2147,6 +2109,7 @@ private fun SearchResultsPage(
                     onPlay = { onPlay(track, index) },
                     onPlayMv = { onPlayMv(track, index) },
                     onKaraoke = { onKaraoke(track) },
+                    onPerform = { onPerform(track) },
                     onDownload = { target -> onDownload(track, target) },
                     onEnqueue = { onEnqueue(track) },
                     onFavorite = { onFavorite(track) },

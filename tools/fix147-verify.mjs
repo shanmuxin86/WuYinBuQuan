@@ -1,7 +1,7 @@
 import assert from "node:assert";import{readFileSync}from"node:fs";import{dirname,join}from"node:path";import{fileURLToPath}from"node:url";
 const r=join(dirname(fileURLToPath(import.meta.url)),"..");const read=p=>readFileSync(join(r,p),"utf8");let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log("ok -",m)};
-const g=read("android/app/build.gradle.kts");ok(g.includes('?: "0.4.64"')&&g.includes("?: 464000"),"version 0.4.64/464000");
-ok(g.includes('archivesName.set("wuyinbuquan-v$appVersionName")'),"APK名带v wuyinbuquan-v0.4.64-debug.apk");
+const g=read("android/app/build.gradle.kts");ok(g.includes('?: "0.4.65"')&&g.includes("?: 465000"),"version 0.4.65/465000");
+ok(g.includes('archivesName.set("wuyinbuquan-v$appVersionName")'),"APK名带v wuyinbuquan-v0.4.65-debug.apk");
 const mv=read("android/app/src/main/java/com/musicfusion/app/ui/MvDetailScreen.kt");
 ok(mv.includes(".statusBarsPadding()")&&mv.includes(".height(56.dp).background(tokens.background)"),"MV顶栏状态栏下方56dp实底安全区");
 ok(mv.includes("applyStatusBarsPadding = false"),"MV顶栏不双重状态栏内边距");

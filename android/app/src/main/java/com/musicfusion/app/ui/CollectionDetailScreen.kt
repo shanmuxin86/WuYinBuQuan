@@ -49,7 +49,8 @@ import com.musicfusion.app.ui.theme.themeGlowBackground
  * 我的歌单共用。点卡先进详情由用户决定播放全部还是单曲，
  * 不默认整单播放。头图/标题/N首·总时长/来源 pill/简介展开，
  * 播放全部/随机播放/收藏歌单/加入队列，歌曲分页全量加载，
- * 行溢出菜单：播放/加入队列/收藏/MV/K歌/下载本地或 NAS。
+ * 每首卡片直达图标：播放列表/歌单/收藏/下载（fix152，
+ * 不藏「更多」菜单），MV/K歌文字按钮同行。
  * 作为全屏单独页渲染（fix46，覆盖发现页页眉），
  * 返回保留发现页滚动位置。
  */
@@ -302,7 +303,7 @@ private fun DetailTrackRow(
     onDownload: (DownloadTarget) -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
-    var menuExpanded by remember { mutableStateOf(false) }
+    var downloadMenuExpanded by remember { mutableStateOf(false) }
     val hasMv = track.hasMv || track.mvId != null
     val inFlight = DownloadTarget.entries.filter {
         discoverDownloadKey(track, it) in downloadingKeys
@@ -323,6 +324,7 @@ private fun DetailTrackRow(
                 subLabel = track.sources
                     .firstNotNullOfOrNull { it.bestQuality },
             )
+        Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(
@@ -364,43 +366,30 @@ private fun DetailTrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box {
-                TextButton(onClick = { menuExpanded = true }) { Text("⋮") }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("播放") },
-                        onClick = { menuExpanded = false; onPlay() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("加入队列") },
-                        onClick = { menuExpanded = false; onEnqueue() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("添加到歌单") },
-                        onClick = { menuExpanded = false; onAddToPlaylist() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("收藏/取消收藏") },
-                        onClick = { menuExpanded = false; onFavorite() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (hasMv) "播放 MV" else "MV（无）") },
-                        enabled = hasMv,
-                        onClick = { menuExpanded = false; onPlayMv() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("K歌") },
-                        onClick = { menuExpanded = false; onKaraoke() },
-                    )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(
+                start = tokens.cardPadding, end = tokens.cardPadding,
+                bottom = 4.dp,
+            ),
+        ) {
+            TrackCardIconActions(
+                onEnqueue = onEnqueue,
+                onAddToPlaylist = onAddToPlaylist,
+                onFavorite = onFavorite,
+                onDownload = { downloadMenuExpanded = true },
+                downloadMenu = {
+                    DropdownMenu(
+                        expanded = downloadMenuExpanded,
+                        onDismissRequest = { downloadMenuExpanded = false },
+                    ) {
                     DetailDownloadItem(
                         label = "下载歌曲到本地（离线）",
                         target = DownloadTarget.DEVICE,
                         inFlight = inFlight,
                         serverConnected = serverConnected,
-                        onPick = { menuExpanded = false; onDownload(it) },
+                        onPick = { downloadMenuExpanded = false; onDownload(it) },
                     )
                     DetailDownloadItem(
                         label = if (serverConnected) "下载歌曲到 NAS 服务器"
@@ -408,7 +397,7 @@ private fun DetailTrackRow(
                         target = DownloadTarget.NAS,
                         inFlight = inFlight,
                         serverConnected = serverConnected,
-                        onPick = { menuExpanded = false; onDownload(it) },
+                        onPick = { downloadMenuExpanded = false; onDownload(it) },
                     )
                     DetailDownloadItem(
                         label = if (hasMv) "下载 MV 到本地（离线）"
@@ -417,7 +406,7 @@ private fun DetailTrackRow(
                         available = hasMv,
                         inFlight = inFlight,
                         serverConnected = serverConnected,
-                        onPick = { menuExpanded = false; onDownload(it) },
+                        onPick = { downloadMenuExpanded = false; onDownload(it) },
                     )
                     DetailDownloadItem(
                         label = when {
@@ -429,10 +418,16 @@ private fun DetailTrackRow(
                         available = hasMv,
                         inFlight = inFlight,
                         serverConnected = serverConnected,
-                        onPick = { menuExpanded = false; onDownload(it) },
+                        onPick = { downloadMenuExpanded = false; onDownload(it) },
                     )
-                }
+                    }
+                },
+            )
+            TextButton(onClick = onPlayMv, enabled = hasMv) {
+                Text(if (hasMv) "MV" else "MV（无）")
             }
+            TextButton(onClick = onKaraoke) { Text("K歌") }
+        }
         }
         }
     }

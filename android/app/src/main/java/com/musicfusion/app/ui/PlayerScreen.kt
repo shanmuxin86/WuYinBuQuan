@@ -288,6 +288,8 @@ fun PlayerScreen(
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
     /** fix138 播放方式切换（顺序/随机/单曲循环）。 */
     onCyclePlayOrder: () -> Unit = {},
+    /** fix152 添加到歌单（收藏与顺序之间）。 */
+    onAddToPlaylist: () -> Unit = {},
 ) {
     val effective = playerStyle.resolve(themeStyle)
     // 两个播放界面：带封面的播放详情页 / 点歌词进入的全屏歌词页
@@ -351,6 +353,7 @@ fun PlayerScreen(
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
                     onCyclePlayOrder = onCyclePlayOrder,
+            onAddToPlaylist = onAddToPlaylist,
                 )
             } else when (effective) {
                 // 圆角/原型风格播放页用经典布局，靠令牌大圆角/配色区分
@@ -372,6 +375,7 @@ fun PlayerScreen(
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
                     onCyclePlayOrder = onCyclePlayOrder,
+            onAddToPlaylist = onAddToPlaylist,
                 )
                 ThemeStyle.STAGE -> StagePlayer(
                     state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
@@ -390,6 +394,7 @@ fun PlayerScreen(
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
                     onCyclePlayOrder = onCyclePlayOrder,
+            onAddToPlaylist = onAddToPlaylist,
                 )
             }
             }
@@ -446,6 +451,8 @@ private fun ClassicPlayer(
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
     onCyclePlayOrder: () -> Unit = {},
+    /** fix152 添加到歌单（收藏与顺序之间）。 */
+    onAddToPlaylist: () -> Unit = {},
 ) {
     var customizeOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：封面/歌词窗/可视化按可用高度压缩，
@@ -507,6 +514,7 @@ private fun ClassicPlayer(
             onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
             controlSettings = playerControlSettings,
             onCyclePlayOrder = onCyclePlayOrder,
+            onAddToPlaylist = onAddToPlaylist,
         )
     }
     // fix98 可视化面板改独立浮层（底部抽屉）：不顶动详情内容、
@@ -562,6 +570,8 @@ private fun StagePlayer(
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
     onCyclePlayOrder: () -> Unit = {},
+    /** fix152 添加到歌单（收藏与顺序之间）。 */
+    onAddToPlaylist: () -> Unit = {},
 ) {
     val gradient = coverPalette?.let { stageGradientFrom(it) }
     // 切歌取色到达后渐变平滑过渡（原直接换色跳变；取色未到时保留
@@ -651,6 +661,7 @@ private fun StagePlayer(
                 muted = gradient?.muted,
                 controlSettings = playerControlSettings,
                 onCyclePlayOrder = onCyclePlayOrder,
+            onAddToPlaylist = onAddToPlaylist,
                 )
         }
         // fix98 同经典布局：独立浮层，不与详情/歌词混排
@@ -784,6 +795,8 @@ private fun FullscreenLyricPlayer(
     onPlayQualityChange:
         (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
     onCyclePlayOrder: () -> Unit = {},
+    /** fix152 添加到歌单（收藏与顺序之间）。 */
+    onAddToPlaylist: () -> Unit = {},
 ) {
     var lyricSettingsOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：小屏压缩歌词窗，控制区不溢出屏外
@@ -883,6 +896,7 @@ private fun FullscreenLyricPlayer(
             controlSettings = playerControlSettings,
             showActions = false,
             onCyclePlayOrder = onCyclePlayOrder,
+            onAddToPlaylist = onAddToPlaylist,
         )
     }
     }
@@ -1959,6 +1973,8 @@ private fun PlayerControls(
     showActions: Boolean = true,
     /** fix138 播放方式切换。 */
     onCyclePlayOrder: () -> Unit = {},
+    /** fix152 添加到歌单（收藏与顺序之间）。 */
+    onAddToPlaylist: () -> Unit = {},
 ) {
     val content = tokens.onBackground.copy(alpha = tokens.controlAlpha)
     val accentColor = accent ?: tokens.primary
@@ -2225,6 +2241,23 @@ private fun PlayerControls(
                     modifier = Modifier.size(24.dp),
                 )
                 Text(if (state.favorite) "已收藏" else "收藏", fontSize = tokens.captionSize, color = content, maxLines = 1)
+                }
+            }
+            IconButton(
+                onClick = {
+                    showControlHint("添加到歌单")
+                    onAddToPlaylist()
+                },
+                modifier = Modifier.size(width = 56.dp, height = 52.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    painterResource(R.drawable.ic_track_add_playlist),
+                    contentDescription = "添加到歌单",
+                    tint = content,
+                    modifier = Modifier.size(24.dp),
+                )
+                Text("歌单", fontSize = tokens.captionSize, color = content, maxLines = 1)
                 }
             }
             IconButton(
