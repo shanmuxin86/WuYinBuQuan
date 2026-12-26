@@ -9,8 +9,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.45"') && gradle.includes("?: 445000"),
-  "version 0.4.45/445000");
+ok(gradle.includes('?: "0.4.46"') && gradle.includes("?: 446000"),
+  "version 0.4.46/446000");
 const test = read(
   "android/app/src/test/java/com/musicfusion/app/ui/WizardSceneTest.kt");
 ok(test.includes("performanceEnabled = false"), "RADIO 反推关演奏");

@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+/** fix131：下载弹窗音质胶囊直选（用户定，作废 fix128 下载下拉）。 */
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const r = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p) => readFileSync(join(r, p), "utf8");
+let n = 0;
+const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
+const gradle = read("android/app/build.gradle.kts");
+ok(gradle.includes('?: "0.4.46"') && gradle.includes("?: 446000"), "version 0.4.46/446000");
+ok(gradle.includes('archivesName.set("wuyinbuquan-v$appVersionName")'), "APK名带v wuyinbuquan-v0.4.46-debug.apk");
+const sheet = read("android/app/src/main/java/com/musicfusion/app/ui/DownloadQualitySheet.kt");
+ok(sheet.includes("QualityCapsules(") && !sheet.includes("QualityDropdown("), "下载弹窗不用下拉改胶囊");
+ok(sheet.includes("QualityTier.entries.forEach") && sheet.includes(".weight(1f)"), "四档胶囊等宽单行平铺");
+ok(sheet.includes("fontSize = 11.5.sp") && sheet.includes("maxLines = 1"), "胶囊缩小单行不溢出换行");
+ok(sheet.includes("RoundedCornerShape(99.dp)"), "胶囊全圆角同原下拉按钮形");
+ok(sheet.includes("clickable(enabled = !off) { onSelect(tier) }"), "直接点选不多一步");
+ok(sheet.includes("alpha(if (off) 0.45f else 1f)"), "来源声明不可用档置灰");
+ok(sheet.includes("tokens.primary.copy(alpha = 0.09f)"), "选中强调浅底同去向选项口径");
+ok(sheet.includes("置灰档是该来源没有的"), "置灰原因下方明示");
+const player = read("android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt");
+ok(player.includes("QualityDropdown("), "播放详情保留下拉");
+const mine = read("android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt");
+ok(mine.includes("QualityDropdown("), "设置默认音质保留下拉");
+const ps = read("android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt");
+ok(ps.includes("val controlRowGap = 4.dp"), "控制行间距统一值");
+ok((ps.match(/controlRowGap/g) || []).length >= 3, "进度收藏与收藏播放同间距");
+ok(ps.includes("offset(y = (-26).dp)"), "按钮提示浮层不占固定高");
+ok(ps.includes("currentIndex - if (expanded) 3 else 2"), "歌词前行多显");
+ok(ps.includes(".take(if (expanded) 7 else 4)"), "歌词后行多显");
+ok(!ps.includes("tokens.itemSpacing * 2"), "歌词全屏行间距收小");
+const f50 = read("tools/fix50-verify.mjs");
+const f66 = read("tools/fix66-verify.mjs");
+const f67 = read("tools/fix67-verify.mjs");
+ok(f50.includes("wuyinbuquan-v$appVersionName") && f66.includes("wuyinbuquan-v<version>-debug.apk") && f67.includes("wuyinbuquan-v${version}-debug"), "fix50/66/67旧包名断言同步带v");
+console.log(`fix131 verify ${n} checks passed`);

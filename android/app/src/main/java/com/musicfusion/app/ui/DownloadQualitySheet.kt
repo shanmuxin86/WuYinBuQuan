@@ -132,9 +132,10 @@ fun DownloadQualitySheet(
                 onClick = { target = DownloadTarget.NAS },
             )
             SectionLabel("2 · 下载音质", first = false)
-            // fix128 下载音质改下拉可选项（用户定）：点开选档，
-            // 不支持档在下拉里置灰明示，与播放详情同一组件
-            QualityDropdown(
+            // fix131 下载音质胶囊直选（用户定，作废 fix128 下拉）：
+            // 四档胶囊直接点选不多一步；播放详情保留下拉。
+            // 来源声明不可用档置灰不可点，下方说明明示原因
+            QualityCapsules(
                 selected = quality,
                 available = availableQualities,
                 onSelect = { quality = it },
@@ -199,6 +200,58 @@ fun DownloadQualitySheet(
                     fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 )
             }
+        }
+    }
+}
+
+/**
+ * fix131 下载音质胶囊直选：与原下拉按钮同胶囊形
+ * （全圆角、card 底、outline 描边），四档平铺点选；
+ * 选中强调边框+9% 强调底（同 DestOption 选中口径）；
+ * 来源声明不可用档置灰不可点。
+ */
+@Composable
+private fun QualityCapsules(
+    selected: QualityTier,
+    available: Set<QualityTier>?,
+    onSelect: (QualityTier) -> Unit,
+) {
+    val tokens = LocalMusicFusionTokens.current
+    // fix131追加 四档缩小单行：等宽平分一行不换行溢出
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        QualityTier.entries.forEach { tier ->
+            val off = available != null && tier !in available
+            val isSelected = tier == selected
+            val shape = RoundedCornerShape(99.dp)
+            Text(
+                QualityLogic.label(tier),
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                fontWeight = if (isSelected) FontWeight.Bold
+                    else FontWeight.Medium,
+                color = when {
+                    off -> tokens.onSurfaceMuted
+                    isSelected -> tokens.primary
+                    else -> tokens.onSurface
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(if (off) 0.45f else 1f)
+                    .clip(shape)
+                    .background(
+                        if (isSelected) tokens.primary.copy(alpha = 0.09f)
+                        else tokens.card)
+                    .border(
+                        1.dp,
+                        if (isSelected) tokens.primary else tokens.outline,
+                        shape)
+                    .clickable(enabled = !off) { onSelect(tier) }
+                    .padding(horizontal = 2.dp, vertical = 8.dp),
+            )
         }
     }
 }

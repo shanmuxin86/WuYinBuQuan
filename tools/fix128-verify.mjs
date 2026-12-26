@@ -9,7 +9,7 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.45"') && gradle.includes("?: 445000"), "version 0.4.45/445000");
+ok(gradle.includes('?: "0.4.46"') && gradle.includes("?: 446000"), "version 0.4.46/446000");
 const dd = read("android/app/src/main/java/com/musicfusion/app/ui/QualityDropdown.kt");
 ok(dd.includes("DropdownMenu") && dd.includes("QualityTier.entries"), "共用音质下拉四档");
 ok(dd.includes("该来源未提供这一档") && dd.includes("enabled = !off"), "不支持档置灰明示");
@@ -22,7 +22,7 @@ ok(vm.includes("availableTiers(badge.qualities)") && vm.includes("replayCurrentF
 const queue = read("android/app/src/main/java/com/musicfusion/app/player/PlaybackQueue.kt");
 ok(queue.includes("fun replayCurrent()") && queue.includes("launchPlay(gen, resumeMs)"), "同来源同进度重取链");
 const sheet = read("android/app/src/main/java/com/musicfusion/app/ui/DownloadQualitySheet.kt");
-ok(sheet.includes("QualityDropdown(") && !sheet.includes("chunked(2)"), "下载面板改下拉去四宫格");
+ok(sheet.includes("QualityCapsules(") && !sheet.includes("QualityDropdown("), "下载面板胶囊直选（fix131 作废下拉）");
 const mine = read("android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt");
 ok(mine.includes("QualityDropdown("), "设置默认音质同改下拉");
 const nav = read("android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt");

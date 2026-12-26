@@ -27,9 +27,10 @@ import com.musicfusion.app.settings.QualityLogic
 import com.musicfusion.app.ui.theme.LocalMusicFusionTokens
 
 /**
- * fix128 音质下拉（用户 2026-12-26）：播放详情来源行与下载
- * 面板共用同一可下拉可选项，随时调整，不再是静态文字/
- * 四宫格。档位四档（流畅128k/标准320k/高品质FLAC/超清
+ * fix128 音质下拉（用户 2026-12-26）：播放详情来源行与设置
+ * 默认音质用可下拉可选项，随时调整，不再是静态文字；
+ * 下载弹窗 fix131 改胶囊直选不用下拉。档位四档（流畅
+ * 128k/标准320k/高品质FLAC/超清
  * FLAC24bit）；来源已声明可用音质时不支持档置灰并明示
  * 「该来源未提供这一档」，未声明（available=null）四档可
  * 选、以插件实际返回为准。actual 非空且与选定不同时在

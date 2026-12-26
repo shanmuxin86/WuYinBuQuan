@@ -26,8 +26,8 @@ const retryTest = read("android/app/src/test/java/com/musicfusion/app/download/D
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.4.45"') && gradle.includes("?: 445000"),
-  "version 0.4.45/445000");
+ok(gradle.includes('?: "0.4.46"') && gradle.includes("?: 446000"),
+  "version 0.4.46/446000");
 
 // 下载面板两步选（去向+四档音质，置灰/未声明/同时设为默认）
 for (const t of ["下载歌曲", "1 · 下载去向", "2 · 下载音质",
@@ -39,7 +39,7 @@ ok(sheet.includes("RoundedCornerShape(topStart = 28.dp") &&
   sheet.includes("size(width = 42.dp, height = 5.dp)") &&
   sheet.includes("RoundedCornerShape(17.dp)") &&
   sheet.includes("RoundedCornerShape(15.dp)") &&
-  sheet.includes("QualityDropdown(") &&
+  sheet.includes("QualityCapsules(") &&
   sheet.includes("alpha(if (enabled) 1f else 0.45f)") &&
   sheet.includes("height(50.dp)"),
   "sheet container values match prototype");

@@ -984,7 +984,8 @@ private fun PlayerVisualizerStrip(
             coverPalette = coverPalette,
             demoMode = demoMode,
         )
-        Spacer(Modifier.height(8.dp))
+        // fix131 可视化贴近进度条下移，腾高给歌词多显几行
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -1738,8 +1739,11 @@ private fun LyricBlock(
         // fix99 固定分区内顶部起排+裁切：内容再多也只占父级
         // weight 高度，绝不撑高整页挤出底部控制行
         modifier = modifier.fillMaxWidth().clipToBounds(),
+        // fix131 行间距收小多显几行：全屏原 itemSpacing*2
+        // 改 itemSpacing，详情改 3/4，配合前后行数增加
         verticalArrangement = Arrangement.spacedBy(
-            if (expanded) tokens.itemSpacing * 2 else tokens.itemSpacing,
+            if (expanded) tokens.itemSpacing
+            else tokens.itemSpacing * 0.75f,
         ),
         horizontalAlignment = if (centered)
             Alignment.CenterHorizontally else Alignment.Start,
@@ -1762,7 +1766,7 @@ private fun LyricBlock(
             .indexOfLast { it.startMs <= posMs }
         state.lyricLines
             .subList(
-                maxOf(0, currentIndex - if (expanded) 2 else 1),
+                maxOf(0, currentIndex - if (expanded) 3 else 2),
                 maxOf(0, currentIndex),
             )
             .forEach { line ->
@@ -1847,7 +1851,7 @@ private fun LyricBlock(
         }
         state.lyricLines
             .drop(currentIndex + 1)
-            .take(if (expanded) 5 else 2)
+            .take(if (expanded) 7 else 4)
             .forEach { line ->
                 Text(
                     line.text,
@@ -1967,6 +1971,8 @@ private fun PlayerControls(
         label = "progressPhase",
     )
     val dynamicPhase = if (state.isPlaying) progressPhase else 0f
+    // fix131 行间距统一：进度↔收藏 与 收藏↔播放 同值
+    val controlRowGap = 4.dp
     // fix74 控制功能区保持原样，只定制进度条形状/动态
     Column(modifier = Modifier.fillMaxWidth()) {
         when {
@@ -2152,16 +2158,23 @@ private fun PlayerControls(
             modifier = Modifier.padding(start = 8.dp),
         )
         }
-        // 提示位固定高度，出现/消失不顶动控件行
-        // 提示锚定被点按钮位置：上一首靠左、播放居中、下一首靠右
-        ControlHintBox(
-            visible = controlSettings.controlHintEnabled &&
-                controlHint != null,
-            hint = controlHint,
-            lastHint = lastControlHint,
-            tokens = tokens,
-            content = content,
-        )
+        // fix131 进度条与收藏行间距=收藏行与播放行间距
+        // （同为 controlRowGap）；提示改浮层上移叠在进度条
+        // 下方，不再占 28dp 固定高——腾出的高度归歌词区，
+        // 可视化与进度条整体下移、歌词多显几行。提示仍
+        // 锚定被点按钮位置：上一首靠左、播放居中、下一首靠右
+        Box(modifier = Modifier.fillMaxWidth().height(controlRowGap)) {
+            Box(modifier = Modifier.offset(y = (-26).dp)) {
+                ControlHintBox(
+                    visible = controlSettings.controlHintEnabled &&
+                        controlHint != null,
+                    hint = controlHint,
+                    lastHint = lastControlHint,
+                    tokens = tokens,
+                    content = content,
+                )
+            }
+        }
         // fix82 收藏/换源/下载/队列纯图标行（原型位置：播放行
         // 上方一行，不再文字行挤在最下面溢出屏外）；点按短暂
         // 文字提示3秒（与播放控制提示统一），已收藏实心+强调色
@@ -2232,6 +2245,8 @@ private fun PlayerControls(
                 )
             }
         }
+        // fix131 收藏↔播放间距与进度↔收藏同 controlRowGap
+        if (showActions) Spacer(Modifier.height(controlRowGap))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,

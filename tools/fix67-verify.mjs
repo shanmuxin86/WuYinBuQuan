@@ -7,8 +7,8 @@ ok(!yml.includes("name: android-debug"), "artifact name not hardcoded");
 // 从 build.gradle.kts 动态读 versionName
 ok(yml.includes("app/build.gradle.kts"), "reads version from build.gradle.kts");
 ok(yml.includes("VERSION_NAME"), "VERSION_NAME env takes precedence");
-ok(yml.includes('echo "name=wuyinbuquan-${version}-debug"'), "artifact name wuyinbuquan-<version>-debug");
+ok(yml.includes('echo "name=wuyinbuquan-v${version}-debug"'), "artifact name wuyinbuquan-v<version>-debug");
 ok(yml.includes("name: ${{ steps.artifact.outputs.name }}"), "upload uses resolved name");
 // 与 APK 名口径一致：archivesName 带 versionName
-ok(gradle.includes('archivesName.set("wuyinbuquan-$appVersionName")'), "apk archivesName carries version");
+ok(gradle.includes('archivesName.set("wuyinbuquan-v$appVersionName")'), "apk archivesName carries version");
 console.log(`fix67 verify ${n} checks ok`);
