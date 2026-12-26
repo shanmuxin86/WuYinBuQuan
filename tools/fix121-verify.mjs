@@ -9,7 +9,7 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.71"') && gradle.includes("?: 471000"), "version 0.4.71/471000");
+ok(gradle.includes('?: "0.4.72"') && gradle.includes("?: 472000"), "version 0.4.72/472000");
 const sp = read("android/app/src/main/java/com/musicfusion/app/settings/SearchPriority.kt");
 ok(sp.includes("bestDefaultMatch"), "默认匹配优先官方名");
 ok(sp.includes('key + "音乐"'), "QQ音乐优先于QQDJ");

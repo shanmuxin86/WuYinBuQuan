@@ -48,6 +48,8 @@ import kotlin.math.sin
  * 才揭开，进发现页时下拉与卡片已齐，不再灰屏、转圈、滑动卡顿
  * 中操作。原生窗口背景同色同图（res/drawable/splash_background），
  * Compose 首帧前也不露系统灰底。
+ * fix159：图标只能用前景 PNG，@mipmap/ic_launcher 在 API26+ 是
+ * adaptive-icon XML，bitmap/painterResource 加载会直接崩溃。
  */
 @Composable
 fun SplashScreen(status: String, modifier: Modifier = Modifier) {
@@ -81,9 +83,9 @@ fun SplashScreen(status: String, modifier: Modifier = Modifier) {
         ) {
             Image(
                 painter = painterResource(
-                    com.musicfusion.app.R.mipmap.ic_launcher),
+                    com.musicfusion.app.R.drawable.ic_launcher_foreground),
                 contentDescription = "五音不全",
-                modifier = Modifier.size(112.dp)
+                modifier = Modifier.size(144.dp)
                     .clip(RoundedCornerShape(28.dp)),
             )
             Spacer(Modifier.height(20.dp))

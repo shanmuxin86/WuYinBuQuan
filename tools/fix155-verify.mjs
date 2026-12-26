@@ -1,6 +1,6 @@
 import assert from "node:assert";import{readFileSync}from"node:fs";import{dirname,join}from"node:path";import{fileURLToPath}from"node:url";
 const r=join(dirname(fileURLToPath(import.meta.url)),"..");const read=p=>readFileSync(join(r,p),"utf8");let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log("ok -",m)};
-ok(read("android/app/build.gradle.kts").includes('?: "0.4.71"')&&read("android/app/build.gradle.kts").includes("?: 471000"),"version 0.4.71/471000");
+ok(read("android/app/build.gradle.kts").includes('?: "0.4.72"')&&read("android/app/build.gradle.kts").includes("?: 472000"),"version 0.4.72/472000");
 const splash=read("android/app/src/main/java/com/musicfusion/app/ui/SplashScreen.kt");
 ok(splash.includes("五音不全")&&splash.includes("搜 · 听 · 看 · 演 · 唱 · 存")&&splash.includes("一款软件，听遍五类音乐"),"品牌名+口号");
 ok(splash.includes("宫")&&splash.includes("rememberInfiniteTransition"),"五音律动动画");
