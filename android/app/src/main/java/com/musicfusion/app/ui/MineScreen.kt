@@ -394,7 +394,7 @@ fun MineScreen(
     androidx.compose.runtime.LaunchedEffect(highlightVisualizerNonce) {
         if (highlightVisualizerNonce > 0) {
             settingsPage = SettingsPage.UI_NAV
-            highlightItem(sectionBase + 6)
+            highlightItem(sectionBase + 4)
         }
     }
     androidx.compose.runtime.LaunchedEffect(highlightPluginsNonce) {
@@ -426,18 +426,18 @@ fun MineScreen(
             SettingsPage.UI_NAV, sectionBase + 2),
         SettingsEntry("主题", "设置 › 界面与导航 › 主题与播放控制",
             "主题 风格 颜色 白天 黑夜 强调色 预设 封面效果 留声机 黑胶 打碟 音响 进度条 形状 动态 波浪 流光 绑定 一键组合",
-            SettingsPage.UI_NAV, sectionBase + 5),
+            SettingsPage.UI_NAV, sectionBase + 3),
         SettingsEntry("播放可视化", "设置 › 界面与导航 › 主题与播放控制",
-            "可视化 频谱 波形", SettingsPage.UI_NAV, sectionBase + 6),
+            "可视化 频谱 波形", SettingsPage.UI_NAV, sectionBase + 4),
         SettingsEntry("播放控制", "设置 › 界面与导航 › 主题与播放控制",
             "播放控制 进度条 滑块 时间标签",
-            SettingsPage.UI_NAV, sectionBase + 7),
-        SettingsEntry("常用插件", "设置 › 界面与导航",
+            SettingsPage.UI_NAV, sectionBase + 5),
+        SettingsEntry("常用插件", "设置 › 界面与导航 › 发现页 › 搜索",
             "常用插件 搜索优先 优先顺序 推荐歌单 MV推荐 发现页显示",
-            SettingsPage.UI_NAV, sectionBase + 3),
-        SettingsEntry("榜单常用平台", "设置 › 界面与导航",
+            SettingsPage.UI_NAV, sectionBase + 2),
+        SettingsEntry("榜单常用平台", "设置 › 界面与导航 › 发现页 › 榜单",
             "榜单常用平台 榜单墙 发现页显示 优先顺序",
-            SettingsPage.UI_NAV, sectionBase + 4),
+            SettingsPage.UI_NAV, sectionBase + 2),
         SettingsEntry("音源插件", "设置 › 插件与音源",
             "插件 音源 导入 MusicFree LX 备份 订阅 GitHub Gitee " +
                 "加速代理 自动更新 一键更新",
@@ -625,7 +625,7 @@ fun MineScreen(
             }
             listOf(
                 Triple(SettingsPage.UI_NAV, "界面与导航",
-                    "底部菜单 · 发现页 · 常用插件 · 榜单常用 · 主题与播放控制"),
+                    "底部菜单 · 发现页（搜索/继续听/推荐/MV/榜单/最近）· 主题"),
                 Triple(SettingsPage.PLUGINS, "插件与音源",
                     "音源插件导入 · 启停 · 备份"),
                 Triple(SettingsPage.LIBRARY, "曲库与存储",
@@ -725,6 +725,9 @@ fun MineScreen(
             }
         }
         item {
+            // fix132 发现页设置归类（用户定）：常用插件/榜单常用
+            // 并入发现页板块，子板块按搜索/继续听/推荐歌单/
+            // MV歌单/榜单/最近播放顺序排列，不再独立成卡
             Card(
                 modifier = Modifier.fillMaxWidth()
                     .then(highlightModifier(sectionBase + 2)),
@@ -738,64 +741,17 @@ fun MineScreen(
                         "发现页", expandDiscoverPage,
                     ) { expandDiscoverPage = !expandDiscoverPage }
                     if (expandDiscoverPage) {
+                    DiscoverSubTitle("搜索")
                     Text(
                         "勾选哪些来源显示在「发现」界面，默认四类全显示；" +
-                            "「全部」位置固定并自动绑定勾选来源做聚合搜索，" +
-                            "只选「在线音乐」时只搜索在线曲库；" +
-                            "其余三个来源长按拖放排序",
+                            "「全部」位置固定并自动绑定勾选来源做聚合搜索，",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment =
-                            androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "MV预览", fontSize = tokens.bodySize,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                "发现页显示 MV推荐横滑预览（无数据时自动隐藏）",
-                                fontSize = tokens.captionSize,
-                                color = tokens.onSurfaceMuted,
-                            )
-                        }
-                        Switch(
-                            checked =
-                                state.discoverSourceSettings.mvPreviewEnabled,
-                            onCheckedChange = { enabled ->
-                                onDiscoverSourceSettingsChange(
-                                    state.discoverSourceSettings.copy(
-                                        mvPreviewEnabled = enabled,
-                                    ),
-                                )
-                            },
-                        )
-                    }
                     DiscoverSourceEditor(
                         settings = state.discoverSourceSettings,
                         onChange = onDiscoverSourceSettingsChange,
-                    )                    }
-
-                }
-            }
-        }
-        item {
-            // fix123 常用插件移界面与导航（发现显示设置，
-            // 不归插件与音源）；fix106 搜索优先：勾选+拖放排序，
-            // 第一梯队先搜逐个上屏，其余后台补齐
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape, colors = cardColors,
-            ) {
-                Column(
-                    modifier = Modifier.padding(tokens.cardPadding),
-                    verticalArrangement =
-                        Arrangement.spacedBy(tokens.itemSpacing),
-                ) {
+                    )
                     CollapsibleTitle(
                         "常用插件（搜索优先）", expandFavPlugins,
                         summary = com.musicfusion.app.settings
@@ -821,8 +777,7 @@ fun MineScreen(
                     Text(
                         "勾选的常用插件聚合搜索时先搜先出结果，" +
                             "其余插件后台补齐；长按拖放调整优先顺序" +
-                            "（最多 8 个）。未自定义时默认网易云、QQ、" +
-                            "酷狗、汽水等主流平台在前。",
+                            "（最多 8 个）。",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )
@@ -839,21 +794,52 @@ fun MineScreen(
                         onChange = onDiscoverSourceSettingsChange,
                     )
                     }
-                }
-            }
-        }
-        item {
-            // fix107 榜单常用平台：榜单墙默认三行6个，
-            // 勾选+拖放排序，下拉仍可选长尾平台看全部榜单
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape, colors = cardColors,
-            ) {
-                Column(
-                    modifier = Modifier.padding(tokens.cardPadding),
-                    verticalArrangement =
-                        Arrangement.spacedBy(tokens.itemSpacing),
-                ) {
+                    DiscoverSubTitle("继续听")
+                    Text(
+                        "最近播放、我的收藏、我的歌单、本地歌曲四小卡" +
+                            "按此顺序显示在发现页顶部。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    DiscoverSubTitle("推荐歌单")
+                    Text(
+                        "推荐歌单按常用插件优先顺序交错显示，" +
+                            "其余平台随后补位（常用顺序在上方搜索中调整）。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    DiscoverSubTitle("MV歌单")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "MV预览", fontSize = tokens.bodySize,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                "发现页显示 MV推荐横滑预览（无数据时自动隐藏），" +
+                                    "按常用插件优先顺序显示",
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                        Switch(
+                            checked =
+                                state.discoverSourceSettings.mvPreviewEnabled,
+                            onCheckedChange = { enabled ->
+                                onDiscoverSourceSettingsChange(
+                                    state.discoverSourceSettings.copy(
+                                        mvPreviewEnabled = enabled,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                    DiscoverSubTitle("榜单")
                     CollapsibleTitle(
                         "榜单常用平台", expandChartFav,
                         summary = com.musicfusion.app.settings
@@ -874,10 +860,7 @@ fun MineScreen(
                     if (expandChartFav) {
                     Text(
                         "发现页榜单默认只显示这几个平台（三行 6 个），" +
-                            "长按拖放调整顺序（最多 6 个）；" +
-                            "榜单下拉仍可选择其他平台看全部榜单。" +
-                            "未自定义时默认网易云、汽水、QQ、酷狗、" +
-                            "酷我、咪咕。",
+                            "长按拖放调整顺序（最多 6 个）。",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )
@@ -889,13 +872,21 @@ fun MineScreen(
                         onChange = onDiscoverSourceSettingsChange,
                     )
                     }
+                    DiscoverSubTitle("最近播放")
+                    Text(
+                        "最近播放歌曲列表显示在发现页，来源印戳显示" +
+                            "具体插件子分类名称并按平台色区分。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    }
                 }
             }
         }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 5)),
+                    .then(highlightModifier(sectionBase + 3)),
                 shape = cardShape, colors = cardColors,
             ) {
                 Column(
@@ -970,7 +961,7 @@ fun MineScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 6)),
+                    .then(highlightModifier(sectionBase + 4)),
                 shape = cardShape, colors = cardColors,
             ) {
                 Column(
@@ -1000,7 +991,7 @@ fun MineScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 7)),
+                    .then(highlightModifier(sectionBase + 5)),
                 shape = cardShape, colors = cardColors,
             ) {
                 Column(
@@ -3236,6 +3227,13 @@ private fun VisualizerSettingsEditor(
     }
 }
 
+
+/** fix132 发现页子板块标题（搜索/继续听/推荐歌单/MV歌单/榜单/最近播放）。 */
+@Composable
+private fun DiscoverSubTitle(title: String) {
+    val tokens = LocalMusicFusionTokens.current
+    Text(title, fontSize = tokens.bodySize, fontWeight = FontWeight.Bold, color = tokens.primary)
+}
 
 /** fix108 板块伸缩标题：左侧展开/收起按钮，标题行点按切换，
  * 收起时显示摘要。 */

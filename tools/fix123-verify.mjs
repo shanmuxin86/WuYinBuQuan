@@ -9,8 +9,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.46"') && gradle.includes("?: 446000"),
-  "version 0.4.46/446000");
+ok(gradle.includes('?: "0.4.47"') && gradle.includes("?: 447000"),
+  "version 0.4.47/447000");
 const vm = read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverViewModel.kt");
 ok(vm.includes("val priorityPlugins = plugins.sortedBy"), "常用优先排序插件");
 ok(vm.includes("SearchPriority") && vm.includes("sourceSettings.favoritePlugins"),
@@ -25,9 +25,9 @@ const sp = read("android/app/src/main/java/com/musicfusion/app/settings/SearchPr
 ok(sp.includes('"网易云", "QQ", "酷狗", "汽水", "酷我", "咪咕", "B站"'),
   "默认常用序网易云/QQ/酷狗/汽水/酷我/咪咕/B站");
 const mine = read("android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt");
-ok(mine.includes('SettingsEntry("常用插件", "设置 › 界面与导航"'), "常用插件搜索归界面与导航");
-ok(mine.includes('SettingsEntry("榜单常用平台", "设置 › 界面与导航"'), "榜单常用搜索归界面与导航");
-ok(mine.indexOf("fix123 常用插件移界面与导航") < mine.indexOf("if (settingsPage == SettingsPage.PLUGINS)"), "常用/榜单常用不在插件页");
+ok(mine.includes('SettingsEntry("常用插件", "设置 › 界面与导航 › 发现页 › 搜索"'), "常用插件搜索归界面与导航");
+ok(mine.includes('SettingsEntry("榜单常用平台", "设置 › 界面与导航 › 发现页 › 榜单"'), "榜单常用搜索归界面与导航");
+ok(mine.indexOf("fix132 发现页设置归类") < mine.indexOf("if (settingsPage == SettingsPage.PLUGINS)"), "常用/榜单常用不在插件页");
 for (const title of ["底部菜单","发现页","主题","播放可视化","播放控制","NAS服务器","存储管理","下载设置","在线播放默认音质","播放设置","版本与更新","开源许可"])
   ok(mine.includes(`"${title}", expand`), `板块伸缩 ${title}`);
 console.log(`fix123 verify ${n} checks passed`);
