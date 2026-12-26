@@ -454,18 +454,47 @@ class QuickJsRuntime(
     // 以 Mutex 串行化，单次求值内部的异步绑定不受影响。
     // 优先级串行锁：取链(priority=10)插队到后台刷新/歌词之前，
     // 否则发现页歌单/榜单多路 eval 各占 15s，点歌排队超时。
-    private class EvalWaiter(val priority: Int, val seq: Long) {
+    private class EvalWaiter(
+        val priority: Int, val seq: Long,
+        val job: kotlinx.coroutines.Job?,
+    ) {
         val gate = CompletableDeferred<Unit>()
     }
     private val evalLockState = Any()
     private var evalLocked = false
+    private var evalHolderPriority = Int.MIN_VALUE
+    private var evalHolderJob: kotlinx.coroutines.Job? = null
+    // fix146 被取链抢占取消的 eval id：放锁宽限缩到500ms
+    private val preemptedJobs =
+        java.util.concurrent.ConcurrentHashMap.newKeySet<
+            kotlinx.coroutines.Job>()
     private val evalWaiters = mutableListOf<EvalWaiter>()
     private suspend fun evalLock(priority: Int) {
+        val self = kotlinx.coroutines.currentCoroutineContext()[
+            kotlinx.coroutines.Job]
         val waiter: EvalWaiter
+        var preempt: kotlinx.coroutines.Job? = null
         synchronized(evalLockState) {
-            if (!evalLocked) { evalLocked = true; return }
-            waiter = EvalWaiter(priority, evalSeq.incrementAndGet())
+            if (!evalLocked) {
+                evalLocked = true
+                evalHolderPriority = priority
+                evalHolderJob = self
+                return
+            }
+            // fix146 取链(priority>=10)抢占同插件低优先持锁者
+            // （发现页后台聚合/歌词/详情各占15-20s，旧逻辑只
+            // 插队等持锁者跑完，点播取链干等）。取消后其
+            // handOffLock 500ms 放锁，残留JS交错面同fix48取舍
+            if (priority >= 10 && evalHolderPriority < 5)
+                preempt = evalHolderJob?.takeIf { it != self }
+            waiter = EvalWaiter(
+                priority, evalSeq.incrementAndGet(), self)
             evalWaiters.add(waiter)
+        }
+        preempt?.let {
+            preemptedJobs.add(it)
+            it.cancel(kotlinx.coroutines.CancellationException(
+                "取链优先，低优先插件任务让位"))
         }
         try { waiter.gate.await() } catch (e: CancellationException) {
             val granted = synchronized(evalLockState) {
@@ -480,8 +509,15 @@ class QuickJsRuntime(
         synchronized(evalLockState) {
             val next = evalWaiters.maxWithOrNull(
                 compareBy<EvalWaiter> { it.priority }.thenBy { -it.seq })
-            if (next == null) { evalLocked = false; return }
+            if (next == null) {
+                evalLocked = false
+                evalHolderPriority = Int.MIN_VALUE
+                evalHolderJob = null
+                return
+            }
             evalWaiters.remove(next)
+            evalHolderPriority = next.priority
+            evalHolderJob = next.job
             next.gate.complete(Unit) // 锁直接转交，evalLocked 保持 true
         }
     }
@@ -838,6 +874,8 @@ class QuickJsRuntime(
                 "plugin eval queue timeout（插件忙，稍后重试）")
         }
         var handedOff = false
+        val selfJob = kotlinx.coroutines.currentCoroutineContext()[
+            kotlinx.coroutines.Job]
         // 超时/取消后锁移交后台，但等待必须有界：残留 JS 永不回调
         // （网络挂起/忙循环）时旧实现锁永占，整个插件上下文永久
         // 卡死，之后每首歌都停在取链（fix48 根因）。宽限 3s 内
@@ -851,6 +889,8 @@ class QuickJsRuntime(
                 // 不让残留eval再堵新曲3s
                 withTimeoutOrNull(when {
                     priority >= 10 -> 500
+                    // fix146 被取链抢占取消的低优先eval只宽限500ms
+selfJob?.let { preemptedJobs.remove(it) } == true -> 500
                     priority < 0 -> 800
                     else -> 3_000
                 }) {

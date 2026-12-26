@@ -241,8 +241,9 @@ class PlaybackQueue(
             prefetched?.tier == tier) return
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
-            // 让当前曲缓冲/歌词先行，预取不抢首秒资源
-            delay(1_000)
+            // fix146 让当前曲歌词先占同插件串行锁，预取延后
+            // 4s 不抢锁（旧1s抢在歌词前，歌词等预取整轮）
+            delay(4_000)
             val resolved = runCatching {
                 // fix145 预取短预算：失败预取不占门整轮75s
                 withTimeoutOrNull(PREFETCH_TIMEOUT_MS) {

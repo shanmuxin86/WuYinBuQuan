@@ -1722,9 +1722,9 @@ class PlayerViewModel(
             }
             return
         }
-        // 2) 插件拉取，成功落缓存。先让取链优先：同插件上下文串行，
-        // 歌词抢先占锁会挤压取链（真机播放超时），延迟 1.5s 再拉
-        delay(1_500)
+        // 2) 插件拉取，成功落缓存。fix146：loadLyric 只在取链成功
+        // onTrackChanged 后调用，取链已释放同插件串行锁，不再延迟
+        // 1.5s——旧延迟让下一首预取(1s)先抢锁，歌词排队等预取整轮
         if (currentBadge != badge) return
         val plugin = badge.pluginId?.let { id ->
             pluginManager.playPlugins().firstOrNull { it.manifest.id == id }
@@ -1776,7 +1776,7 @@ class PlayerViewModel(
         val badge = next.sources.firstOrNull() ?: return
         prefetchAssetsJob?.cancel()
         prefetchAssetsJob = viewModelScope.launch {
-            delay(4_000)
+            delay(8_000)
             // 封面预缓存：走 Coil 同一缓存（URL 直拉不进
             // Coil 缓存，切歌仍要重下）；曲目无封面从原始
             // PluginTrack 补
