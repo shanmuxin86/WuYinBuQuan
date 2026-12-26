@@ -215,6 +215,23 @@ data class RadioRecordingInfo(
             (status == "done" || (status == "failed" && sizeBytes > 0))
 }
 
+/** 识曲引擎状态（GET /api/recognition/engine）。 */
+data class RecognitionEngineInfo(
+    val configured: Boolean,
+    val available: Boolean,
+    val name: String? = null,
+    val message: String = "",
+)
+data class RecognitionCandidateInfo(
+    val title: String, val artists: List<String>,
+    val album: String? = null, val confidence: Double = 0.0,
+)
+data class RecognitionTaskInfo(
+    val id: String, val status: String,
+    val candidates: List<RecognitionCandidateInfo> = emptyList(),
+    val message: String? = null, val error: String? = null,
+)
+
 class ServerClient(
     baseUrl: String,
     private val token: String? = null,
@@ -842,6 +859,83 @@ class ServerClient(
                 "onlineCount", members.count { it.online }),
             members = members,
         )
+    }
+
+    suspend fun recognitionEngine(): RecognitionEngineInfo {
+        val e = request("GET", "/api/recognition/engine", null, auth = true)
+            .optJSONObject("engine") ?: JSONObject()
+        return RecognitionEngineInfo(
+            configured = e.optBoolean("configured"),
+            available = e.optBoolean("available"),
+            name = e.optString("name").takeIf { it.isNotBlank() && it != "null" },
+            message = e.optString("message"),
+        )
+    }
+
+    suspend fun uploadRecognition(wav: ByteArray, durationMs: Long): RecognitionTaskInfo =
+        parseRecognitionTask(requestBytes(
+            "/api/recognition?source=mic&format=wav&durationMs=$durationMs",
+            wav, "audio/wav"))
+
+    suspend fun recognitionTask(id: String): RecognitionTaskInfo =
+        parseRecognitionTask(request("GET", "/api/recognition/$id", null, auth = true))
+
+    private fun parseRecognitionTask(json: JSONObject): RecognitionTaskInfo {
+        val task = json.optJSONObject("task") ?: json
+        val arr = task.optJSONArray("candidates") ?: JSONArray()
+        val cands = (0 until arr.length()).mapNotNull { i ->
+            val c = arr.optJSONObject(i) ?: return@mapNotNull null
+            val arts = c.optJSONArray("artists") ?: JSONArray()
+            RecognitionCandidateInfo(
+                title = c.optString("title"),
+                artists = (0 until arts.length()).map { arts.optString(it) }
+                    .filter { it.isNotBlank() },
+                album = c.optString("album").takeIf { it.isNotBlank() },
+                confidence = c.optDouble("confidence", 0.0),
+            )
+        }.filter { it.title.isNotBlank() }
+        return RecognitionTaskInfo(
+            id = task.optString("id"), status = task.optString("status"),
+            candidates = cands,
+            message = task.optString("message").takeIf { it.isNotBlank() },
+            error = task.optString("error").takeIf { it.isNotBlank() },
+        )
+    }
+
+    private suspend fun requestBytes(
+        path: String, bytes: ByteArray, contentType: String,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 5_000; readTimeout = 30_000
+            doOutput = true
+            setRequestProperty("Content-Type", contentType)
+            setRequestProperty("Accept", "application/json")
+            if (!token.isNullOrBlank())
+                setRequestProperty("Authorization", "Bearer $token")
+        }
+        try {
+            conn.outputStream.use { it.write(bytes) }
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            val json = runCatching { JSONObject(text) }.getOrNull()
+            when {
+                status == 401 || status == 403 -> throw ServerException(
+                    ServerErrorKind.AUTH,
+                    errorMessage(json) ?: "认证失败（HTTP $status），请重新登录",
+                    httpStatus = status)
+                status !in 200..299 -> throw ServerException(
+                    ServerErrorKind.SERVER,
+                    errorMessage(json) ?: "服务端错误（HTTP $status）",
+                    httpStatus = status)
+                json == null -> JSONObject()
+                else -> json.optJSONObject("data") ?: json
+            }
+        } catch (e: ServerException) { throw e }
+        catch (e: IOException) {
+            throw ServerException(ServerErrorKind.UNREACHABLE,
+                "无法连接服务端：${e.message}", e)
+        } finally { conn.disconnect() }
     }
 
     private suspend fun request(

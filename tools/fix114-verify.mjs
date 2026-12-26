@@ -13,13 +13,11 @@ let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const ui = "android/app/src/main/java/com/musicfusion/app/ui/";
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.50"') && gradle.includes("?: 450000"),
-  "version 0.4.50/450000");
+ok(gradle.includes('?: "0.4.51"') && gradle.includes("?: 451000"),
+  "version 0.4.51/451000");
 const stamp = read(ui + "SourceStamp.kt");
-ok(stamp.includes("StampRing") &&
-   stamp.includes(".border(2.dp, onColor, shape)") &&
-   stamp.includes(".border(1.dp, onColor.copy(alpha = 0.55f), shape)"),
-  "盖章特效双圈外环（fix130强对比色外2dp+内1dp半透明）");
+ok(stamp.includes("StampRing") && !stamp.includes(".border("),
+  "印戳去边框保留分色（fix136用户定，取代双圈外环）");
 ok(!stamp.includes(".alpha(") && !stamp.includes("alpha(0.95f)"),
   "无半透明层压文字，文字全不透明完整清晰");
 ok(stamp.includes("fun topInsetDp(label: String): Int = 8") &&

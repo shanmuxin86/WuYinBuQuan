@@ -347,6 +347,21 @@ class DiscoverViewModel(
         val priorityPlugins = plugins.sortedBy {
             priorityOrder.indexOf(it.manifest.name)
         }
+        // fix136 发现页加载优化：缓存已先显（restoreOnlineCache），
+        // 加载队列按常用优先入队，长尾后台补齐，不再按导入序
+        // 让冷门插件占满 6 路闸门、常用平台排队干等
+        val chartLaunchOrder = run {
+            val favs = com.musicfusion.app.settings.ChartPriority
+                .effectiveFavorites(
+                    plugins.map { it.manifest.name },
+                    sourceSettings.chartFavoritePlugins,
+                    sourceSettings.chartFavoritesCustomized,
+                )
+            plugins.sortedBy {
+                favs.indexOf(it.manifest.name)
+                    .let { i -> if (i < 0) Int.MAX_VALUE else i }
+            }
+        }
         _state.update {
             it.copy(
                 onlinePlugins = priorityPlugins.map { p -> p.manifest.name },
@@ -376,7 +391,7 @@ class DiscoverViewModel(
                             List<com.musicfusion.app.plugin.PluginChart>>>()
                         val lock = kotlinx.coroutines.sync.Mutex()
                         coroutineScope {
-                            plugins.forEach { plugin ->
+                            chartLaunchOrder.forEach { plugin ->
                                 launch {
                                     val charts = onlineGate.withPermit { fetchCharts(plugin) }
                                     lock.withLock {
@@ -496,7 +511,7 @@ class DiscoverViewModel(
                             List<com.musicfusion.app.plugin.PluginPlaylist>>>()
                         val lock = kotlinx.coroutines.sync.Mutex()
                         coroutineScope {
-                            plugins.forEach { plugin ->
+                            priorityPlugins.forEach { plugin ->
                                 launch {
                                     val sheets =
                                         onlineGate.withPermit { fetchPlaylists(plugin, null) }.items
@@ -552,7 +567,7 @@ class DiscoverViewModel(
                             List<com.musicfusion.app.plugin.MvCandidate>>>()
                         val lock = kotlinx.coroutines.sync.Mutex()
                         coroutineScope {
-                            plugins.forEach { plugin ->
+                            priorityPlugins.forEach { plugin ->
                                 launch {
                                     val mvs = onlineGate.withPermit { fetchMvs(plugin) }
                                     lock.withLock {

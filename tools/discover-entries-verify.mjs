@@ -28,8 +28,8 @@ const check = (name, cond) => {
 // 1) 印戳水印
 // fix37：行印戳 -10° 双圈外环水印（SourceStamp 组件），卡片回正
 // fix101 分色后 alpha 0.65 保证官方主色可辨
-check("印戳双圈外环+旋转+描边", stamp.includes("StampRing") &&
-  stamp.includes("rotationZ = -10f") && stamp.includes(".border(") &&
+check("印戳无边框分色+旋转", stamp.includes("StampRing") &&
+  stamp.includes("rotationZ = -10f") && !stamp.includes(".border(") &&
   stamp.includes("zIndex(1f)") &&
   discover.includes("SourceStampRowWatermark("));
 check("印戳来源去重", discover.includes("track.sources.map { it.label }.distinct()"));

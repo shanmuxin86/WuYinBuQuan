@@ -12,8 +12,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.50"') && gradle.includes("?: 450000"),
-  "version 0.4.50/450000");
+ok(gradle.includes('?: "0.4.51"') && gradle.includes("?: 451000"),
+  "version 0.4.51/451000");
 const discover = read(
   "android/app/src/main/java/com/musicfusion/app/ui/DiscoverScreen.kt");
 const playlistCard = discover.slice(
@@ -69,13 +69,13 @@ ok(rec.includes("3.5f to (10f to 14f)") &&
 ok(rec.includes("正在聆听周围的音乐…") && rec.includes("取消识别") &&
    rec.includes("已采集音频片段") && rec.includes("再识一首"),
   "聆听/识别中三步/再识一首文案与原型一致");
-ok(rec.includes("repeat(24)") && rec.includes("暂未识别"),
-  "24根波形条；未配置结果明示不伪造");
+ok(rec.includes("repeat(24)") && rec.includes("服务端识曲未配置"),
+  "24根波形条；未配明示不伪造（fix136真实链路）");
 const stamp = read(
   "android/app/src/main/java/com/musicfusion/app/ui/SourceStamp.kt");
 ok(stamp.includes("topInsetDp") && stamp.includes("displayLabel") &&
    stamp.includes("StampRing"),
-  "印戳长名截断缩字（fix114 双圈外环口径）");
+  "印戳长名截断缩字（fix136 无边框分色）");
 ok(!stamp.includes("alpha(0.65f)"),
   "旧低透明度水印去除（全部列表共用组件一处覆盖）");
 ok(discover.includes("private fun PluginFilterDropdown") &&

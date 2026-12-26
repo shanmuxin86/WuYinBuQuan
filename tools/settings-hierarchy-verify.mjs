@@ -61,10 +61,10 @@ check("发现页识曲胶囊", discover.includes("onOpenRecognition") &&
   !discover.includes('"识曲"'));
 check("AppNav 接线识曲页", nav.includes("RecognitionScreen(") &&
   nav.includes("recognitionOpen"));
-check("识曲三态+未配置明示", recognition.includes("正在聆听") &&
+check("识曲真实链路+未连未配明示", recognition.includes("正在聆听") &&
   recognition.includes("识别中") &&
-  recognition.includes("识曲服务未配置") &&
-  recognition.includes("不会伪造歌名"));
+  recognition.includes("服务端识曲未配置") &&
+  recognition.includes("未连接服务端"));
 
 // 5) 关于：版本与更新/开源许可/法律声明；全文十条+隐私，与 docs 同步
 check("关于三项", mine.includes('"版本与更新"') &&

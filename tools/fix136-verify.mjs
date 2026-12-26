@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+/** fix136：识曲接真实链路，区分未连/未配。 */
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const r = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p) => readFileSync(join(r, p), "utf8");
+let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
+const g = read("android/app/build.gradle.kts");
+ok(g.includes('?: "0.4.51"') && g.includes("?: 451000"), "version 0.4.51/451000");
+const s = read("android/app/src/main/java/com/musicfusion/app/ui/RecognitionScreen.kt");
+ok(s.includes("NOT_CONNECTED") && s.includes("未连接服务端"), "未连明示");
+ok(s.includes("UNCONFIGURED") && s.includes("服务端识曲未配置"), "未配明示");
+ok(s.includes("client.recognitionEngine()"), "进页查引擎状态");
+ok(s.includes("uploadRecognition") && s.includes("recognitionTask"), "录音上传轮询");
+ok(s.includes("recordWavClip"), "真实录音");
+ok(!s.includes("当前未配置识曲引擎（服务端 AcoustID/命令引擎骨架）"), "写死演示已删");
+const c = read("android/app/src/main/java/com/musicfusion/app/sync/ServerClient.kt");
+ok(c.includes("/api/recognition/engine"), "引擎状态接口");
+ok(c.includes("/api/recognition?source=mic&format=wav"), "片段上传接口");
+const a = read("android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt");
+ok(a.includes("container.syncManager.client()"), "传已连接客户端");
+const d = read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverViewModel.kt");
+ok(d.includes("chartLaunchOrder.forEach"), "榜单常用先入队");
+ok((d.match(/priorityPlugins\.forEach/g) || []).length >= 2, "推荐/MV常用先入队长尾补齐");
+ok(d.includes("restoreOnlineCache()"), "缓存先显边操作边加载");
+const st = read("android/app/src/main/java/com/musicfusion/app/ui/SourceStamp.kt");
+ok(!st.includes(".border(") && st.includes("argbFor"), "印戳去边框保留分色");
+console.log(`fix136 verify ${n} checks passed`);

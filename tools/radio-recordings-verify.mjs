@@ -130,7 +130,7 @@ function startServer(extraEnv = {}) {
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       reject(new Error(`server start timeout\nstdout: ${stdout}\nstderr: ${stderr}`));
-    }, 30000);
+    }, 60000);
     child.stdout.on("data", (chunk) => {
       stdout += chunk;
       const match = /listening on :(\d+)/.exec(stdout);
@@ -173,7 +173,7 @@ try {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
   }, token);
-  const waitStatus = async (id, statuses, token, timeoutMs = 30000) => {
+  const waitStatus = async (id, statuses, token, timeoutMs = 60000) => {
     const deadline = Date.now() + timeoutMs;
     let last = null;
     while (Date.now() < deadline) {

@@ -1044,7 +1044,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     }
     if (recognitionOpen) {
         BackHandler { recognitionOpen = false }
-        RecognitionScreen(onBack = { recognitionOpen = false })
+        RecognitionScreen(client = container.syncManager.client(), onBack = { recognitionOpen = false })
         return
     }
     val isTv = rememberIsTvDevice()

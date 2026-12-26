@@ -1,7 +1,6 @@
 package com.musicfusion.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -147,9 +146,9 @@ private fun stampColor(label: String): Color =
     Color(SourceStampColors.argbFor(label))
 
 /**
- * fix114 盖章特效只做在外圈边缘；fix130 用户拍板强对比底色：
- * 平台官方主色实底（不透明），文字/双圈按对比度取纯黑或纯白
- * （>=4.5），压花封面/浅色卡均可读，不再白底同色字看不清。
+ * fix130 强对比底色；fix136 用户定去边框保留分色：
+ * 平台官方主色实底（不透明）无描边，文字按对比度取纯黑
+ * 或纯白（>=4.5），压花封面/浅色卡均可读。
  */
 @Composable
 private fun StampRing(
@@ -163,16 +162,12 @@ private fun StampRing(
     val onColor = Color(SourceStampColors.onArgbFor(label))
     val shape = RoundedCornerShape(tokens.cardRadius / 2)
     Box(
-        modifier = modifier
-            .background(color, shape)
-            .border(2.dp, onColor, shape)
-            .padding(2.dp),
+        modifier = modifier.background(color, shape),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .border(1.dp, onColor.copy(alpha = 0.55f), shape)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
             Text(
                 SourceStampColors.displayLabel(label),
@@ -191,7 +186,7 @@ private fun StampRing(
     }
 }
 
-/** 卡片印戳：水平回正，双圈外环盖章特效，按来源官方主色。 */
+/** 卡片印戳：水平回正，无边框实底分色（fix136）。 */
 @Composable
 fun SourceStampCard(
     label: String,
