@@ -319,6 +319,10 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     var pendingBackupExport by remember {
         mutableStateOf<PluginBackupExport?>(null)
     }
+    /** fix133 一键备份同步结果注记，导出完成时合并回显。 */
+    var oneKeyBackupNote by remember { mutableStateOf<String?>(null) }
+    /** fix133 一键还原进行中：导入后自动服务器同步合并。 */
+    var oneKeyRestorePending by remember { mutableStateOf(false) }
     var pluginSyncHints by remember { mutableStateOf<List<String>>(emptyList()) }
     var pluginUpdatableCount by remember { mutableStateOf(0) }
     val scope = container.appScope
@@ -685,7 +689,9 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                     writeBackupText(context, uri, pending.json)
                 }
                 "已导出加密备份（${pending.pluginCount} 个插件" +
-                    "及订阅/NAS 设置，含令牌请勿公开分享）"
+                    "及订阅/NAS 设置，含令牌请勿公开分享）" +
+                    (oneKeyBackupNote?.let { "；$it" } ?: "")
+                    .also { oneKeyBackupNote = null }
             }.getOrElse { "备份导出失败：${it.message ?: "未知错误"}" }
         }
     }
@@ -696,7 +702,13 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     val pluginBackupImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null) {
+            if (oneKeyRestorePending) {
+                oneKeyRestorePending = false
+                mineMessage = "已取消一键还原，未做任何更改"
+            }
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             mineMessage = "正在导入插件备份…"
             mineMessage = runCatching {
@@ -782,7 +794,22 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                     }
                 }
                 container.discoverViewModel.refreshSources()
-                pluginBackupImportMessage(result)
+                val importNote = pluginBackupImportMessage(result)
+                if (oneKeyRestorePending) {
+                    oneKeyRestorePending = false
+                    // fix133 一键还原合并清单：本地导入新增/覆盖/
+                    // 失败 + 服务器同步上行/下行/待人工确认冲突
+                    if (container.syncManager.isConnected) {
+                        mineMessage = "本地备份已合并，正在与服务器同步…"
+                        importNote + "；服务器" + syncResultMessage(
+                            container.syncManager.syncNow())
+                    } else {
+                        importNote + "；未连接服务器，仅本地还原" +
+                            "（连接后可在备份与还原里再同步合并）"
+                    }
+                } else {
+                    importNote
+                }
             }.getOrElse { "备份导入失败：${it.message ?: "未知错误"}" }
         }
     }
@@ -2074,6 +2101,90 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 Tab.MINE -> {
                     val plugins by container.database.installedPlugins()
                         .observeAll().collectAsState(initial = emptyList())
+                    // fix133 插件备份导出抽共用：一键备份与高级
+                    // 选项原入口同一逻辑，不复制两份
+                    val exportPluginBackup: () -> Unit = {
+                            scope.launch {
+                                mineMessage = runCatching {
+                                    val subSettings = container
+                                        .pluginSubscriptionSettingsStore
+                                        .state.value
+                                    val export = container.pluginManager
+                                        .exportBackup(
+                                            com.musicfusion.app.plugin
+                                                .PluginBackupSettings(
+                                                subscriptions =
+                                                    subSettings
+                                                        .subscriptions
+                                                        .map { url ->
+                                                            com.musicfusion
+                                                                .app.plugin
+                                                                .PluginBackupSettings
+                                                                .Subscription(
+                                                                url = url,
+                                                                name =
+                                                                    subSettings
+                                                                        .subscriptionNames[url],
+                                                                token =
+                                                                    subSettings
+                                                                        .subscriptionTokens[url],
+                                                            )
+                                                        },
+                                                customProxies =
+                                                    subSettings.customProxies,
+                                                selectedProxy =
+                                                    subSettings.selectedProxy,
+                                                autoUpdateMode =
+                                                    subSettings
+                                                        .autoUpdateMode.name,
+                                                nasServerUrl =
+                                                    serverConfig?.serverUrl,
+                                                nasUsername =
+                                                    serverConfig?.username,
+                                                nasToken =
+                                                    serverConfig?.token,
+                                                jellyfinKind =
+                                                    jellyfinConfig?.kind?.name,
+                                                jellyfinUrl =
+                                                    jellyfinConfig?.baseUrl,
+                                                jellyfinUsername =
+                                                    jellyfinConfig?.username,
+                                                jellyfinToken =
+                                                    jellyfinConfig?.token,
+                                                jellyfinUserId =
+                                                    jellyfinConfig?.userId,
+                                                jellyfinServerName =
+                                                    jellyfinConfig
+                                                        ?.serverName,
+                                                jellyfinTranscodeKbps =
+                                                    jellyfinConfig
+                                                        ?.transcodeKbps ?: 0,
+                                            ))
+                                    if (export.pluginCount == 0 &&
+                                        subSettings.subscriptions.isEmpty() &&
+                                        serverConfig == null &&
+                                        jellyfinConfig == null
+                                    ) {
+                                        // 无插件也无设置不写空文件
+                                        "暂无插件与设置可备份"
+                                    } else {
+                                        pendingBackupExport = export
+                                        val date = java.time.LocalDate.now()
+                                            .format(
+                                                java.time.format
+                                                    .DateTimeFormatter
+                                                    .ofPattern("yyyyMMdd"),
+                                            )
+                                        pluginBackupExportLauncher.launch(
+                                            "wuyinbuquan-plugins-$date.json",
+                                        )
+                                        "请选择备份文件保存位置…"
+                                    }
+                                }.getOrElse {
+                                    "备份导出失败：${it.message ?: "未知错误"}"
+                                }
+                            }
+                                            }
                     MineScreen(
                         state = MineUiState(
                             serverConnected = serverConfig != null,
@@ -2204,90 +2315,38 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                 }
                             }
                         },
-                        onExportPluginBackup = {
-                            scope.launch {
-                                mineMessage = runCatching {
-                                    val subSettings = container
-                                        .pluginSubscriptionSettingsStore
-                                        .state.value
-                                    val export = container.pluginManager
-                                        .exportBackup(
-                                            com.musicfusion.app.plugin
-                                                .PluginBackupSettings(
-                                                subscriptions =
-                                                    subSettings
-                                                        .subscriptions
-                                                        .map { url ->
-                                                            com.musicfusion
-                                                                .app.plugin
-                                                                .PluginBackupSettings
-                                                                .Subscription(
-                                                                url = url,
-                                                                name =
-                                                                    subSettings
-                                                                        .subscriptionNames[url],
-                                                                token =
-                                                                    subSettings
-                                                                        .subscriptionTokens[url],
-                                                            )
-                                                        },
-                                                customProxies =
-                                                    subSettings.customProxies,
-                                                selectedProxy =
-                                                    subSettings.selectedProxy,
-                                                autoUpdateMode =
-                                                    subSettings
-                                                        .autoUpdateMode.name,
-                                                nasServerUrl =
-                                                    serverConfig?.serverUrl,
-                                                nasUsername =
-                                                    serverConfig?.username,
-                                                nasToken =
-                                                    serverConfig?.token,
-                                                jellyfinKind =
-                                                    jellyfinConfig?.kind?.name,
-                                                jellyfinUrl =
-                                                    jellyfinConfig?.baseUrl,
-                                                jellyfinUsername =
-                                                    jellyfinConfig?.username,
-                                                jellyfinToken =
-                                                    jellyfinConfig?.token,
-                                                jellyfinUserId =
-                                                    jellyfinConfig?.userId,
-                                                jellyfinServerName =
-                                                    jellyfinConfig
-                                                        ?.serverName,
-                                                jellyfinTranscodeKbps =
-                                                    jellyfinConfig
-                                                        ?.transcodeKbps ?: 0,
-                                            ))
-                                    if (export.pluginCount == 0 &&
-                                        subSettings.subscriptions.isEmpty() &&
-                                        serverConfig == null &&
-                                        jellyfinConfig == null
-                                    ) {
-                                        // 无插件也无设置不写空文件
-                                        "暂无插件与设置可备份"
-                                    } else {
-                                        pendingBackupExport = export
-                                        val date = java.time.LocalDate.now()
-                                            .format(
-                                                java.time.format
-                                                    .DateTimeFormatter
-                                                    .ofPattern("yyyyMMdd"),
-                                            )
-                                        pluginBackupExportLauncher.launch(
-                                            "wuyinbuquan-plugins-$date.json",
-                                        )
-                                        "请选择备份文件保存位置…"
-                                    }
-                                }.getOrElse {
-                                    "备份导出失败：${it.message ?: "未知错误"}"
-                                }
-                            }
-                        },
+                        onExportPluginBackup = exportPluginBackup,
                         onImportPluginBackup = {
                             // 同插件导入：只传全放行类型防 OEM 交集过滤
+                            pluginBackupImportLauncher.launch(
+                                arrayOf("*/*"),
+                            )
+                        },
+                        onOneKeyBackup = {
+                            scope.launch {
+                                // fix133 一键备份双落点：先服务器
+                                // 同步，再导出本地加密备份文件；
+                                // 未连接明示只做本地，不静默
+                                oneKeyBackupNote = if (
+                                    container.syncManager.isConnected
+                                ) {
+                                    mineMessage = "一键备份：正在同步到服务器…"
+                                    "服务器" + syncResultMessage(
+                                        container.syncManager.syncNow())
+                                } else {
+                                    "未连接服务器，仅本地加密备份"
+                                }
+                                mineMessage = "一键备份：" +
+                                    oneKeyBackupNote +
+                                    "；正在组装本地加密备份…"
+                                exportPluginBackup()
+                            }
+                        },
+                        onOneKeyRestore = {
+                            // fix133 一键还原：选加密备份合并导入，
+                            // 导入后自动服务器同步，冲突明示
+                            oneKeyRestorePending = true
+                            mineMessage = "一键还原：请选择加密备份文件…"
                             pluginBackupImportLauncher.launch(
                                 arrayOf("*/*"),
                             )
