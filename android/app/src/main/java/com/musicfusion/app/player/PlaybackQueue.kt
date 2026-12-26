@@ -110,6 +110,13 @@ class PlaybackQueue(
      */
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+        // fix141 起播缓冲调小：默认起播需约2.5s缓冲、重缓冲5s，
+        // 在线取链后还要干等；改起播1s/重缓冲2s 先出声边播边
+        // 缓存（min15s/max50s 仍留足抗抖动）
+        .setLoadControl(
+            androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
+                .build())
         // fix86 普通媒体播放音频焦点管理（duckOnCallNav 默认开）：
         // 导航等短暂焦点压低音量、来电焦点丢失暂停/恢复走
         // Media3 焦点语义；开关关时经 applyDeviceConnectionSettings
@@ -213,6 +220,14 @@ class PlaybackQueue(
     )
     private var prefetched: PrefetchedUrl? = null
     private var prefetchJob: Job? = null
+    /**
+     * fix141 直链缓存：已取链成功的在线来源按 locator+档位
+     * 缓存 10 分钟（与预取同 TTL）。最近播放重播、搜索结果
+     * 回点、歌单首曲刚播过再点播放全部，直接用缓存直链
+     * 秒起播，不再重复走插件取链；HTTP 坏状态恢复轮次
+     * 不走缓存（要新链），失败时清该条。
+     */
+    private val urlCache = mutableMapOf<String, PrefetchedUrl>()
 
     /** 下一首曲目（歌词/封面预取用），无下一首 null。 */
     fun peekNextTrack(): MergedTrackUi? = queue.getOrNull(index + 1)
@@ -227,7 +242,7 @@ class PlaybackQueue(
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
             // 让当前曲缓冲/歌词先行，预取不抢首秒资源
-            delay(3_000)
+            delay(1_000)
             val resolved = runCatching {
                 withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
                     resolveUrl(next, badge, forPrefetch = true)
@@ -771,8 +786,22 @@ class PlaybackQueue(
                 prefetched = null
                 return Triple(hit.url, hit.headers, hit.actualQuality)
             }
+            val cached = urlCache[badge.locator + "|" + playQuality()]
+            if (cached != null &&
+                System.currentTimeMillis() - cached.atMs < 600_000L) {
+                return Triple(cached.url, cached.headers,
+                    cached.actualQuality)
+            }
         }
-        return resolveUrlFresh(track, badge)
+        val fresh = resolveUrlFresh(track, badge)
+        if (fresh != null && badge.kind == BadgeKind.ONLINE) {
+            if (urlCache.size > 64) urlCache.clear()
+            urlCache[badge.locator + "|" + playQuality()] =
+                PrefetchedUrl(badge.locator, playQuality(),
+                    fresh.first, fresh.second, fresh.third,
+                    System.currentTimeMillis())
+        }
+        return fresh
     }
 
     private suspend fun resolveUrlFresh(

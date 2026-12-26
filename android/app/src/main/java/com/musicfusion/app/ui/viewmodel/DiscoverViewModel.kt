@@ -907,7 +907,7 @@ class DiscoverViewModel(
     /** MV 推荐卡取链（与 MV 页共用 mvUrl 通道）；失败返回 null。 */
     suspend fun resolveMvCard(
         index: Int,
-    ): Pair<com.musicfusion.app.plugin.MvCandidate,
+    ): Triple<LoadedPlugin, com.musicfusion.app.plugin.MvCandidate,
         com.musicfusion.app.plugin.MvUrlResult>? {
         // fix138 缓存卡先显时 mvSources 尚空/已重排，索引对不上
         // 就按卡片插件名+标题现拉匹配；本插件取链失败再跨
@@ -933,7 +933,7 @@ class DiscoverViewModel(
             val result = withTimeoutOrNull(30_000) {
                 runCatching { plugin.mvUrl(candidate) }.getOrNull()
             }
-            if (result != null) return candidate to result
+            if (result != null) return Triple(plugin, candidate, result)
         }
         val title = card?.title ?: direct?.second?.title ?: return null
         val synthetic = PluginTrack(
@@ -952,7 +952,7 @@ class DiscoverViewModel(
                 val result = withTimeoutOrNull(30_000) {
                     runCatching { plugin.mvUrl(candidate) }.getOrNull()
                 }
-                if (result != null) return candidate to result
+                if (result != null) return Triple(plugin, candidate, result)
             }
         }
         return null
@@ -1274,6 +1274,22 @@ class DiscoverViewModel(
             clearSearch()
         } else {
             _state.update { it.copy(keyword = keyword, searchMessage = null) }
+        }
+    }
+
+    /**
+     * fix141 点播让位：用户点播放（歌单播放全部/搜索点播/
+     * 最近播放/榜单同路）时取消发现页后台聚合与在途搜索，
+     * 同插件 QuickJS 锁先给取链，首曲先出声、其余边播边
+     * 缓存（下一首预取）。已上屏结果保留，loading 态收尾，
+     * 回发现页可下拉/切页刷新续拉。
+     */
+    fun yieldToPlayback() {
+        onlineJob?.cancel(); onlineJob = null; onlineKey = null
+        searchJob?.cancel(); searchJob = null
+        _state.update {
+            it.copy(searching = false, playlistsLoading = false,
+                chartsLoading = false, mvsLoading = false)
         }
     }
 

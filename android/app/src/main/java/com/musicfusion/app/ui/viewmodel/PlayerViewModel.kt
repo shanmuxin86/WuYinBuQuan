@@ -1301,7 +1301,16 @@ class PlayerViewModel(
         val badge = currentBadge ?: return
         val idx = track.sources.indexOf(badge)
         val nextBadge = track.sources.getOrNull(idx + 1) ?: track.sources.firstOrNull()
-        if (nextBadge != null && nextBadge != badge) queue.switchSource(nextBadge)
+        if (nextBadge != null && nextBadge != badge) {
+            _state.update { it.copy(playbackError = null) }
+            queue.switchSource(nextBadge)
+        } else {
+            // fix141 单来源换源明示，不再点按无变化
+            _state.update {
+                it.copy(playbackError =
+                    "这首歌只有一个来源（${badge.label}），没有可换的源")
+            }
+        }
     }
 
     // 收藏切换串行化：连点时旧实现并发写库，完成顺序不定，

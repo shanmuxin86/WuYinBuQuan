@@ -1178,7 +1178,8 @@ private fun LyricFallbackActions(
     }
     val align = if (centered) Arrangement.Center else Arrangement.Start
     when {
-        state.lyricStatus == LyricStatus.NONE -> {
+        // fix141 歌词加载中也显示搜索/上传胶囊，不等加载完
+        state.lyricStatus != LyricStatus.LOADED -> {
             Spacer(Modifier.height(tokens.itemSpacing))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2200,11 +2201,12 @@ private fun PlayerControls(
         ) {
             IconButton(
                 onClick = {
-                    showControlHint(if (state.favorite) "取消收藏" else "收藏")
+                    showControlHint(if (state.favorite) "已取消收藏" else "已收藏到我的收藏")
                     onToggleFavorite()
                 },
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(width = 56.dp, height = 52.dp),
             ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
                     painterResource(
                         if (state.favorite)
@@ -2216,6 +2218,8 @@ private fun PlayerControls(
                     tint = if (state.favorite) accentColor else content,
                     modifier = Modifier.size(24.dp),
                 )
+                Text(if (state.favorite) "已收藏" else "收藏", fontSize = tokens.captionSize, color = content, maxLines = 1)
+                }
             }
             IconButton(
                 onClick = {
@@ -2229,8 +2233,9 @@ private fun PlayerControls(
                             else -> "顺序播放"
                         })
                 },
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(width = 56.dp, height = 52.dp),
             ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
                     painterResource(
                         when (state.playOrderLabel) {
@@ -2243,48 +2248,59 @@ private fun PlayerControls(
                         content else accentColor,
                     modifier = Modifier.size(24.dp),
                 )
+                Text(state.playOrderLabel.removeSuffix("播放"), fontSize = tokens.captionSize, color = content, maxLines = 1)
+                }
             }
             IconButton(
                 onClick = {
-                    showControlHint("换源")
+                    showControlHint("换源：切到同歌的下一个来源")
                     onSwitchSource()
                 },
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(width = 56.dp, height = 52.dp),
             ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
                     painterResource(R.drawable.ic_player_switch_source),
                     contentDescription = "换源",
                     tint = content,
                     modifier = Modifier.size(24.dp),
                 )
+                Text("换源", fontSize = tokens.captionSize, color = content, maxLines = 1)
+                }
             }
             IconButton(
                 onClick = {
-                    showControlHint("下载")
+                    showControlHint("下载：选音质存到本机/NAS")
                     onDownload()
                 },
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(width = 56.dp, height = 52.dp),
             ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
                     painterResource(R.drawable.ic_player_download),
                     contentDescription = "下载",
                     tint = content,
                     modifier = Modifier.size(24.dp),
                 )
+                Text("下载", fontSize = tokens.captionSize, color = content, maxLines = 1)
+                }
             }
             IconButton(
                 onClick = {
-                    showControlHint("队列")
+                    showControlHint("播放列表：点选跳播")
                     onOpenQueue()
                 },
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(width = 56.dp, height = 52.dp),
             ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
                     painterResource(R.drawable.ic_player_queue),
                     contentDescription = "队列",
                     tint = content,
                     modifier = Modifier.size(24.dp),
                 )
+                Text("队列", fontSize = tokens.captionSize, color = content, maxLines = 1)
+                }
             }
         }
         // fix131 收藏↔播放间距与进度↔收藏同 controlRowGap

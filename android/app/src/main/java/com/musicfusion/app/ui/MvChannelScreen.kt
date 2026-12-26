@@ -128,6 +128,9 @@ data class MvChannelUiState(
     /** 下载入库提交中的候选 key 集（防重复提交）。 */
     val downloadingKeys: Set<String> = emptySet(),
     val localMvs: List<LocalMvUi> = emptyList(),
+    /** fix141 MV推荐（原型区块）：进页自动拉各 MV 插件推荐。 */
+    val recommended: List<MvCandidateUi> = emptyList(),
+    val recommendedLoading: Boolean = false,
 ) {
     /** 歌手聚合（按 MV 数降序），频道页 chips 用。 */
     val artists: List<String>
@@ -199,6 +202,22 @@ fun MvChannelScreen(
             verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
             modifier = Modifier.padding(top = tokens.sectionSpacing),
         ) {
+            // ---- MV推荐（fix141 原型区块，进页自动加载） ----
+            if (state.recommended.isNotEmpty()) {
+                item { SectionTitle("MV推荐（${state.recommended.size}）") }
+                items(state.recommended, key = { "rec:" + it.key }) { candidate ->
+                    MvCandidateCard(
+                        candidate,
+                        serverConnected = state.serverConnected,
+                        downloading = candidate.key in state.downloadingKeys,
+                        onPlay = { onPlayCandidate(candidate) },
+                        onDownloadLocal = { onDownloadLocal(candidate) },
+                        onDownloadNas = { onDownloadNas(candidate) },
+                    )
+                }
+            } else if (state.recommendedLoading) {
+                item { LoadingRow("正在加载各平台 MV推荐…") }
+            }
             // ---- 在线候选 ----
             if (state.candidates.isNotEmpty()) {
                 item { SectionTitle("在线候选（${state.candidates.size}）") }

@@ -843,6 +843,10 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     val finishWizard: () -> Unit = {
         wizardOpen = false
         wizardDismissed = true
+        // fix141 向导完成/跳过落「设置」页：本地包批量导入等
+        // 进度提示（mineMessage）只在设置页显示，用户能看到
+        // 导入进度与结果，不再停在发现页干等
+        current = Tab.MINE
         scope.launch {
             runCatching {
                 container.database.settings().put(
@@ -1518,7 +1522,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                 discoverDownloadMessage =
                                     "这个 MV 没取到播放地址，可能插件不支持 MV 取链"
                             } else {
-                                val (candidate, result) = resolved
+                                val (mvPlugin, candidate, result) = resolved
                                 container.playerViewModel.playMvDirect(
                                     title = candidate.title,
                                     artistText = candidate.artists
@@ -1543,6 +1547,11 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                                     .firstOrNull(),
                                             format = candidate.format,
                                             coverUrl = candidate.coverUrl,
+                                            // fix141 带插件候选进详情：
+                                            // 下载/画质/作者更多/相关
+                                            // 推荐不再整段缺失
+                                            plugin = mvPlugin,
+                                            candidate = candidate,
                                         ),
                                 )
                                 playerExpanded = true
@@ -1880,7 +1889,14 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         )
                     }
                 }
-                Tab.MV -> MvChannelScreen(
+                Tab.MV -> {
+                    // fix141 进 MV 页现查插件名单+推荐：导入插件后
+                    // 不再因 ViewModel 初始化时无插件而一直报
+                    // 「没有声明 MV 能力的插件」
+                    LaunchedEffect(Unit) {
+                        container.mvChannelViewModel.refresh()
+                    }
+                    MvChannelScreen(
                     state = mvChannelState,
                     nasState = nasState,
                     onNasStatusClick = onNasStatusClick,
@@ -1938,7 +1954,8 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                             playerExpanded = true
                         }
                     },
-                )
+                    )
+                }
                 Tab.KARAOKE -> KaraokeScreen(
                     // 服务端连接现值覆写（扫码开房提示先连接用）
                     state = karaokeState.copy(

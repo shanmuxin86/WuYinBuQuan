@@ -131,6 +131,59 @@ class MvChannelViewModel(
             )
         }
         loadNas()
+        loadRecommended()
+    }
+
+    /**
+     * fix141 MV推荐：各 MV 插件 recommendedMvs 并行拉取、
+     * 逐插件到达即上屏交错混排（同发现页口径），单插件
+     * 20s 超时隔离；已有推荐不重拉（进页刷新只补空）。
+     */
+    private var recommendedJob: kotlinx.coroutines.Job? = null
+    fun loadRecommended() {
+        if (_state.value.recommended.isNotEmpty() ||
+            recommendedJob?.isActive == true) return
+        val plugins = pluginManager.mvPlugins()
+        if (plugins.isEmpty()) return
+        _state.update { it.copy(recommendedLoading = true) }
+        recommendedJob = viewModelScope.launch {
+            val acc = mutableListOf<Pair<LoadedPlugin, MvCandidate>>()
+            plugins.map { plugin ->
+                async {
+                    val mvs = withTimeoutOrNull(20_000) {
+                        runCatching { plugin.recommendedMvs() }
+                            .getOrDefault(emptyList())
+                    } ?: emptyList()
+                    synchronized(acc) {
+                        // 交错混排：新到插件的卡插到已有序列轮次位
+                        mvs.take(12).forEach { acc += plugin to it }
+                    }
+                    val snapshot = synchronized(acc) { acc.toList() }
+                    val ui = snapshot.map { (pl, cand) ->
+                        val item = MvCandidateUi(
+                            key = "${pl.manifest.id}:${cand.platformMvId}",
+                            pluginId = pl.manifest.id,
+                            pluginName = pl.manifest.name,
+                            title = cand.title,
+                            artists = cand.artists,
+                            durationMs = cand.durationMs,
+                            coverUrl = cand.coverUrl,
+                            qualities = cand.qualities,
+                            hasAudioTrack = cand.hasAudioTrack,
+                            alignConfidence = cand.alignConfidence,
+                            playCount = cand.playCount,
+                            publishDate = cand.publishDate,
+                            description = cand.description,
+                            format = cand.format,
+                        )
+                        candidateIndex[item.key] = pl to cand
+                        item
+                    }.distinctBy { it.key }.take(30)
+                    _state.update { it.copy(recommended = ui) }
+                }
+            }.awaitAll()
+            _state.update { it.copy(recommendedLoading = false) }
+        }
     }
 
     /** 拉 NAS MV 库；未连接直接清空并标记，失败保留旧列表只记消息。 */

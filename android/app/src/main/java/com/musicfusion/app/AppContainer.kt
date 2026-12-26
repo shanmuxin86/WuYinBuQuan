@@ -372,6 +372,8 @@ class AppContainer(context: Context) {
                 playerViewModel.onTrackChanged(track, badge, actualQuality)
         },
         onTrackLoading = { track ->
+            // fix141 点播让位：后台聚合/搜索取消，取链优先
+            discoverViewModel.yieldToPlayback()
             if (::playerViewModel.isInitialized)
                 playerViewModel.onTrackLoading(track)
         },
