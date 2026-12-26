@@ -50,7 +50,22 @@ class WizardSceneTest {
         assertEquals(
             WizardScene.RADIO,
             WizardScene.fromNav(
-                NavSettings(mvEnabled = false, karaokeEnabled = false),
+                NavSettings(
+                    mvEnabled = false,
+                    karaokeEnabled = false,
+                    performanceEnabled = false,
+                ),
+            ),
+        )
+        // fix124 演奏场景往返（我的默认关）
+        assertEquals(
+            WizardScene.PERFORMANCE,
+            WizardScene.fromNav(
+                NavSettings(
+                    mvEnabled = false,
+                    karaokeEnabled = false,
+                    radioEnabled = false,
+                ),
             ),
         )
         // 自定义组合不对应任一场景时回落全功能预选
