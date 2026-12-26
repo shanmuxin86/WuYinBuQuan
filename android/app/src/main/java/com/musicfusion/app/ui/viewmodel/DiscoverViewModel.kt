@@ -155,6 +155,7 @@ class DiscoverViewModel(
             }.getOrNull() ?: return@launch
             val root = runCatching { JSONObject(raw) }.getOrNull()
                 ?: return@launch
+            diskCacheRoot = root
             fun cards(key: String): List<JSONObject> {
                 val arr = root.optJSONArray(key) ?: return emptyList()
                 return (0 until arr.length()).mapNotNull {
@@ -195,7 +196,11 @@ class DiscoverViewModel(
                     title = o.optString("title"),
                     artistText = o.optString("artist"),
                     coverUrl = str(o, "cover"),
-                    durationText = o.optString("duration"),
+                    durationText = o.optString("duration").ifBlank {
+                        o.optLong("durationMs", -1L).takeIf { it >= 0 }
+                            ?.let { "%d:%02d".format(it / 60_000, (it % 60_000) / 1000) }
+                            ?: ""
+                    },
                 )
             }) { it.pluginName }
             if (playlists.isEmpty() && charts.isEmpty() && mvs.isEmpty())
@@ -218,37 +223,71 @@ class DiscoverViewModel(
         }
     }
 
-    /** 「全部」模式刷新成功后落缓存（限量，防设置表膨胀）。 */
+    /**
+     * fix151 「全部」模式三段全部刷新成功后落缓存 v2：除展示
+     * 卡外存源对象（pluginId/id/rawJson）+保存时间+插件/设置
+     * 签名，下次打开时效内直接套用、不再全插件重跑。旧口径
+     * 只存展示卡且无时效，启动必后台全量刷新（83 插件三段
+     * eval），缓存只起到先显作用、点卡还没源对象。
+     * 任一段未拉完不落盘，防半成品缓存冒充完整结果跳过刷新。
+     */
     private fun persistOnlineCache() {
         val db = database ?: return
         val st = _state.value
-        if (st.recommendedPlaylists.isEmpty() &&
-            st.chartCards.isEmpty()) return
+        if (st.selectedOnlinePlugin != null) return
+        if (st.playlistsLoading || st.chartsLoading || st.mvsLoading) return
+        if (playlistSources.isEmpty() && chartSources.isEmpty()) return
+        val playlists = playlistSources.take(60)
+        val charts = chartSources.take(120)
+        val mvs = mvSources.take(40)
+        val favCount = st.chartFavoriteCount
+        val sig = onlineSignature(pluginManager.searchPlugins())
         viewModelScope.launch {
             runCatching {
                 fun arr(items: List<JSONObject>): JSONArray =
                     JSONArray().apply { items.forEach { put(it) } }
                 val root = JSONObject()
-                    .put("playlists", arr(
-                        st.recommendedPlaylists.take(30).map {
-                            JSONObject().put("plugin", it.pluginName)
-                                .put("title", it.title)
-                                .put("cover", it.coverUrl ?: "")
-                                .put("play", it.playCountText ?: "")
-                        }))
-                    .put("charts", arr(st.chartCards
-                        .take(st.chartFavoriteCount).map {
-                        JSONObject().put("plugin", it.pluginName)
-                            .put("title", it.chartTitle)
-                            .put("cover", it.coverUrl ?: "")
+                    .put("v", 2)
+                    .put("savedAt", System.currentTimeMillis())
+                    .put("sig", sig)
+                    .put("chartFavoriteCount", favCount)
+                    .put("playlists", arr(playlists.map { (pl, sh) ->
+                        JSONObject()
+                            .put("plugin", pl.manifest.name)
+                            .put("pluginId", pl.manifest.id)
+                            .put("id", sh.id)
+                            .put("title", sh.title)
+                            .put("cover", sh.coverUrl ?: "")
+                            .put("play", sh.playCountText ?: "")
+                            .put("desc", sh.description ?: "")
+                            .put("author", sh.author ?: "")
+                            .put("trackCount", sh.trackCount ?: -1)
+                            .put("raw", sh.rawJson)
                     }))
-                    .put("mvs", arr(st.mvRecommendations.take(20).map {
-                        JSONObject().put("plugin", it.pluginName)
-                            .put("title", it.title)
-                            .put("artist", it.artistText)
-                            .put("cover", it.coverUrl ?: "")
-                            .put("duration", it.durationText)
+                    .put("charts", arr(charts.map { (pl, c) ->
+                        JSONObject()
+                            .put("plugin", pl.manifest.name)
+                            .put("pluginId", pl.manifest.id)
+                            .put("id", c.id)
+                            .put("title", c.title)
+                            .put("cover", c.coverUrl ?: "")
+                            .put("desc", c.description ?: "")
+                            .put("raw", c.rawJson)
                     }))
+                    .put("mvs", arr(mvs.map { (pl, m) ->
+                        JSONObject()
+                            .put("plugin", pl.manifest.name)
+                            .put("pluginId", pl.manifest.id)
+                            .put("id", m.platformMvId)
+                            .put("title", m.title)
+                            .put("artist", m.artists.joinToString(" / "))
+                            .put("artists", JSONArray(m.artists))
+                            .put("cover", m.coverUrl ?: "")
+                            .put("durationMs", m.durationMs ?: -1L)
+                            .put("playCount", m.playCount ?: -1L)
+                            .put("raw", m.rawJson)
+                    }))
+                diskCacheRoot = root
                 db.settings().put(
                     com.musicfusion.app.data.db.AppSettingRow(
                         ONLINE_CACHE_KEY, root.toString()))
@@ -256,10 +295,118 @@ class DiscoverViewModel(
         }
     }
 
+    /**
+     * fix151 时效内套用落盘缓存：源对象按 pluginId 对回已恢复
+     * 插件，卡片可直接点详情/MV；签名不符或过期返回 false
+     * 走正常全量加载。套用成功不发任何插件 eval。
+     */
+    private fun tryApplyDiskCache(plugins: List<LoadedPlugin>): Boolean {
+        val root = diskCacheRoot ?: return false
+        if (root.optInt("v") != 2) return false
+        val savedAt = root.optLong("savedAt")
+        if (savedAt <= 0 ||
+            System.currentTimeMillis() - savedAt > ONLINE_CACHE_TTL_MS)
+            return false
+        if (root.optString("sig") != onlineSignature(plugins)) return false
+        val byId = plugins.associateBy { it.manifest.id }
+        fun cards(key: String): List<JSONObject> {
+            val arr = root.optJSONArray(key) ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+        }
+        fun str(o: JSONObject, k: String): String? =
+            o.optString(k).takeIf { it.isNotBlank() }
+        val plSources = cards("playlists").mapNotNull { o ->
+            val pl = byId[o.optString("pluginId")] ?: return@mapNotNull null
+            pl to com.musicfusion.app.plugin.PluginPlaylist(
+                id = o.optString("id"), title = o.optString("title"),
+                coverUrl = str(o, "cover"),
+                playCountText = str(o, "play"),
+                description = str(o, "desc"),
+                trackCount = o.optInt("trackCount", -1)
+                    .takeIf { it >= 0 },
+                author = str(o, "author"),
+                rawJson = o.optString("raw", "{}"),
+            )
+        }
+        val chSources = cards("charts").mapNotNull { o ->
+            val pl = byId[o.optString("pluginId")] ?: return@mapNotNull null
+            pl to com.musicfusion.app.plugin.PluginChart(
+                id = o.optString("id"), title = o.optString("title"),
+                coverUrl = str(o, "cover"),
+                description = str(o, "desc"),
+                rawJson = o.optString("raw", "{}"),
+            )
+        }
+        val mvSrc = cards("mvs").mapNotNull { o ->
+            val pl = byId[o.optString("pluginId")] ?: return@mapNotNull null
+            val artistsArr = o.optJSONArray("artists")
+            pl to com.musicfusion.app.plugin.MvCandidate(
+                platformMvId = o.optString("id"),
+                title = o.optString("title"),
+                artists = if (artistsArr == null) emptyList() else
+                    (0 until artistsArr.length())
+                        .map { artistsArr.optString(it) }
+                        .filter { it.isNotBlank() },
+                durationMs = o.optLong("durationMs", -1L)
+                    .takeIf { it >= 0 },
+                coverUrl = str(o, "cover"),
+                playCount = o.optLong("playCount", -1L)
+                    .takeIf { it >= 0 },
+                rawJson = o.optString("raw", "{}"),
+            )
+        }
+        if (plSources.isEmpty() && chSources.isEmpty()) return false
+        playlistSources = plSources
+        chartSources = chSources
+        mvSources = mvSrc
+        _state.update {
+            it.copy(
+                onlinePlugins = plugins.map { p -> p.manifest.name },
+                selectedOnlinePlugin = null,
+                playlistPlugins = plSources.map { (pl, _) ->
+                    pl.manifest.name }.distinct(),
+                chartPlugins = chSources.map { (pl, _) ->
+                    pl.manifest.name }.distinct(),
+                mvSectionPlugins = mvSrc.map { (pl, _) ->
+                    pl.manifest.name }.distinct(),
+                playlistTags = emptyList(), selectedTagIndex = -1,
+                playlistsHasMore = false,
+                playlistsLoading = false, chartsLoading = false,
+                mvsLoading = false,
+                chartLoadedPluginCount = plugins.size,
+                chartTotalPluginCount = plugins.size,
+                recommendedPlaylists = plSources.mapIndexed { i, (pl, sh) ->
+                    playlistCardUi(i, pl, sh) },
+                chartCards = chSources.mapIndexed { i, (pl, c) ->
+                    chartCardUi(i, pl, c) },
+                chartFavoriteCount = root.optInt("chartFavoriteCount")
+                    .coerceIn(0, chSources.size),
+                mvRecommendations = mvSrc.mapIndexed { i, (pl, m) ->
+                    mvCardUi(i, pl, m) },
+            )
+        }
+        return true
+    }
+
     private companion object {
         const val ONLINE_CACHE_KEY = "discover.online_cache"
         const val NEGATIVE_CACHE_TTL_MS = 60_000L
+        // fix151 发现页落盘缓存时效：期内且插件/常用设置签名
+        // 未变，直接用缓存（含源对象可点详情）不重跑全部插件；
+        // 过期、插件增减启停、常用/榜单/开关变更才重新加载
+        const val ONLINE_CACHE_TTL_MS = 6 * 60 * 60 * 1000L
     }
+
+    /** fix151 落盘缓存原文（restore 后待插件恢复完再套用源对象）。 */
+    private var diskCacheRoot: JSONObject? = null
+
+    private fun onlineSignature(plugins: List<LoadedPlugin>): String =
+        plugins.map { it.manifest.id }.sorted().joinToString(",") + "|" +
+            sourceSettings.chartFavoritesCustomized + ":" +
+            sourceSettings.chartFavoritePlugins.joinToString(",") + "|" +
+            sourceSettings.favoritesCustomized + ":" +
+            sourceSettings.favoritePlugins.joinToString(",") + "|" +
+            sourceSettings.commonFirstEnabled
 
     /**
      * 空载推荐本地分区：最近播放/收藏/本地歌曲各取前 10，
@@ -394,6 +541,14 @@ class DiscoverViewModel(
             // fix145 常用优先开关变更要按新口径重排三段
             sourceSettings.commonFirstEnabled
         if (onlineJob?.isActive == true && onlineKey == key) return
+        // fix151 插件尚未恢复完（init 时名单为空）不先跑一轮
+        // 空加载，恢复完成后 refreshSources 再进来判定缓存/刷新
+        if (plugins.isEmpty() && !pluginManager.pluginsRestored) return
+        // fix151 缓存时效内且签名未变：直接套用，不重跑全部插件
+        if (selected == null && tryApplyDiskCache(plugins)) {
+            onlineKey = key
+            return
+        }
         onlineKey = key
         // fix123 推荐歌单/MV推荐常用优先：交错顺序常用插件在前
         // （默认网易云/QQ/酷狗/汽水/酷我/咪咕/B站，自定义常用

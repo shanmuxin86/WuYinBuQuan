@@ -1314,11 +1314,25 @@ class PluginManager(
     suspend fun restoreEnabled(): List<InstalledPlugin> {
         try {
             val all = storage.list()
-            for (record in all.filter { it.enabled }) {
-                runCatching {
-                    val script = storage.readScript(record.id) ?: return@runCatching
-                    engine.loadPlugin(script, record.format, pluginIdHint = record.id)
-                }
+            // fix151 插件恢复并行化：旧口径 83 个插件逐个串行
+            // eval 脚本，每次冷启动「正在加载插件…」等齐全部；
+            // 每插件独立 QuickJS 上下文、登记表并发安全，6 路
+            // 并行恢复，单个失败不阻塞其余
+            val gate = Semaphore(6)
+            coroutineScope {
+                all.filter { it.enabled }.map { record ->
+                    async {
+                        gate.withPermit {
+                            runCatching {
+                                val script = storage.readScript(record.id)
+                                    ?: return@runCatching
+                                engine.loadPlugin(
+                                    script, record.format,
+                                    pluginIdHint = record.id)
+                            }
+                        }
+                    }
+                }.awaitAll()
             }
             return all
         } finally {

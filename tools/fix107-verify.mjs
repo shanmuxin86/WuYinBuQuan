@@ -15,8 +15,8 @@ let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.63"') && gradle.includes("?: 463000"),
-  "version 0.4.63/463000");
+ok(gradle.includes('?: "0.4.64"') && gradle.includes("?: 464000"),
+  "version 0.4.64/464000");
 
 const priority = read(base + "settings/SearchPriority.kt");
 ok(priority.includes("object ChartPriority"), "榜单常用纯逻辑");
@@ -42,7 +42,7 @@ ok(vm.includes("chartPlugins = ordered"),
   "下拉仍列全部有资源平台");
 ok(vm.includes("chartFavChanged") && vm.includes("loadOnlineSection()"),
   "设置变更立即重排榜单墙");
-ok(vm.includes("take(st.chartFavoriteCount)"), "缓存只存常用榜单卡");
+ok(vm.includes("chartSources.take(120)") && vm.includes("chartFavoriteCount"), "fix151缓存存全部榜单源+常用数");
 // 推荐歌单/MV 不擅自改：仍交错混排
 ok((vm.match(/interleave\(/g) || []).length >= 2,
   "推荐歌单/MV推荐交错口径未改");
