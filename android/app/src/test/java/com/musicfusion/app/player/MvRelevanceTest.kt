@@ -80,6 +80,28 @@ class MvRelevanceTest {
     }
 
     @Test
+    fun liveSuffixAndContainedTitleMatch() {
+        // fix128 真机《造物 (Live)》周深
+        assertEquals(
+            MvMatchKind.EXACT,
+            classifyMvMatch(
+                "造物 (Live)", listOf("周深"),
+                "造物", listOf("周深")),
+        )
+        assertEquals(
+            MvMatchKind.EXACT,
+            classifyMvMatch(
+                "造物 (Live)", listOf("周深"),
+                "周深《造物》音乐缘计划", emptyList()),
+        )
+        assertEquals(
+            listOf("造物 (Live) 周深", "造物 周深", "造物", "周深"),
+            mvSearchKeywords("造物 (Live) 周深", "造物 (Live)",
+                listOf("周深")),
+        )
+    }
+
+    @Test
     fun scoreOrdering() {
         assertEquals(
             listOf(100, 60, 40, 0),

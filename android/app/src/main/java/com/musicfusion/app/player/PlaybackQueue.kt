@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -165,8 +166,56 @@ class PlaybackQueue(
 
     /** 取消旧起播并启动新一轮（调用方须已自增 generation 并传入）。 */
     private fun launchPlay(gen: Int, resumeMs: Long = 0) {
+        // fix128 切歌优先：取消在途预取，不与当前取链抢插件锁
+        prefetchJob?.cancel()
         playJob?.cancel()
         playJob = scope.launch { playCurrent(gen, resumeMs) }
+    }
+
+    /**
+     * fix128 下一首预取链（用户定）：当前曲起播成功后后台
+     * 提前为下一首在线来源取链缓存（10 分钟有效），播完
+     * 自动下一首/手动切歌直接用缓存直链无等待；失败吞掉
+     * 不阻塞，切歌时取消在途预取优先当前取链。本地/NAS
+     * 下一首无需取链不预取。
+     */
+    private data class PrefetchedUrl(
+        val locator: String,
+        val tier: QualityTier,
+        val url: String,
+        val headers: Map<String, String>,
+        val actualQuality: QualityTier?,
+        val atMs: Long,
+    )
+    private var prefetched: PrefetchedUrl? = null
+    private var prefetchJob: Job? = null
+
+    /** 下一首曲目（歌词/封面预取用），无下一首 null。 */
+    fun peekNextTrack(): MergedTrackUi? = queue.getOrNull(index + 1)
+
+    private fun prefetchNext() {
+        val next = queue.getOrNull(index + 1) ?: return
+        val badge = next.sources.firstOrNull() ?: return
+        if (badge.kind != BadgeKind.ONLINE) return
+        val tier = playQuality()
+        if (prefetched?.locator == badge.locator &&
+            prefetched?.tier == tier) return
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch {
+            // 让当前曲缓冲/歌词先行，预取不抢首秒资源
+            delay(3_000)
+            val resolved = runCatching {
+                withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
+                    resolveUrl(next, badge, forPrefetch = true)
+                }
+            }.getOrNull() ?: return@launch // 失败不阻塞
+            prefetched = PrefetchedUrl(
+                locator = badge.locator, tier = tier,
+                url = resolved.first, headers = resolved.second,
+                actualQuality = resolved.third,
+                atMs = System.currentTimeMillis(),
+            )
+        }
     }
 
     /**
@@ -507,6 +556,21 @@ class PlaybackQueue(
     }
 
     /**
+     * fix128 改播放音质后同来源同进度重取链（新档经
+     * playQuality 现读）；本地/NAS 无音质档不重播。
+     */
+    fun replayCurrent() {
+        val track = queue.getOrNull(index) ?: return
+        val badge = track.sources.getOrNull(sourceIndex) ?: return
+        if (badge.kind != BadgeKind.ONLINE) return
+        resetHttpRecovery()
+        val resumeMs = positionMs
+        val gen = ++generation
+        stopCurrentImmediately()
+        launchPlay(gen, resumeMs)
+    }
+
+    /**
      * 播放错误自动换源（fix77 改非 suspend 并走 playJob 管理）：
      * 自增 generation 后 launchPlay 取消旧起播 Job——旧 Job 若还
      * 挂在取链里，被取消后靠代次检查返回，不会再推进 sourceIndex
@@ -626,6 +690,7 @@ class PlaybackQueue(
                 PlaybackService.ensureStarted(appContext)
                 lastActualQuality = actualQuality
                 onTrackChanged(track, badge, actualQuality)
+                prefetchNext()
                 return
             }
             sourceIndex++
@@ -649,6 +714,26 @@ class PlaybackQueue(
      * 在线经插件取链。
      */
     private suspend fun resolveUrl(
+        track: MergedTrackUi,
+        badge: SourceBadgeUi,
+        forPrefetch: Boolean = false,
+    ): Triple<String, Map<String, String>, QualityTier?>? {
+        // fix128 预取缓存命中：同来源同音质档 10 分钟内
+        // 直接用预取直链；HTTP 恢复轮次不走缓存（要新链）
+        if (!forPrefetch && badge.kind == BadgeKind.ONLINE &&
+            httpRecoveryPreferred == null) {
+            val hit = prefetched
+            if (hit != null && hit.locator == badge.locator &&
+                hit.tier == playQuality() &&
+                System.currentTimeMillis() - hit.atMs < 600_000L) {
+                prefetched = null
+                return Triple(hit.url, hit.headers, hit.actualQuality)
+            }
+        }
+        return resolveUrlFresh(track, badge)
+    }
+
+    private suspend fun resolveUrlFresh(
         track: MergedTrackUi,
         badge: SourceBadgeUi,
     ): Triple<String, Map<String, String>, QualityTier?>? =

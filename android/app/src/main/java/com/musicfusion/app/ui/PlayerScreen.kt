@@ -152,6 +152,14 @@ data class PlayerUiState(
     val title: String = "",
     val artistText: String = "",
     val sourceLabel: String = "",
+    /** fix128 来源具体平台名（网易云音乐等）与音质下拉数据：
+     *  qualityAdjustable 仅在线来源为真，本地/NAS 不显示下拉；
+     *  availableQualities 为来源声明档位，null=未声明四档可选。 */
+    val sourceName: String = "",
+    val actualQuality: com.musicfusion.app.plugin.QualityTier? = null,
+    val availableQualities:
+        Set<com.musicfusion.app.plugin.QualityTier>? = null,
+    val qualityAdjustable: Boolean = false,
     val isPlaying: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
@@ -269,6 +277,11 @@ fun PlayerScreen(
     onLyricOffsetAdjust: (Long) -> Unit = {},
     onLyricOffsetReset: () -> Unit = {},
     onLyricOffsetSave: () -> Unit = {},
+    /** fix128 播放音质下拉：当前选定档与改档回调（宿主落盘+重取链）。 */
+    playQuality: com.musicfusion.app.plugin.QualityTier =
+        com.musicfusion.app.plugin.QualityTier.STANDARD,
+    onPlayQualityChange:
+        (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
 ) {
     val effective = playerStyle.resolve(themeStyle)
     // 两个播放界面：带封面的播放详情页 / 点歌词进入的全屏歌词页
@@ -329,6 +342,8 @@ fun PlayerScreen(
                     onLyricOffsetAdjust = onLyricOffsetAdjust,
                     onLyricOffsetReset = onLyricOffsetReset,
                     onLyricOffsetSave = onLyricOffsetSave,
+                    playQuality = playQuality,
+                    onPlayQualityChange = onPlayQualityChange,
                 )
             } else when (effective) {
                 // 圆角/原型风格播放页用经典布局，靠令牌大圆角/配色区分
@@ -347,6 +362,8 @@ fun PlayerScreen(
                     onUploadLyric = onUploadLyric,
                     dynamicBackgroundEnabled = dynamicBackgroundEnabled,
                     onDynamicBackgroundChange = onDynamicBackgroundChange,
+                    playQuality = playQuality,
+                    onPlayQualityChange = onPlayQualityChange,
                 )
                 ThemeStyle.STAGE -> StagePlayer(
                     state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
@@ -362,6 +379,8 @@ fun PlayerScreen(
                     onUploadLyric = onUploadLyric,
                     dynamicBackgroundEnabled = dynamicBackgroundEnabled,
                     onDynamicBackgroundChange = onDynamicBackgroundChange,
+                    playQuality = playQuality,
+                    onPlayQualityChange = onPlayQualityChange,
                 )
             }
             }
@@ -413,6 +432,10 @@ private fun ClassicPlayer(
     onUploadLyric: (String, String) -> Unit = { _, _ -> },
     dynamicBackgroundEnabled: Boolean = false,
     onDynamicBackgroundChange: (Boolean) -> Unit = {},
+    playQuality: com.musicfusion.app.plugin.QualityTier =
+        com.musicfusion.app.plugin.QualityTier.STANDARD,
+    onPlayQualityChange:
+        (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
 ) {
     var customizeOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：封面/歌词窗/可视化按可用高度压缩，
@@ -437,7 +460,9 @@ private fun ClassicPlayer(
             onToggleCustomize = { customizeOpen = !customizeOpen },
             customizeOpen = customizeOpen)
         Spacer(Modifier.height(tokens.sectionSpacing))
-        PlayerTitleBlock(state, tokens, muted = tokens.onSurfaceMuted)
+        PlayerTitleBlock(state, tokens, muted = tokens.onSurfaceMuted,
+            playQuality = playQuality,
+            onPlayQualityChange = onPlayQualityChange)
         Spacer(Modifier.height(tokens.sectionSpacing))
         // fix73 封面原位不动，只换呈现效果；可视化已移控制条上方
         // fix99 矮屏/横屏隐藏封面给歌词与控制行让高
@@ -520,6 +545,10 @@ private fun StagePlayer(
     onUploadLyric: (String, String) -> Unit = { _, _ -> },
     dynamicBackgroundEnabled: Boolean = false,
     onDynamicBackgroundChange: (Boolean) -> Unit = {},
+    playQuality: com.musicfusion.app.plugin.QualityTier =
+        com.musicfusion.app.plugin.QualityTier.STANDARD,
+    onPlayQualityChange:
+        (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
 ) {
     val gradient = coverPalette?.let { stageGradientFrom(it) }
     // 切歌取色到达后渐变平滑过渡（原直接换色跳变；取色未到时保留
@@ -570,6 +599,8 @@ private fun StagePlayer(
                 state, tokens,
                 // 亮封面渐变上令牌 muted 对比度约 1.8:1，用取色派生色
                 muted = gradient?.muted ?: tokens.onSurfaceMuted,
+                playQuality = playQuality,
+                onPlayQualityChange = onPlayQualityChange,
             )
             Spacer(Modifier.height(tokens.sectionSpacing))
             if (availableHeight >= 520.dp) Box(
@@ -633,6 +664,10 @@ private fun PlayerTitleBlock(
     titleSize: androidx.compose.ui.unit.TextUnit =
         tokens.playerTitleSize,
     artistSize: androidx.compose.ui.unit.TextUnit = tokens.bodySize,
+    playQuality: com.musicfusion.app.plugin.QualityTier =
+        com.musicfusion.app.plugin.QualityTier.STANDARD,
+    onPlayQualityChange:
+        (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
 ) {
     Text(
         state.title,
@@ -653,7 +688,28 @@ private fun PlayerTitleBlock(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth(),
     )
-    if (state.sourceLabel.isNotBlank()) Text(
+    // fix128 来源行：具体平台名 + 音质下拉（在线可随时改档，
+    // 改档宿主落盘并同进度重取链）；本地/NAS 无音质档，
+    // 只显示来源名，不放假下拉
+    if (state.qualityAdjustable) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.sourceName.isNotBlank()) Text(
+                state.sourceName + " · ",
+                fontSize = artistSize, color = muted, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            QualityDropdown(
+                selected = playQuality,
+                available = state.availableQualities,
+                actual = state.actualQuality,
+                onSelect = onPlayQualityChange,
+            )
+        }
+    } else if (state.sourceLabel.isNotBlank()) Text(
         state.sourceLabel,
         fontSize = artistSize,
         color = muted,
@@ -691,6 +747,10 @@ private fun FullscreenLyricPlayer(
     onLyricOffsetAdjust: (Long) -> Unit = {},
     onLyricOffsetReset: () -> Unit = {},
     onLyricOffsetSave: () -> Unit = {},
+    playQuality: com.musicfusion.app.plugin.QualityTier =
+        com.musicfusion.app.plugin.QualityTier.STANDARD,
+    onPlayQualityChange:
+        (com.musicfusion.app.plugin.QualityTier) -> Unit = {},
 ) {
     var lyricSettingsOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：小屏压缩歌词窗，控制区不溢出屏外
@@ -713,6 +773,8 @@ private fun FullscreenLyricPlayer(
                     state, tokens, muted = tokens.onSurfaceMuted,
                     titleSize = tokens.bodySize,
                     artistSize = tokens.captionSize,
+                    playQuality = playQuality,
+                    onPlayQualityChange = onPlayQualityChange,
                 )
             }
             // fix80 右上角齿轮「歌词设置」：首节歌词同步微调
@@ -1813,13 +1875,20 @@ private fun ControlHintBox(
             enter = fadeIn(tween(200)),
             exit = fadeOut(tween(CONTROL_HINT_FADE_MS)),
         ) {
+            // fix128 提示对比度：原底色 tokens.card + 字色
+            // onBackground 在部分主题下白底白字看不清；改与
+            // TransientNotice 同口径固定深底纯白加粗，全部
+            // 按钮提示（收藏/换源/下载/队列/上一首/播放/
+            // 暂停/下一首）共用本组件一处修复
             Text(
                 hint ?: lastHint,
-                fontSize = tokens.captionSize, color = content,
+                fontSize = tokens.captionSize,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
                 modifier = Modifier
                     .padding(horizontal = 24.dp)
                     .background(
-                        tokens.card.copy(alpha = 0.85f),
+                        Color(0xF2080C14),
                         RoundedCornerShape(50),
                     ).padding(horizontal = 12.dp, vertical = 4.dp),
             )

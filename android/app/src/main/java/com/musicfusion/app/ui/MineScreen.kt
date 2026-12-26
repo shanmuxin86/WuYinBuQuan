@@ -3968,18 +3968,12 @@ private fun QualityChips(
     selected: QualityTier,
     onChange: (QualityTier) -> Unit,
 ) {
-    val tokens = LocalMusicFusionTokens.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.chipSpacing)) {
-        QualityTier.entries.forEach { tier ->
-            FilterChip(
-                selected = tier == selected,
-                onClick = { onChange(tier) },
-                label = {
-                    Text(QualityLogic.label(tier), fontSize = tokens.bodySize)
-                },
-            )
-        }
-    }
+    // fix128 设置默认音质同改下拉（与播放/下载同一组件）
+    QualityDropdown(
+        selected = selected,
+        available = null,
+        onSelect = onChange,
+    )
 }
 
 /** fix88 默认下载去向单选 chips（记住上次/固定本机/固定 NAS）。 */

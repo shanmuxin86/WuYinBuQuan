@@ -512,6 +512,19 @@ class AppContainer(context: Context) {
                 }
                 remaining
             },
+            // fix128 封面预缓存进 Coil 内存/磁盘缓存，切歌即显
+            coverPrefetch = { url ->
+                runCatching {
+                    coil.ImageLoader(context).enqueue(
+                        coil.request.ImageRequest.Builder(context)
+                            .data(url)
+                            .diskCachePolicy(
+                                coil.request.CachePolicy.ENABLED)
+                            .memoryCachePolicy(
+                                coil.request.CachePolicy.ENABLED)
+                            .build())
+                }
+            },
             nasLyricStore = object : PlayerViewModel.NasLyricStore {
                 override suspend fun get(recordingId: String): String? =
                     // fix76 Jellyfin 曲目歌词服务器有则取，只读不回存

@@ -136,13 +136,23 @@ fun CoverImage(
                 )
             }
         } else if (source.model != null) {
-            var failed by remember(source.model, source.headers) {
+            var failed by remember(source.model, source.headers, title) {
                 mutableStateOf(false)
             }
+            // fix128 https 升级后源站不支持时回退 http 重试一次，
+            // 不直接灰块造字
+            var retryHttp by remember(source.model, title) {
+                mutableStateOf(false)
+            }
+            val model = if (retryHttp &&
+                (source.model as? String)?.startsWith("https://") == true)
+                "http://" + (source.model as String)
+                    .removePrefix("https://")
+            else source.model
             if (!failed) {
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
-                        .data(source.model)
+                        .data(model)
                         .apply {
                             source.headers.forEach { (k, v) -> setHeader(k, v) }
                         }
@@ -154,7 +164,13 @@ fun CoverImage(
                     contentDescription = "封面：$title",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
-                    onError = { failed = true },
+                    onError = {
+                        if (!retryHttp &&
+                            (source.model as? String)
+                                ?.startsWith("https://") == true)
+                            retryHttp = true
+                        else failed = true
+                    },
                 )
             }
         }

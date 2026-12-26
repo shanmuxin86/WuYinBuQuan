@@ -1341,9 +1341,20 @@ class PluginManager(
     fun playPlugins(): List<LoadedPlugin> =
         engine.loadedPlugins().filter { PluginCapability.PLAY in it.manifest.capabilities }
 
-    /** 二期 MV 通道：声明 mv 的已启用插件（LX 无此通道）。 */
+    /**
+     * 二期 MV 通道：声明 mv 的已启用插件（LX 无此通道）。
+     * fix128 只声明 search mv/video 类型、无 MV 函数的插件
+     * 也算 MV 通道（适配器 search type 路径可搜），原口径
+     * 漏掉这类插件致宿主没搜到（如《造物》无候选）。
+     */
     fun mvPlugins(): List<LoadedPlugin> =
-        engine.loadedPlugins().filter { PluginCapability.MV in it.manifest.capabilities }
+        engine.loadedPlugins().filter {
+            PluginCapability.MV in it.manifest.capabilities ||
+                it.manifest.hasMvRecommend ||
+                it.manifest.supportedSearchTypes.any { t ->
+                    t == "mv" || t == "video"
+                }
+        }
 
     /** 三期 K 歌伴奏通道：声明 accompaniment 的已启用插件（LX 无此通道）。 */
     fun accompanimentPlugins(): List<LoadedPlugin> =

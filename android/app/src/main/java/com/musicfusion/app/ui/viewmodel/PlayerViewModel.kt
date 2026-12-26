@@ -106,6 +106,8 @@ class PlayerViewModel(
     private val onPlaybackStarted: () -> Int? = { null },
     /** NAS 库内歌词读/回存（fix50，AppContainer 注入 SyncManager）。 */
     private val nasLyricStore: NasLyricStore = NoopNasLyricStore,
+    /** fix128 封面预缓存（AppContainer 用 Coil 同缓存 enqueue）。 */
+    private val coverPrefetch: (String) -> Unit = {},
 ) : ViewModel() {
 
     interface FavoriteStore {
@@ -217,15 +219,30 @@ class PlayerViewModel(
         closeLyricPicker()
         // 切歌 MV 失效回纯听歌（同歌同队列，MV 随歌走）
         resetMvForNewTrack()
+        // fix128 切歌封面刷新：队列曲目 coverUrl 为空时从
+        // 原始 PluginTrack 补封面，不再灰块造字
+        val coverTrack = if (track.coverUrl.isNullOrBlank())
+            trackOf(badge)?.coverUrl?.takeIf { it.isNotBlank() }
+                ?.let { track.copy(coverUrl = it) } ?: track
+        else track
         _state.update {
             it.copy(title = track.title, artistText = track.artistText,
                 sourceLabel = badge.label + (actualQuality?.let {
                     " · " +
                         com.musicfusion.app.settings.QualityLogic
                             .label(it)
-                } ?: ""), isPlaying = true,
+                } ?: ""),
+                // fix128 音质下拉数据：具体平台名/实际档/声明档位
+                sourceName = badge.label,
+                actualQuality = actualQuality,
+                availableQualities =
+                    com.musicfusion.app.settings.QualityLogic
+                        .availableTiers(badge.qualities),
+                qualityAdjustable =
+                    badge.kind == BadgeKind.ONLINE,
+                isPlaying = true,
                 durationMs = track.durationMs ?: 0, lyricLines = emptyList(),
-                coverSource = coverResolver(track, badge),
+                coverSource = coverResolver(coverTrack, badge),
                 // MV 入口可用：曲目声明 / NAS MV 来源 / 有 MV 插件可搜候选
                 hasMv = track.hasMv ||
                     track.sources.any { it.kind == BadgeKind.MV } ||
@@ -235,6 +252,7 @@ class PlayerViewModel(
                 isLoading = false, playbackError = null)
         }
         startProgressPolling()
+        prefetchNextAssets()
         // fix77：保存为 lyricJob，切歌时可取消（见字段注释）
         lyricJob = viewModelScope.launch {
             runCatching { historyRecorder(track) } // 历史失败不影响播放
@@ -441,10 +459,21 @@ class PlayerViewModel(
                         if (badge?.pluginId == plugin.manifest.id)
                             badgeTrack ?: synthetic
                         else synthetic
-                    val result = withTimeoutOrNull(MV_SEARCH_TIMEOUT_MS) {
+                    // fix128 多关键词回退：原词搜空再剥 Live
+                    // 后缀/只歌名/只歌手逐个试（总超时封顶）
+                    val keywords =
+                        com.musicfusion.app.player.mvSearchKeywords(
+                            keyword, track.title, track.artists)
+                    val result = withTimeoutOrNull(
+                        MV_SEARCH_TIMEOUT_MS * 2) {
                         try {
-                            Result.success<List<MvCandidate>>(
-                                plugin.mvSearch(context, keyword))
+                            var found: List<MvCandidate> =
+                                emptyList()
+                            for (kw in keywords) {
+                                found = plugin.mvSearch(context, kw)
+                                if (found.isNotEmpty()) break
+                            }
+                            Result.success(found)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -1073,6 +1102,15 @@ class PlayerViewModel(
                 it.copy(
                     title = track.title, artistText = track.artistText,
                     sourceLabel = track.sources.firstOrNull()?.label ?: "",
+                sourceName = track.sources.firstOrNull()?.label ?: "",
+                actualQuality = null,
+                availableQualities = track.sources.firstOrNull()
+                    ?.let {
+                        com.musicfusion.app.settings.QualityLogic
+                            .availableTiers(it.qualities)
+                    },
+                qualityAdjustable = track.sources.firstOrNull()
+                    ?.kind == BadgeKind.ONLINE,
                     loadingLabel = com.musicfusion.app.player
                         .SourcePriority.loadingLabel(
                             track.sources.firstOrNull()),
@@ -1122,7 +1160,15 @@ class PlayerViewModel(
                 lyricSourceLabel = null,
                 lyricOffsetMs = 0, lyricOffsetSavedMs = 0,
                 coverSource = track.sources.firstOrNull()
-                    ?.let { badge -> coverResolver(track, badge) }
+                    ?.let { badge ->
+                        val ct = if (track.coverUrl.isNullOrBlank())
+                            trackOf(badge)?.coverUrl
+                                ?.takeIf { c -> c.isNotBlank() }
+                                ?.let { c -> track.copy(coverUrl = c) }
+                                ?: track
+                        else track
+                        coverResolver(ct, badge)
+                    }
                     ?: it.coverSource,
                 hasMv = track.hasMv ||
                     track.sources.any { s -> s.kind == BadgeKind.MV } ||
@@ -1282,6 +1328,9 @@ class PlayerViewModel(
     }
 
     fun currentTrack(): MergedTrackUi? = current
+
+    /** fix128 播放详情改音质：宿主先落盘新档，再同进度重取链。 */
+    fun replayCurrentForQuality() = queue.replayCurrent()
     fun currentBadge(): SourceBadgeUi? = currentBadge
 
     private fun startProgressPolling() {
@@ -1584,6 +1633,18 @@ class PlayerViewModel(
                 return
             }
         }
+        // fix128 预取歌词命中直接用，不等插件拉取
+        prefetchedLyrics[badge.locator]?.let { json ->
+            val lines = runCatching { parseLyricJson(json) }.getOrNull()
+            if (!lines.isNullOrEmpty()) {
+                if (currentBadge == badge) _state.update {
+                    it.copy(lyricLines = withPseudoWords(lines),
+                        lyricStatus =
+                            com.musicfusion.app.ui.LyricStatus.LOADED)
+                }
+                return
+            }
+        }
         // fix50 NAS 来源：优先库内歌词；无则在线搜索匹配补齐并回存
         if (badge.kind == BadgeKind.NAS_FILE && recordingId != null) {
             val nasJson = runCatching { nasLyricStore.get(recordingId) }
@@ -1664,6 +1725,56 @@ class PlayerViewModel(
         _state.update {
             it.copy(lyricLines = withPseudoWords(lines),
                 lyricStatus = com.musicfusion.app.ui.LyricStatus.LOADED)
+        }
+    }
+
+    /** fix128 预取歌词内存缓存（locator -> linesJson），无 recordingId 也能命中。 */
+    private val prefetchedLyrics = mutableMapOf<String, String>()
+    private var prefetchAssetsJob: Job? = null
+
+    /**
+     * fix128 下一首歌词/封面预取：起播成功后后台拉下一首
+     * 歌词入缓存、预热封面图，切歌即显；失败吞掉不阻塞，
+     * 切歌取消旧预取。直链预取在 PlaybackQueue。
+     */
+    private fun prefetchNextAssets() {
+        val next = queue.peekNextTrack() ?: return
+        val badge = next.sources.firstOrNull() ?: return
+        prefetchAssetsJob?.cancel()
+        prefetchAssetsJob = viewModelScope.launch {
+            delay(4_000)
+            // 封面预缓存：走 Coil 同一缓存（URL 直拉不进
+            // Coil 缓存，切歌仍要重下）；曲目无封面从原始
+            // PluginTrack 补
+            val cover = next.coverUrl?.takeIf { it.isNotBlank() }
+                ?: trackOf(badge)?.coverUrl
+            cover?.takeIf { it.startsWith("http") }?.let { url ->
+                runCatching { coverPrefetch(url) }
+            }
+            if (badge.kind != BadgeKind.ONLINE) return@launch
+            if (prefetchedLyrics.containsKey(badge.locator))
+                return@launch
+            val plugin = badge.pluginId?.let { id ->
+                pluginManager.playPlugins()
+                    .firstOrNull { it.manifest.id == id }
+            } ?: return@launch
+            val pluginTrack = trackOf(badge) ?: return@launch
+            val json = runCatching {
+                plugin.lyricJson(pluginTrack)
+            }.getOrNull()
+            if (!json.isNullOrBlank()) {
+                prefetchedLyrics[badge.locator] = json
+                next.recordingId?.let { rid ->
+                    val lines = runCatching {
+                        parseLyricJson(json)
+                    }.getOrNull()
+                    if (!lines.isNullOrEmpty()) runCatching {
+                        lyricCache.put(rid, json,
+                            wordTimed = lines.any {
+                                it.words.isNotEmpty() })
+                    }
+                }
+            }
         }
     }
 

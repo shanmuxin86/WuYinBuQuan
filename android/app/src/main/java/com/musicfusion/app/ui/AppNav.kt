@@ -1143,6 +1143,13 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
             onSleepTimer = { minutes ->
                 container.playerViewModel.setSleepTimer(minutes)
             },
+            // fix128 播放音质下拉改档：落盘为在线播放默认音质
+            // 并同进度重取链，设置›播放同值同步
+            playQuality = qualitySettings.playQuality,
+            onPlayQualityChange = { tier ->
+                container.qualitySettingsStore.setPlayQuality(tier)
+                container.playerViewModel.replayCurrentForQuality()
+            },
         )
         // fix64 MV 选项卡页：实底全屏覆盖播放详情，自动搜索候选
         MusicFusionTheme(

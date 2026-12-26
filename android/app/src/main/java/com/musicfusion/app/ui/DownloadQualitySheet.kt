@@ -132,26 +132,14 @@ fun DownloadQualitySheet(
                 onClick = { target = DownloadTarget.NAS },
             )
             SectionLabel("2 · 下载音质", first = false)
-            // 原型 .dl-qgrid：两列、间距 9
-            QualityTier.entries.chunked(2).forEach { rowTiers ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    rowTiers.forEach { tier ->
-                        val off = availableQualities != null &&
-                            tier !in availableQualities
-                        QualityOption(
-                            tier = tier,
-                            selected = quality == tier,
-                            enabled = !off,
-                            modifier = Modifier.weight(1f),
-                            onClick = { quality = tier },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(9.dp))
-            }
+            // fix128 下载音质改下拉可选项（用户定）：点开选档，
+            // 不支持档在下拉里置灰明示，与播放详情同一组件
+            QualityDropdown(
+                selected = quality,
+                available = availableQualities,
+                onSelect = { quality = it },
+            )
+            Spacer(Modifier.height(9.dp))
             Text(
                 qualityNote(
                     sourceLabel, defaultQuality, initialQuality,
@@ -266,50 +254,6 @@ private fun DestOption(
         }
         Spacer(Modifier.size(13.dp))
         RadioDot(selected = selected, size = 22, inner = 11)
-    }
-}
-
-/** 原型 .dl-qopt：圆角 15、内边距 12/13、最小高 58。 */
-@Composable
-private fun QualityOption(
-    tier: QualityTier,
-    selected: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val tokens = LocalMusicFusionTokens.current
-    val shape = RoundedCornerShape(15.dp)
-    Row(
-        modifier = modifier
-            .heightIn(min = 58.dp)
-            .alpha(if (enabled) 1f else 0.42f)
-            .clip(shape)
-            .background(
-                if (selected) tokens.primary.copy(alpha = 0.09f)
-                else tokens.card)
-            .border(
-                1.dp, if (selected) tokens.primary else tokens.outline,
-                shape)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                QualityLogic.label(tier), fontSize = 14.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = tokens.onSurface,
-            )
-            Text(
-                if (enabled) QualityLogic.desc(tier)
-                else "该来源未提供这一档",
-                fontSize = 11.5.sp, color = tokens.onSurfaceMuted,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        Spacer(Modifier.size(9.dp))
-        RadioDot(selected = selected, size = 20, inner = 10)
     }
 }
 
