@@ -12,14 +12,14 @@ import kotlinx.coroutines.launch
 /**
  * 底部菜单入口开关（启用开关，非模块化安装）：我的/MV/K歌/演奏/
  * 电台入口可在「设置」页开关，满足极限精简需求；设置固定最后
- * 不可关。fix124 口径：新装默认「我的」不显示（设置›底部菜单
- * 可开启恢复，设置顶部「我的曲库」快捷入口仍可达曲库）；
- * 存量用户不强改——已有任一导航/向导落盘记录且从未手动开关
- * 过「我的」时保持显示。只控制导航入口可见性，不卸载功能。
+ * 不可关。fix127 口径（原型定稿）：「我的」默认关闭不显示，
+ * 新装与存量一律默认关（设置›底部菜单可开启恢复，设置顶部
+ * 「我的曲库」快捷入口仍可达曲库）；只有用户曾手动开启并落盘
+ * "true" 才显示。只控制导航入口可见性，不卸载功能。
  */
 data class NavSettings(
     val discoverEnabled: Boolean = true,
-    /** fix124 新装默认不显示「我的」，设置可开启（存量见 load）。 */
+    /** fix127 默认不显示「我的」，设置可开启。 */
     val libraryEnabled: Boolean = false,
     val mvEnabled: Boolean = true,
     val karaokeEnabled: Boolean = true,
@@ -38,11 +38,10 @@ data class NavSettings(
 
 /**
  * 入口开关持久化：app_settings nav.*_enabled 存
- * "true"/"false"；除「我的」外缺键默认启用。「我的」缺键时
- * 按存量判定：已有导航顺序/任一入口开关/向导完成记录的
- * 存量用户保持显示（不强改），全新安装默认不显示。
- * 仿 PlaybackSettingsStore 模式：启动异步恢复（恢复前全启用
- * 渲染），修改先乐观更新 StateFlow 再落盘，AppNav 收集后
+ * "true"/"false"；除「我的」外缺键默认启用。「我的」只有
+ * 落盘 "true"（用户手动开启）才显示，缺键/脏值/存量一律默认关。
+ * 仿 PlaybackSettingsStore 模式：启动异步恢复（恢复前按默认
+ * 渲染，「我的」不闪现），修改先乐观更新 StateFlow 再落盘，AppNav 收集后
  * 即时隐藏/恢复底部入口（TV 左栏同口径）。
  */
 class NavSettingsStore(
@@ -65,22 +64,10 @@ class NavSettingsStore(
             ?.filter { it in NavSettings.DEFAULT_ORDER }?.distinct()
             ?.let { it + NavSettings.DEFAULT_ORDER.filterNot { k -> k in it } }
             ?: NavSettings.DEFAULT_ORDER
-        // fix124「我的」默认：手动开关过以落盘为准；缺键时
-        // 存量（已有导航/向导记录）保持显示，新装默认不显示
-        val libraryRaw = dao.get(KEY_LIBRARY)
-        val isExistingUser = dao.get(KEY_ORDER) != null ||
-            dao.get(KEY_DISCOVER) != null ||
-            dao.get(KEY_MV) != null ||
-            dao.get(KEY_KARAOKE) != null ||
-            dao.get(KEY_RADIO) != null ||
-            dao.get(KEY_WIZARD_DONE) != null
+        // fix127「我的」默认关：仅手动开启落盘 "true" 才显示
         val loaded = NavSettings(
             discoverEnabled = dao.get(KEY_DISCOVER) != "false",
-            libraryEnabled = when (libraryRaw) {
-                "true" -> true
-                "false" -> false
-                else -> isExistingUser
-            },
+            libraryEnabled = dao.get(KEY_LIBRARY) == "true",
             mvEnabled = dao.get(KEY_MV) != "false",
             karaokeEnabled = dao.get(KEY_KARAOKE) != "false",
             performanceEnabled = dao.get(KEY_PERFORMANCE) != "false",
@@ -143,8 +130,5 @@ class NavSettingsStore(
         const val KEY_KARAOKE = "nav.karaoke_enabled"
         const val KEY_PERFORMANCE = "nav.performance_enabled"
         const val KEY_RADIO = "nav.radio_enabled"
-        /** 向导完成键（OnboardingWizard.WIZARD_DONE_KEY 同值，
-         *  此处只读判存量，避免 settings 反向依赖 ui）。 */
-        const val KEY_WIZARD_DONE = "wizard.done"
     }
 }

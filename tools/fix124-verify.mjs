@@ -9,8 +9,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.41"') && gradle.includes("?: 441000"),
-  "version 0.4.41/441000");
+ok(gradle.includes('?: "0.4.42"') && gradle.includes("?: 442000"),
+  "version 0.4.42/442000");
 
 const perf = read(
   "android/app/src/main/java/com/musicfusion/app/ui/PerformanceScreen.kt");
@@ -41,8 +41,9 @@ const store = read(
   "android/app/src/main/java/com/musicfusion/app/settings/NavSettingsStore.kt");
 ok(store.includes("val libraryEnabled: Boolean = false"),
   "我的默认不显示");
-ok(store.includes("isExistingUser") &&
-  store.includes("else -> isExistingUser"), "存量用户不强改");
+ok(!store.includes("isExistingUser") &&
+  store.includes('libraryEnabled = dao.get(KEY_LIBRARY) == "true"'),
+  "我的默认关（存量同口径，fix127）");
 ok(store.includes('KEY_PERFORMANCE = "nav.performance_enabled"'),
   "演奏开关持久化键");
 ok(store.includes('"discover", "mv", "karaoke", "performance"'),
