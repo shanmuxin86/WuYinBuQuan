@@ -36,7 +36,7 @@ jobs:
             else
               failed="$failed $f"
               tail -n 20 "$log"
-              msg=$(tail -n 5 "$log" | tr '\n' ' ' | cut -c1-800 | sed -e 's/%/%25/g')
+              msg=$({ grep -E "AssertionError|actual:|expected:" "$log" | head -n 6 || true; tail -n 3 "$log"; } | tr '\n' ' ' | cut -c1-800 | sed -e 's/%/%25/g')
               printf '::error title=verify failed %s::%s\n' "$f" "$msg"
             fi
           done

@@ -160,3 +160,4 @@
 - 2026-12-26 fix137：修 server verify 旧断言（fix117 超时口径、fix130 印戳去边框）与 radio 慢机等待改轮询，断言不降。版本0.4.52，包名 wuyinbuquan-v0.4.52-debug.apk。
 - 2026-12-26 fix138（真机六项+改名）：备份与还原改点击进详情页（关于之前，不再伸缩）；向导本地包导入不 finish、闩锁 wizardOpen，导入后回来源步点下一步，suno 503 人话明示可重试；歌词逐字 JSON 数组解析拼回正文不乱码；播放详情补播放方式（顺序/随机/单曲循环真生效）与播放列表弹层点选跳播（原队列按钮空实现、换源图标被误认播放方式）；MV推荐卡缓存索引错位按插件名+标题现拉、取链失败跨 MV 插件搜标题兜底、候选自带视频地址字段别名；K歌页加返回听歌；NAS nonce 消费清零重进设置不重复弹配置；设置入口与详情页统一叫我的音乐我做主。版本0.4.53，包名 wuyinbuquan-v0.4.53-debug.apk。
 - fix138 追加 djuu 取链全失败：插件取链前以 axios arraybuffer Range 探测音频魔数，宿主网络只回文本、二进制字节被 UTF-8 解码毁坏，魔数校验恒失败。宿主改读原始字节并带 bodyBase64（≤2MB）供 arraybuffer 还原；Node 以真 arraybuffer 复测 djuu 四档均取到 m4a 直链。
+- 2026-12-26 fix139：修 radio-recordings verify 慢机竞态（定时探针窗口 60/90s→1h、手动停/并发录制 30s→60s、短录制放宽、停服等真正退出），断言不降；server CI annotation 带 actual/expected 便于定位。版本0.4.54，包名 wuyinbuquan-v0.4.54-debug.apk。

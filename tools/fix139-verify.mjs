@@ -1,0 +1,22 @@
+/** fix139：radio-recordings verify 慢机竞态修复，断言不降。 */
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const r = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p) => readFileSync(join(r, p), "utf8");
+let n = 0;
+const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
+const gradle = read("android/app/build.gradle.kts");
+ok(gradle.includes('?: "0.4.54"') && gradle.includes("?: 454000"), "version 0.4.54/454000");
+ok(gradle.includes('archivesName.set("wuyinbuquan-v$appVersionName")'), "APK名带v wuyinbuquan-v0.4.54-debug.apk");
+const radio = read("tools/radio-recordings-verify.mjs");
+ok((radio.match(/3600 \* 1000/g) ?? []).length >= 3, "定时探针窗口放宽到1h（慢机重启不断言过期）");
+ok(!radio.includes("90 * 1000") && !radio.includes("+ 60 * 1000"), "无60/90s短窗口残留");
+ok((radio.match(/durationSec: 60,/g) ?? []).length === 5, "手动停/并发/截断录制60s不在断言前录满");
+ok(radio.includes('child.kill("SIGKILL")') && radio.includes("await Promise.race([exited, sleep(10000)])"), "停服等真正退出再重启");
+ok(radio.includes('assert.equal(recoveredProbe.body.recording.status, "scheduled")'), "重启恢复断言保留不降");
+ok(radio.includes("assert.equal(concC.status, 409)"), "并发上限断言保留不降");
+const wf = read(".github/workflows/server.yml");
+ok(wf.includes('grep -E "AssertionError|actual:|expected:"'), "CI annotation带actual/expected定位");
+console.log(`fix139 verify ${n} checks passed`);
