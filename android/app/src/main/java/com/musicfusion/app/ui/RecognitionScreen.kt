@@ -68,7 +68,7 @@ import kotlinx.coroutines.withContext
 /**
  * 听歌识曲（fix136 接真实链路，视觉沿用 fix109 原型）：
  * 进页先查服务端引擎状态，区分未连服务端 / 已连但引擎未配置
- * （服务端明示缺什么）/ 引擎可用；可用才录音 8 秒上传
+ * （服务端明示缺什么）/ 引擎可用；可用才每轮录音 5 秒上传，最多两轮自动重试（fix144，参考 MusicFree 修改版两轮采集）
  * POST /api/recognition 并轮询结果，不再写死演示流程。
  * AcoustID Key 只存服务端 env，App 不填不存。
  */
@@ -87,6 +87,7 @@ private val RecBg = Color(0xFF0B0F16)
 fun RecognitionScreen(client: ServerClient?, onBack: () -> Unit) {
     var phase by remember { mutableStateOf(RecognitionPhase.CHECKING) }
     var elapsed by remember { mutableIntStateOf(0) }
+    var attempt by remember { mutableIntStateOf(1) }
     var round by remember { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf("") }
     var candidates by remember {
@@ -127,40 +128,58 @@ fun RecognitionScreen(client: ServerClient?, onBack: () -> Unit) {
             phase = RecognitionPhase.NO_PERMISSION
             return@LaunchedEffect
         }
-        phase = RecognitionPhase.LISTENING
-        val wav = try {
-            recordWavClip(seconds = 8) { elapsed = it }
-        } catch (e: Exception) {
-            phase = RecognitionPhase.FAILED
-            detail = "录音失败：${e.message ?: "麦克风不可用"}"
-            return@LaunchedEffect
+        // fix144 两轮采集：每轮新录 5 秒独立识别，第一轮无候选/失败
+        // 自动再听一轮（不同时间片段避开间奏、噪声与起录瞬态），
+        // 有候选立即停；未配置不重试。参考 MusicFree 修改版两轮 5 秒。
+        var lastFailure = ""
+        for (currentAttempt in 1..2) {
+            attempt = currentAttempt; elapsed = 0
+            phase = RecognitionPhase.LISTENING
+            val wav = try {
+                recordWavClip(seconds = 5) { elapsed = it }
+            } catch (e: Exception) {
+                lastFailure = "录音失败：${e.message ?: "麦克风不可用"}"
+                continue
+            }
+            phase = RecognitionPhase.RECOGNIZING
+            try {
+                var task = client.uploadRecognition(wav, durationMs = 5_000)
+                var polls = 0
+                while (task.status in setOf("queued", "running") && polls < 60) {
+                    delay(1000); polls++
+                    task = client.recognitionTask(task.id)
+                }
+                when (task.status) {
+                    "done" -> {
+                        if (task.candidates.isNotEmpty()) {
+                            candidates = task.candidates
+                            detail = task.message ?: ""
+                            phase = RecognitionPhase.RESULT
+                            return@LaunchedEffect
+                        }
+                        detail = task.message ?: ""
+                        lastFailure = ""
+                    }
+                    "unconfigured" -> {
+                        detail = task.error ?: task.message ?: ""
+                        phase = RecognitionPhase.UNCONFIGURED
+                        return@LaunchedEffect
+                    }
+                    else -> {
+                        lastFailure =
+                            task.error ?: "识别未完成（${task.status}），请重试"
+                    }
+                }
+            } catch (e: Exception) {
+                lastFailure = e.message ?: "识别请求失败"
+            }
         }
-        phase = RecognitionPhase.RECOGNIZING
-        try {
-            var task = client.uploadRecognition(wav, durationMs = 8_000)
-            var polls = 0
-            while (task.status in setOf("queued", "running") && polls < 60) {
-                delay(1000); polls++
-                task = client.recognitionTask(task.id)
-            }
-            when (task.status) {
-                "done" -> {
-                    candidates = task.candidates
-                    detail = task.message ?: ""
-                    phase = RecognitionPhase.RESULT
-                }
-                "unconfigured" -> {
-                    detail = task.error ?: task.message ?: ""
-                    phase = RecognitionPhase.UNCONFIGURED
-                }
-                else -> {
-                    detail = task.error ?: "识别未完成（${task.status}），请重试"
-                    phase = RecognitionPhase.FAILED
-                }
-            }
-        } catch (e: Exception) {
+        if (lastFailure.isBlank()) {
+            candidates = emptyList()
+            phase = RecognitionPhase.RESULT
+        } else {
+            detail = lastFailure
             phase = RecognitionPhase.FAILED
-            detail = e.message ?: "识别请求失败"
         }
     }
     Box(modifier = Modifier.fillMaxSize().background(RecBg)) {
@@ -224,7 +243,7 @@ fun RecognitionScreen(client: ServerClient?, onBack: () -> Unit) {
                 ) { round++ }
                 RecognitionPhase.NO_PERMISSION -> RecMessage(
                     "需要麦克风权限",
-                    "识曲要录 8 秒周围的声音上传到你的服务端识别。",
+                    "识曲每轮录 5 秒周围的声音上传到你的服务端识别，最多自动识别两轮。",
                     "授权麦克风",
                 ) {
                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -246,6 +265,20 @@ fun RecognitionScreen(client: ServerClient?, onBack: () -> Unit) {
                             color = RecAccent, fontWeight = FontWeight.Bold)
                     }
                     RecBars(calm = false)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0x0EFFFFFF))
+                            .border(1.dp, Color(0x337EE0C3),
+                                RoundedCornerShape(16.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Text("第 $attempt 轮 / 最多 2 轮", fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold, color = RecInk)
+                        Text("5 秒内没识别到会自动再听一轮",
+                            fontSize = 13.sp, color = RecMuted,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
                     RecCancel { onBack() }
                 }
                 RecognitionPhase.RECOGNIZING -> {
@@ -265,7 +298,7 @@ fun RecognitionScreen(client: ServerClient?, onBack: () -> Unit) {
                             .padding(top = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        RecStep("✓", "已采集音频片段", RecAccent, true)
+                        RecStep("✓", "已采集第 $attempt 轮音频片段", RecAccent, true)
                         RecStep("✓", "已上传服务端", RecAccent, true)
                         RecStep("●", "正在匹配曲库…", RecAccent2, false)
                     }
@@ -280,7 +313,7 @@ fun RecognitionScreen(client: ServerClient?, onBack: () -> Unit) {
                     )
                     Text(
                         if (candidates.isEmpty())
-                            "曲库里没匹配到，换个位置靠近声源再试"
+                            "两轮都没匹配到，换个位置靠近声源再试"
                         else "服务端 AcoustID 匹配结果",
                         fontSize = 13.5.sp, color = RecMuted,
                         textAlign = TextAlign.Center,
@@ -391,17 +424,17 @@ private fun RecCancel(onClick: () -> Unit) {
     }
 }
 
-/** 录单声道 16kHz PCM16 并封装 WAV（服务端 fpcalc 可解）。 */
+/** 录单声道 44.1kHz PCM16 并封装 WAV；MIC 原始源避免语音降噪削弱音乐指纹。 */
 private suspend fun recordWavClip(
     seconds: Int, onSecond: (Int) -> Unit,
 ): ByteArray = withContext(Dispatchers.IO) {
-    val sampleRate = 16_000
+    val sampleRate = 44_100
     val minBuffer = AudioRecord.getMinBufferSize(
         sampleRate, AudioFormat.CHANNEL_IN_MONO,
         AudioFormat.ENCODING_PCM_16BIT,
     )
     val recorder = AudioRecord(
-        MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate,
+        MediaRecorder.AudioSource.MIC, sampleRate,
         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
         maxOf(minBuffer, sampleRate * 2),
     )

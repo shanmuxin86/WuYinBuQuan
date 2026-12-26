@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -221,8 +222,11 @@ fun KaraokeScreen(
     onUploadRecording: () -> Unit = {},
     onStartHostRoom: () -> Unit = {},
     onStopHostRoom: () -> Unit = {},
-    /** fix138 返回听歌（播放详情/发现页由宿主决定）。 */
+    /** fix144 独立K歌全屏返回听歌详情（宿主决定落点）。 */
     onBackToMusic: () -> Unit = {},
+    /** fix144 false=底部点歌页，true=独立K歌全屏开唱控制。 */
+    fullscreen: Boolean = false,
+    onEnterFullscreen: () -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
     val cardShape = RoundedCornerShape(tokens.cardRadius)
@@ -236,15 +240,18 @@ fun KaraokeScreen(
     // 在小屏/横屏/TV 720p 下必然超高，不滚则底部队列被裁掉
     Column(
         modifier = Modifier.fillMaxSize()
+            .then(if (fullscreen) Modifier.statusBarsPadding() else Modifier)
             .verticalScroll(rememberScrollState())
             .padding(tokens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
     ) {
-            // 六页统一页眉（fix37）：问候+NAS三态+标题+搜歌点歌
-            // fix138 K歌页返回听歌入口（此前只能靠底部菜单猜）
-            TextButton(onClick = onBackToMusic) {
-                Text("‹ 返回听歌", fontSize = tokens.bodySize)
-            }
+            if (fullscreen) {
+                // fix144 独立全屏才有返回听歌详情；底部点歌页不放
+                TextButton(onClick = onBackToMusic) {
+                    Text("‹ 返回听歌详情", fontSize = tokens.bodySize)
+                }
+            } else {
+            // 六页统一页眉（fix37）：底部页只点歌
             PageHeader(
                 nasState = nasState,
                 onNasStatusClick = onNasStatusClick,
@@ -307,6 +314,7 @@ fun KaraokeScreen(
                     }
                 }
             }
+            }
             // 歌名 + 分数占位
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -342,6 +350,17 @@ fun KaraokeScreen(
                 )
             }
 
+            if (!fullscreen) {
+                TextButton(
+                    enabled = state.queue.isNotEmpty() ||
+                        state.title.isNotBlank(),
+                    onClick = onEnterFullscreen,
+                ) {
+                    Text("进入K歌全屏开唱", fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Bold, color = tokens.primary)
+                }
+            }
+            if (fullscreen) {
             // 双行歌词：当前行大字（已唱比例以 lyricActive 呈现占位，
             // 正式步逐字扫光），下一行弱化预告。
             Column(verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing)) {
@@ -522,6 +541,7 @@ fun KaraokeScreen(
                 }
             }
 
+            }
             // 提示行（重复点歌/无伴奏来源/部分插件失败等）
             state.message?.let { message ->
                 Text(
@@ -536,6 +556,7 @@ fun KaraokeScreen(
             // 成员昵称 + 关房。客人扫码进手机页点歌，队列
             // 经信令同步（KaraokeHostClient）；手机无线麦
             // 经 WebRtcMicHost 建连，状态行明示路数。
+            if (!fullscreen) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape, colors = cardColors,
@@ -645,6 +666,7 @@ fun KaraokeScreen(
                 }
             }
 
+            }
             // 伴奏候选区：当前曲变化时多插件并行搜（ViewModel），
             // 已按 tier→可信度→时长差排序并自动选首选，可点选改选。
             if (state.isSearchingAccompaniment ||

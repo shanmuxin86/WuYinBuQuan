@@ -188,6 +188,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
     var highlightPluginsNonce by rememberSaveable { mutableStateOf(0) }
     var showNasConnect by rememberSaveable { mutableStateOf(false) }
     var recognitionOpen by rememberSaveable { mutableStateOf(false) }
+    var karaokeFullscreen by rememberSaveable { mutableStateOf(false) }
     val onNasStatusClick: () -> Unit = {
         // fix76 直达设置三选一表单（五音/Jellyfin/Navidrome）
         current = Tab.MINE
@@ -1083,6 +1084,72 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
         )
         return
     }
+    if (karaokeFullscreen) {
+        BackHandler {
+            karaokeFullscreen = false
+            if (playerState.title.isNotBlank()) playerExpanded = true
+            else current = Tab.DISCOVER
+        }
+        KaraokeScreen(
+            // 服务端连接现值覆写（扫码开房提示先连接用）
+            state = karaokeState.copy(
+                isServerConnected = serverConfig != null),
+            nasState = nasState,
+            onNasStatusClick = onNasStatusClick,
+            onSongSearchKeywordChange =
+                container.karaokeViewModel::onSongSearchKeywordChange,
+            onSongSearch = container.karaokeViewModel::searchSongs,
+            onEnqueueSongResult =
+                container.karaokeViewModel::enqueueSongResult,
+            onStartHostRoom =
+                container.karaokeViewModel::startHostRoom,
+            onStopHostRoom =
+                container.karaokeViewModel::stopHostRoom,
+            onVocalModeChange =
+                container.karaokeViewModel::setVocalMode,
+            onKeyShiftChange =
+                container.karaokeViewModel::setKeyShift,
+            onQueueItemClick =
+                container.karaokeViewModel::onQueueItemClick,
+            onRemoveQueueItem = { item ->
+                container.karaokeViewModel.remove(item)
+            },
+            onPinQueueItem = { item ->
+                container.karaokeViewModel.pinToTop(item)
+            },
+            onSelectAccompaniment = { candidate ->
+                container.karaokeViewModel
+                    .selectAccompaniment(candidate)
+            },
+            onSkip = container.karaokeViewModel::skip,
+            onTogglePlayPause =
+                container.karaokeViewModel::togglePlayPause,
+            onToggleMic = {
+                if (karaokeState.isMicOn) {
+                    container.karaokeViewModel.stopMic()
+                } else if (container.micCapture.hasPermission()) {
+                    container.karaokeViewModel.startMic()
+                } else {
+                    micPermissionLauncher.launch(
+                        android.Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            onToggleRecording =
+                container.karaokeViewModel::toggleRecording,
+            onCycleReverb =
+                container.karaokeViewModel::cycleReverbPreset,
+            onUploadRecording =
+                container.karaokeViewModel::uploadLastRecording,
+            fullscreen = true,
+            onBackToMusic = {
+                karaokeFullscreen = false
+                if (playerState.title.isNotBlank())
+                    playerExpanded = true
+                else current = Tab.DISCOVER
+            },
+        )
+        return
+    }
     if (playerExpanded && isTv) {
         // 电视展开播放走环境模式（封面+大字歌词+最小控件，焦点导航）
         TvAmbientScreen(
@@ -1160,7 +1227,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                             container.karaokeViewModel.enterFromPlayer(track)
                         }
                         playerExpanded = false
-                        current = Tab.KARAOKE
+                        karaokeFullscreen = true
                     }
                 }
             },
@@ -1469,7 +1536,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                     // 行内 K歌快捷：点歌入队并切 K歌页（同播放页口径）
                     onKaraoke = { track ->
                         container.karaokeViewModel.enterFromPlayer(track)
-                        current = Tab.KARAOKE
+                        karaokeFullscreen = true
                     },
                     // 空载推荐本地分区点播：分区为队列，文件不可用
                     // 时发现页反馈明示，不展开空播放页（同曲库口径）
@@ -1965,8 +2032,10 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                     onSongSearchKeywordChange =
                         container.karaokeViewModel::onSongSearchKeywordChange,
                     onSongSearch = container.karaokeViewModel::searchSongs,
-                    onEnqueueSongResult =
-                        container.karaokeViewModel::enqueueSongResult,
+                    onEnqueueSongResult = { result ->
+                        container.karaokeViewModel.enqueueSongResult(result)
+                        karaokeFullscreen = true
+                    },
                     onStartHostRoom =
                         container.karaokeViewModel::startHostRoom,
                     onStopHostRoom =
@@ -2006,12 +2075,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                         container.karaokeViewModel::cycleReverbPreset,
                     onUploadRecording =
                         container.karaokeViewModel::uploadLastRecording,
-                    onBackToMusic = {
-                        // fix138 有当前曲回播放详情，否则回发现
-                        if (playerState.title.isNotBlank())
-                            playerExpanded = true
-                        else current = Tab.DISCOVER
-                    },
+                    onEnterFullscreen = { karaokeFullscreen = true },
                 )
                 Tab.PERFORMANCE -> PerformanceScreen(
                     nasState = nasState,
