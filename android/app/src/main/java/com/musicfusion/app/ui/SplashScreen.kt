@@ -1,5 +1,7 @@
 package com.musicfusion.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -33,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -44,6 +48,8 @@ import kotlin.math.sin
 /**
  * fix155 开屏品牌动态页：冷启动先出品牌画面（应用名+口号+
  * 五音律动条），插件恢复与发现页三段（推荐歌单/MV推荐/榜单）
+ * fix161：图标作淡背景水印，前景依次浮现「五音齐全」名称、
+ * 功能简介与五类功能胶囊，给发现页插件加载留短暂缓冲；
  * 在后台继续加载，主界面在开屏后同步组装；就绪（或超时兜底）
  * 才揭开，进发现页时下拉与卡片已齐，不再灰屏、转圈、滑动卡顿
  * 中操作。原生窗口背景同色同图（res/drawable/splash_background），
@@ -61,6 +67,13 @@ fun SplashScreen(status: String, modifier: Modifier = Modifier) {
         ),
         label = "splashPhase",
     )
+    // fix161 入场动态：图标→名称→简介→功能胶囊依次浮现上移
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, tween(1_200, easing = FastOutSlowInEasing))
+    }
+    fun stage(from: Float): Float =
+        ((enter.value - from) / (1f - from)).coerceIn(0f, 1f)
     Box(
         modifier = modifier.fillMaxSize()
             .background(
@@ -76,6 +89,18 @@ fun SplashScreen(status: String, modifier: Modifier = Modifier) {
             ) {},
         contentAlignment = Alignment.Center,
     ) {
+        // 图标作背景：大尺寸淡水印铺底，前景内容在其上浮现
+        Image(
+            painter = painterResource(
+                com.musicfusion.app.R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.size(420.dp)
+                .graphicsLayer {
+                    alpha = 0.10f + 0.06f * stage(0f)
+                    val sc = 0.92f + 0.08f * stage(0f)
+                    scaleX = sc; scaleY = sc
+                },
+        )
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -84,26 +109,66 @@ fun SplashScreen(status: String, modifier: Modifier = Modifier) {
             Image(
                 painter = painterResource(
                     com.musicfusion.app.R.drawable.ic_launcher_foreground),
-                contentDescription = "五音不全",
-                modifier = Modifier.size(144.dp)
+                contentDescription = "五音齐全",
+                modifier = Modifier.size(132.dp)
+                    .graphicsLayer {
+                        alpha = stage(0f)
+                        val sc = 0.86f + 0.14f * stage(0f)
+                        scaleX = sc; scaleY = sc
+                        translationY = 24f * (1f - stage(0f))
+                    }
                     .clip(RoundedCornerShape(28.dp)),
             )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "五音齐全", fontSize = 44.sp, fontWeight = FontWeight.Bold,
+                color = Color.White, letterSpacing = 8.sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = stage(0.18f)
+                    translationY = 28f * (1f - stage(0.18f))
+                },
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "听歌、看 MV、K歌、电台、演奏\n一款软件全都有",
+                fontSize = 16.sp, lineHeight = 24.sp, color = Color(0xFF7FE3C3),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.graphicsLayer {
+                    alpha = stage(0.38f)
+                    translationY = 24f * (1f - stage(0.38f))
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "在线插件 · 本地音乐 · NAS 曲库\n搜 · 听 · 看 · 演 · 唱 · 存",
+                fontSize = 14.sp, color = Color(0xFFB8C6D9),
+                textAlign = TextAlign.Center, lineHeight = 22.sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = stage(0.52f)
+                    translationY = 20f * (1f - stage(0.52f))
+                },
+            )
             Spacer(Modifier.height(20.dp))
-            Text(
-                "五音不全", fontSize = 40.sp, fontWeight = FontWeight.Bold,
-                color = Color.White, letterSpacing = 6.sp,
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "搜 · 听 · 看 · 演 · 唱 · 存", fontSize = 17.sp,
-                color = Color(0xFF7FE3C3), letterSpacing = 2.sp,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "一款软件，听遍五类音乐", fontSize = 14.sp,
-                color = Color(0xFFB8C6D9),
-            )
-            Spacer(Modifier.height(36.dp))
+            // 五类功能胶囊依次浮现，与简介互相对照
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("听歌", "MV", "K歌", "电台", "演奏")
+                    .forEachIndexed { i, label ->
+                        val a = stage(0.58f + i * 0.07f)
+                        Text(
+                            label, fontSize = 13.sp,
+                            color = Color(0xFFD9FFF2),
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    alpha = a
+                                    translationY = 16f * (1f - a)
+                                }
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0x332FD6A3))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+            }
+            Spacer(Modifier.height(28.dp))
             // 五音律动条：宫商角徵羽五柱随相位起伏
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +200,7 @@ fun SplashScreen(status: String, modifier: Modifier = Modifier) {
 
 /** fix155 开屏就绪判定（纯逻辑，单测/verify 同口径）。 */
 object SplashGate {
-    const val MIN_MS = 1_000L
+    const val MIN_MS = 1_600L
     const val MAX_MS = 10_000L
 
     fun ready(

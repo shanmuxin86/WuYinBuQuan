@@ -12,8 +12,8 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.4.73"') && gradle.includes("?: 473000"),
-  "version 0.4.73/473000");
+ok(gradle.includes('?: "0.4.74"') && gradle.includes("?: 474000"),
+  "version 0.4.74/474000");
 const wizard = read(
   "android/app/src/main/java/com/musicfusion/app/ui/OnboardingWizard.kt");
 for (const title of ["欢迎使用五音不全", "场景模式", "音乐来源",

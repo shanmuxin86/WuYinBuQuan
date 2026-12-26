@@ -8,7 +8,8 @@ import org.junit.Test
 class SplashGateTest {
     @Test fun minDisplayEvenWhenReady() {
         assertFalse(SplashGate.ready(500, false, false, false, false))
-        assertTrue(SplashGate.ready(1_000, false, false, false, false))
+        assertFalse(SplashGate.ready(1_000, false, false, false, false))
+        assertTrue(SplashGate.ready(1_600, false, false, false, false))
     }
 
     @Test fun waitsForPluginsAndSections() {
