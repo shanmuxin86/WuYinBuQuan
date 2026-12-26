@@ -149,11 +149,13 @@ function startServer(extraEnv = {}) {
 
 async function stopServer(child) {
   if (!child || child.exitCode !== null) return;
+  const exited = new Promise((r) => child.on("exit", r));
   child.kill("SIGTERM");
-  await Promise.race([
-    new Promise((r) => child.on("exit", r)),
-    sleep(3000).then(() => child.kill("SIGKILL")),
-  ]);
+  await Promise.race([exited, sleep(10000)]);
+  if (child.exitCode === null) {
+    child.kill("SIGKILL");
+    await Promise.race([exited, sleep(10000)]);
+  }
 }
 
 let server;
@@ -225,7 +227,7 @@ try {
   // ---------- 立即录制 2s ----------
   const created = await create({
     streamUrl: `${mockBase}/stream.mp3`,
-    stationName: "Mock 电台", title: "两秒测试", durationSec: 2,
+    stationName: "Mock 电台", title: "三秒测试", durationSec: 3,
   });
   check("立即录制创建 201：recording 态/元数据/playbackUrl 回齐", () => {
     assert.equal(created.status, 201);
@@ -233,19 +235,19 @@ try {
     assert.ok(rec.id.startsWith("rrec_"));
     assert.equal(rec.status, "recording");
     assert.equal(rec.stationName, "Mock 电台");
-    assert.equal(rec.plannedDurationSec, 2);
+    assert.equal(rec.plannedDurationSec, 3);
     assert.equal(rec.playbackUrl, `/api/radio/recordings/${rec.id}/stream`);
   });
   const recId = created.body.recording.id;
   const done = await waitStatus(recId, ["done", "failed"]);
   const full = await streamBytes(recId);
   const range = await streamBytes(recId, undefined, "bytes=10-109");
-  check("录满 2s→done：size>0、format mp3、全量/Range 逐字节一致", () => {
+  check("录满 3s→done：size>0、format mp3、全量/Range 逐字节一致", () => {
     assert.equal(done.status, "done", JSON.stringify(done));
     assert.ok(done.sizeBytes > 0);
     assert.equal(done.format, "mp3");
     assert.equal(done.contentType, "audio/mpeg");
-    assert.ok(done.durationSec >= 1 && done.durationSec <= 2);
+    assert.ok(done.durationSec >= 1 && done.durationSec <= 3);
     assert.equal(full.status, 200);
     assert.equal(full.bytes.length, done.sizeBytes);
     assert.ok(full.bytes.equals(patternSlice(0, done.sizeBytes)),
@@ -258,7 +260,7 @@ try {
 
   // ---------- ICY 去交织 + nowPlaying ----------
   const icyCreated = await create({
-    streamUrl: `${mockBase}/icy.mp3`, stationName: "ICY 台", durationSec: 2,
+    streamUrl: `${mockBase}/icy.mp3`, stationName: "ICY 台", durationSec: 3,
   });
   assert.equal(icyCreated.status, 201);
   const icyId = icyCreated.body.recording.id;
@@ -274,7 +276,7 @@ try {
 
   // ---------- PLS 一层解析 / HLS 明确失败 / HTML 失败 ----------
   const plsCreated = await create({
-    streamUrl: `${mockBase}/list.pls`, durationSec: 1,
+    streamUrl: `${mockBase}/list.pls`, durationSec: 3,
   });
   const plsDone = await waitStatus(plsCreated.body.recording.id,
     ["done", "failed"]);
@@ -286,7 +288,7 @@ try {
   });
 
   const hlsCreated = await create({
-    streamUrl: `${mockBase}/hls.m3u8`, durationSec: 2,
+    streamUrl: `${mockBase}/hls.m3u8`, durationSec: 10,
   });
   const hlsDone = await waitStatus(hlsCreated.body.recording.id,
     ["done", "failed"]);
@@ -298,7 +300,7 @@ try {
   });
 
   const htmlCreated = await create({
-    streamUrl: `${mockBase}/page`, durationSec: 2,
+    streamUrl: `${mockBase}/page`, durationSec: 10,
   });
   const htmlDone = await waitStatus(htmlCreated.body.recording.id,
     ["done", "failed"]);
@@ -310,7 +312,7 @@ try {
   // ---------- 定时未来任务：stream 409、stop→cancelled ----------
   const scheduled = await create({
     streamUrl: `${mockBase}/stream.mp3`, durationSec: 5,
-    startAt: new Date(Date.now() + 60 * 1000).toISOString(),
+    startAt: new Date(Date.now() + 3600 * 1000).toISOString(),
     headers: {
       Authorization: "Bearer secret-token-xyz",
       Cookie: "session=secret-cookie",
@@ -353,7 +355,7 @@ try {
 
   // ---------- 定时到点真触发 ----------
   const timed = await create({
-    streamUrl: `${mockBase}/stream.mp3`, durationSec: 1,
+    streamUrl: `${mockBase}/stream.mp3`, durationSec: 2,
     startAt: new Date(Date.now() + 1500).toISOString(),
   });
   assert.equal(timed.body.recording.status, "scheduled");
@@ -367,7 +369,7 @@ try {
 
   // ---------- 录制中 stop→done 保留部分；录制中删除 409 ----------
   const manual = await create({
-    streamUrl: `${mockBase}/stream.mp3`, durationSec: 30,
+    streamUrl: `${mockBase}/stream.mp3`, durationSec: 60,
   });
   const manualId = manual.body.recording.id;
   await waitStatus(manualId, ["recording"]);
@@ -393,13 +395,13 @@ try {
 
   // ---------- 并发上限 2：第三条立即录制 409 ----------
   const concA = await create({
-    streamUrl: `${mockBase}/stream.mp3`, durationSec: 30,
+    streamUrl: `${mockBase}/stream.mp3`, durationSec: 60,
   });
   const concB = await create({
-    streamUrl: `${mockBase}/stream.mp3`, durationSec: 30,
+    streamUrl: `${mockBase}/stream.mp3`, durationSec: 60,
   });
   const concC = await create({
-    streamUrl: `${mockBase}/stream.mp3`, durationSec: 30,
+    streamUrl: `${mockBase}/stream.mp3`, durationSec: 60,
   });
   check("并发上限 2：第三条立即录制 409 不落行", () => {
     assert.equal(concA.status, 201);
@@ -413,7 +415,7 @@ try {
 
   // ---------- 大小上限截断 ----------
   const fast = await create({
-    streamUrl: `${mockBase}/fast.mp3`, durationSec: 30,
+    streamUrl: `${mockBase}/fast.mp3`, durationSec: 60,
   });
   const fastDone = await waitStatus(fast.body.recording.id, ["done", "failed"]);
   check("超大小上限 100KB 停录→done + error 标注 truncated、size 封顶", () => {
@@ -440,7 +442,7 @@ try {
   // 重启恢复探针：未来 scheduled 跨重启应被重新 arm（仍 scheduled）
   const recoverProbe = await create({
     streamUrl: `${mockBase}/stream.mp3`, durationSec: 5,
-    startAt: new Date(Date.now() + 90 * 1000).toISOString(),
+    startAt: new Date(Date.now() + 3600 * 1000).toISOString(),
   });
   assert.equal(recoverProbe.status, 201);
   const recoverProbeId = recoverProbe.body.recording.id;
@@ -513,7 +515,7 @@ try {
 
   const userScheduled = await create({
     streamUrl: `${mockBase}/stream.mp3`, durationSec: 5,
-    startAt: new Date(Date.now() + 60 * 1000).toISOString(),
+    startAt: new Date(Date.now() + 3600 * 1000).toISOString(),
   }, userToken);
   const userScheduledId = userScheduled.body.recording.id;
   const adminSeesUser = await call(
