@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -120,10 +121,17 @@ fun MvDetailScreen(
     var authorPageOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶栏与听歌详情共用模式切换（听歌|MV|K歌），MV 为当前态
-        Box(modifier = Modifier.padding(horizontal = tokens.screenPadding)) {
+        // fix147 顶栏独占状态栏下方 56dp 安全区并实底，视频区在其后
+        // 顺序布局，不得上移遮住返回/听歌/MV/K歌，也不得叠状态栏。
+        Box(
+            modifier = Modifier.fillMaxWidth().statusBarsPadding()
+                .height(56.dp).background(tokens.background)
+                .padding(horizontal = tokens.screenPadding),
+        ) {
             PlayerTopBar(
                 tokens, state, onCollapse, onPlayModeSelected,
                 showCustomize = false,
+                applyStatusBarsPadding = false,
             )
         }
         if (authorPageOpen) {

@@ -1584,6 +1584,8 @@ internal fun PlayerTopBar(
     showCustomize: Boolean = true,
     /** fix98 面板打开时图标显示选中色，再点一次退出。 */
     customizeOpen: Boolean = false,
+    /** fix147 MV详情外层已预留状态栏时关闭，避免双重安全区挤压顶栏。 */
+    applyStatusBarsPadding: Boolean = true,
 ) {
     val content = tokens.onBackground.copy(alpha = tokens.controlAlpha)
     val currentMode = when (state.mvState.mode) {
@@ -1593,7 +1595,9 @@ internal fun PlayerTopBar(
     Row(
         // fix114 全屏层在 Scaffold 外 + edge-to-edge，顶栏须
         // 自带状态栏安全区，否则与顶部信息栏重叠（MV详情真机）
-        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+        modifier = Modifier.fillMaxWidth()
+            .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
+            .height(56.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
