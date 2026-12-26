@@ -1,0 +1,14 @@
+import assert from "node:assert";import{readFileSync}from"node:fs";import{dirname,join}from"node:path";import{fileURLToPath}from"node:url";
+const r=join(dirname(fileURLToPath(import.meta.url)),"..");const read=p=>readFileSync(join(r,p),"utf8");let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log("ok -",m)};
+const g=read("android/app/build.gradle.kts");ok(g.includes('?: "0.4.57"')&&g.includes("?: 457000"),"version 0.4.57/457000");
+ok(g.includes('archivesName.set("wuyinbuquan-v$appVersionName")'),"APK名带v wuyinbuquan-v0.4.57-debug.apk");
+const p=read("android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt");
+ok(p.includes("if (!fullscreen && state.lyricStatus != LyricStatus.NONE) return"),"详情成功/加载中隐藏胶囊失败显示");
+ok(p.includes("fullscreen = true"),"全屏页显示胶囊");
+ok((p.match(/LyricFallbackActions\(state/g)||[]).length===3,"三处调用枚举经典舞台全屏");
+ok(p.includes('"暂无歌词？"')&&p.includes('"歌词不对？"'),"失败与全屏胶囊文案");
+ok(p.includes("statusBarsPadding().padding(tokens.screenPadding)"),"全屏标题避状态栏");
+ok(p.includes("titleSize = tokens.playerTitleSize"),"全屏歌名字体放大");
+ok(p.includes("statusBarsPadding().padding(tokens.screenPadding)"),"全屏标题避状态栏");
+ok(p.includes("titleSize = tokens.playerTitleSize"),"全屏歌名字体放大");
+console.log(`fix142 verify ${n} checks passed`);

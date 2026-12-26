@@ -773,7 +773,7 @@ private fun FullscreenLyricPlayer(
     var lyricSettingsOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：小屏压缩歌词窗，控制区不溢出屏外
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().padding(tokens.screenPadding)) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(tokens.screenPadding)) { // fix142 标题下移避状态栏
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -789,8 +789,8 @@ private fun FullscreenLyricPlayer(
             Box(modifier = Modifier.weight(1f)) {
                 PlayerTitleBlock(
                     state, tokens, muted = tokens.onSurfaceMuted,
-                    titleSize = tokens.bodySize,
-                    artistSize = tokens.captionSize,
+                    titleSize = tokens.playerTitleSize, // fix142 歌名字体放大
+                    artistSize = tokens.bodySize,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
                 )
@@ -831,7 +831,7 @@ private fun FullscreenLyricPlayer(
             )
         }
         LyricFallbackActions(state, tokens, centered = true,
-            onOpenLyricSearch, onUploadLyric)
+            onOpenLyricSearch, onUploadLyric, fullscreen = true)
         // fix75 歌词全屏只留歌词+歌词设置+播放快捷：无封面/
         // 可视化/界面自定义/模式切换；快捷行快退快进+睡眠定时
         Row(
@@ -1154,6 +1154,7 @@ private fun LyricFallbackActions(
     centered: Boolean,
     onOpenLyricSearch: () -> Unit,
     onUploadLyric: (String, String) -> Unit,
+    fullscreen: Boolean = false,
 ) {
     val context = LocalContext.current
     val uploadLauncher = rememberLauncherForActivityResult(
@@ -1177,58 +1178,43 @@ private fun LyricFallbackActions(
         onUploadLyric(name, text)
     }
     val align = if (centered) Arrangement.Center else Arrangement.Start
-    when {
-        // fix141 歌词加载中也显示搜索/上传胶囊，不等加载完
-        state.lyricStatus != LyricStatus.LOADED -> {
-            Spacer(Modifier.height(tokens.itemSpacing))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = align,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(onClick = onOpenLyricSearch) { Text("搜索歌词") }
-                OutlinedButton(
-                    onClick = { uploadLauncher.launch(arrayOf("*/*")) },
-                    modifier = Modifier.padding(start = 12.dp),
-                ) { Text("上传本地歌词") }
-            }
+    // fix142 用户纠正：详情页歌词加载成功不显示搜索行，多露歌词；
+    // 仅加载失败（NONE）与歌词全屏页显示搜索/上传胶囊行。
+    // 加载中不显示，避免闪现占高。
+    if (!fullscreen && state.lyricStatus != LyricStatus.NONE) return
+    Spacer(Modifier.height(tokens.itemSpacing))
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (centered)
+            Alignment.CenterHorizontally else Alignment.Start,
+    ) {
+        if (fullscreen) state.lyricSourceLabel?.let { label ->
+            Text(
+                "歌词 · $label",
+                fontSize = tokens.captionSize,
+                color = tokens.onSurfaceMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        state.lyricStatus == LyricStatus.LOADED -> {
-            Spacer(Modifier.height(tokens.itemSpacing))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = if (centered)
-                    Alignment.CenterHorizontally else Alignment.Start,
-            ) {
-                state.lyricSourceLabel?.let { label ->
-                    Text(
-                        "歌词 · $label",
-                        fontSize = tokens.captionSize,
-                        color = tokens.onSurfaceMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // fix79 照原型：描边+浅底(卡片原alpha白5.5%,禁copy改alpha成大灰块)
-                // 圆角12dp,三段同字号水平垂直对齐,纯文本可点去TextButton默认高
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(tokens.card, RoundedCornerShape(12.dp))
-                        .border(1.dp, tokens.outline, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                ) {
-                    Text("歌词不对？", fontSize = tokens.captionSize, color = tokens.onSurfaceMuted, maxLines = 1)
-                    Text("搜索歌词", fontSize = tokens.captionSize, color = tokens.primary, maxLines = 1,
-                        modifier = Modifier.clickable { onOpenLyricSearch() })
-                    Text("上传本地歌词", fontSize = tokens.captionSize, color = tokens.primary, maxLines = 1,
-                        modifier = Modifier.clickable { uploadLauncher.launch(arrayOf("*/*")) })
-                }
-            }
+        // fix79 照原型胶囊行，fix142 仅失败/全屏显示
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(tokens.card, RoundedCornerShape(12.dp))
+                .border(1.dp, tokens.outline, RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+        ) {
+            Text(
+                if (state.lyricStatus == LyricStatus.LOADED) "歌词不对？" else "暂无歌词？",
+                fontSize = tokens.captionSize, color = tokens.onSurfaceMuted, maxLines = 1)
+            Text("搜索歌词", fontSize = tokens.captionSize, color = tokens.primary, maxLines = 1,
+                modifier = Modifier.clickable { onOpenLyricSearch() })
+            Text("上传本地歌词", fontSize = tokens.captionSize, color = tokens.primary, maxLines = 1,
+                modifier = Modifier.clickable { uploadLauncher.launch(arrayOf("*/*")) })
         }
-        else -> Unit
     }
 }
 
