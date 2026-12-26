@@ -40,8 +40,8 @@ import com.musicfusion.app.ui.theme.ThemeStyle
  * 配置摘要，每步可跳过保留默认，完成或跳过后由 AppNav
  * 落 app_settings 键 wizard.done，不再自动弹；设置一级
  * 「新手向导」可重跑。只复用现有 stores 与 launchers，
- * 不新建配置存储、不改表结构。演奏未上线明示不选，
- * Suno 不开发（原型 pending，明示不在向导内）。
+ * 不新建配置存储、不改表结构。fix124 场景含演奏、我的默认关；
+ * Suno 不开发（明示不在向导内）。
  */
 
 /** 向导完成标记键（app_settings，无 DB 迁移）。 */
@@ -55,32 +55,39 @@ enum class WizardScene(
     val library: Boolean,
     val mv: Boolean,
     val karaoke: Boolean,
+    val performance: Boolean,
     val radio: Boolean,
 ) {
+    // fix124：各场景「我的」默认关（设置›底部菜单可开启恢复）
     FULL(
-        "全功能", "发现 · 我的 · MV · K歌 · 电台全开",
-        discover = true, library = true, mv = true,
-        karaoke = true, radio = true,
+        "全功能", "发现 · MV · K歌 · 演奏 · 电台全开，我的默认关",
+        discover = true, library = false, mv = true,
+        karaoke = true, performance = true, radio = true,
     ),
     LISTEN(
-        "听歌", "只留发现与我的，专注听歌",
-        discover = true, library = true, mv = false,
-        karaoke = false, radio = false,
+        "听歌", "只留发现，专注听歌",
+        discover = true, library = false, mv = false,
+        karaoke = false, performance = false, radio = false,
     ),
     MV(
-        "MV", "发现 · 我的 · MV，看视频为主",
-        discover = true, library = true, mv = true,
-        karaoke = false, radio = false,
+        "MV", "发现 · MV，看视频为主",
+        discover = true, library = false, mv = true,
+        karaoke = false, performance = false, radio = false,
     ),
     KARAOKE(
-        "K歌", "发现 · 我的 · K歌，唱歌为主",
-        discover = true, library = true, mv = false,
-        karaoke = true, radio = false,
+        "K歌", "发现 · K歌，唱歌为主",
+        discover = true, library = false, mv = false,
+        karaoke = true, performance = false, radio = false,
+    ),
+    PERFORMANCE(
+        "演奏", "发现 · 演奏，乐器演奏与练谱",
+        discover = true, library = false, mv = false,
+        karaoke = false, performance = true, radio = false,
     ),
     RADIO(
-        "收音机", "发现 · 我的 · 电台，听广播为主",
-        discover = true, library = true, mv = false,
-        karaoke = false, radio = true,
+        "收音机", "发现 · 电台，听广播为主",
+        discover = true, library = false, mv = false,
+        karaoke = false, performance = false, radio = true,
     ),
     ;
 
@@ -88,10 +95,11 @@ enum class WizardScene(
     val visibleTabsLabel: String
         get() = buildList {
             if (discover) add("发现")
-            if (library) add("我的")
             if (mv) add("MV")
             if (karaoke) add("K歌")
+            if (performance) add("演奏")
             if (radio) add("电台")
+            if (library) add("我的")
             add("设置")
         }.joinToString(" · ")
 
@@ -103,6 +111,7 @@ enum class WizardScene(
                     it.library == nav.libraryEnabled &&
                     it.mv == nav.mvEnabled &&
                     it.karaoke == nav.karaokeEnabled &&
+                    it.performance == nav.performanceEnabled &&
                     it.radio == nav.radioEnabled
             } ?: FULL
     }
@@ -367,8 +376,8 @@ private fun WizardSceneStep(
         }
     }
     WizardBodyText(
-        "演奏（乐器演奏）尚未上线，本步不选；" +
-            "上线后可在底部菜单里开启。")
+        "演奏已上线骨架（六乐器/练谱入口）；「我的」默认不显示，" +
+            "可在设置›底部菜单开启。Suno 不开发。")
 }
 
 @Composable

@@ -141,11 +141,14 @@ data class MineUiState(
     val pluginUpdatableCount: Int = 0,
     /** 底部菜单入口开关（发现/设置常驻不可关，见 NavSettingsStore）。 */
     val navDiscoverEnabled: Boolean = true,
-    val navLibraryEnabled: Boolean = true,
+    /** fix124 默认不显示，设置可开启。 */
+    val navLibraryEnabled: Boolean = false,
     val navTabOrder: List<Tab> = listOf(
-        Tab.DISCOVER, Tab.LIBRARY, Tab.MV, Tab.KARAOKE, Tab.RADIO),
+        Tab.DISCOVER, Tab.MV, Tab.KARAOKE, Tab.PERFORMANCE,
+        Tab.RADIO, Tab.LIBRARY),
     val navMvEnabled: Boolean = true,
     val navKaraokeEnabled: Boolean = true,
+    val navPerformanceEnabled: Boolean = true,
     val navRadioEnabled: Boolean = true,
     /** fix80 设备连接开关（车载蓝牙四开关 + DLNA）。 */
     val deviceConnection: DeviceConnectionSettings =
@@ -413,10 +416,10 @@ fun MineScreen(
             SettingsPage.HOME, sectionBase),
         SettingsEntry("新手向导", "设置",
             "新手向导 首次使用 场景模式 全功能 听歌模式 MV模式 " +
-                "K歌模式 收音机模式 欢迎 配置摘要 重跑",
+                "K歌模式 演奏模式 收音机模式 欢迎 配置摘要 重跑",
             SettingsPage.HOME, sectionBase + 1),
         SettingsEntry("底部菜单", "设置 › 界面与导航",
-            "底部菜单 MV K歌 电台 入口开关 导航",
+            "底部菜单 我的 MV K歌 演奏 电台 入口开关 导航 默认不显示",
             SettingsPage.UI_NAV, sectionBase + 1),
         SettingsEntry("发现页", "设置 › 界面与导航",
             "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序",
@@ -697,6 +700,7 @@ fun MineScreen(
                     Text(
                         "除设置固定最后不可开关外，其余可开关显隐、" +
                             "长按拖放排序（电视左栏同步）；" +
+                            "「我的」默认不显示，可在此开启；" +
                             "只隐藏入口不删功能",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
@@ -708,6 +712,8 @@ fun MineScreen(
                             Tab.LIBRARY to state.navLibraryEnabled,
                             Tab.MV to state.navMvEnabled,
                             Tab.KARAOKE to state.navKaraokeEnabled,
+                            Tab.PERFORMANCE to
+                                state.navPerformanceEnabled,
                             Tab.RADIO to state.navRadioEnabled,
                         ),
                         onToggle = onNavTabToggle,

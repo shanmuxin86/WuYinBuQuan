@@ -60,7 +60,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 导航（三期六入口）：发现 / 我的 / MV / K歌 / 电台 / 设置。
+ * 导航（fix124 七入口）：发现 / MV / K歌 / 演奏 / 电台 / 我的
+ * （默认不显示）/ 设置。
  * ViewModel 与 Room Flow 在此接线（静态代码，未编译验证）；
  * Mine 页接服务端连接/同步（sync/ 包）、插件文件/URL 导入与
  * 插件备份 SAF 导出/导入回显（备份不含 plugin_kv 配置/Cookie），
@@ -90,6 +91,7 @@ enum class Tab(val label: String, val iconRes: Int) {
     LIBRARY("我的", com.musicfusion.app.R.drawable.ic_tab_mine),
     MV("MV", com.musicfusion.app.R.drawable.ic_tab_mv),
     KARAOKE("K歌", com.musicfusion.app.R.drawable.ic_tab_karaoke),
+    PERFORMANCE("演奏", com.musicfusion.app.R.drawable.ic_tab_performance),
     RADIO("电台", com.musicfusion.app.R.drawable.ic_tab_radio),
     MINE("设置", com.musicfusion.app.R.drawable.ic_tab_settings),
 }
@@ -241,11 +243,12 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
         container.discoverViewModel
             .onSourceSettingsChange(discoverSourceSettings)
     }
-    // 底部菜单（fix70）：除设置固定最后不可关外，其余五页可开关
+    // 底部菜单（fix70/fix124）：除设置固定最后不可关外，其余六页可开关
     // 拖放排序；电视左栏共用 visibleTabs 同步顺序与显隐
     val tabByKey = mapOf(
         "discover" to Tab.DISCOVER, "library" to Tab.LIBRARY,
-        "mv" to Tab.MV, "karaoke" to Tab.KARAOKE, "radio" to Tab.RADIO,
+        "mv" to Tab.MV, "karaoke" to Tab.KARAOKE,
+        "performance" to Tab.PERFORMANCE, "radio" to Tab.RADIO,
     )
     val visibleTabs = navSettings.tabOrder.mapNotNull { tabByKey[it] }
         .filter { tab ->
@@ -254,6 +257,7 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 Tab.LIBRARY -> navSettings.libraryEnabled
                 Tab.MV -> navSettings.mvEnabled
                 Tab.KARAOKE -> navSettings.karaokeEnabled
+                Tab.PERFORMANCE -> navSettings.performanceEnabled
                 Tab.RADIO -> navSettings.radioEnabled
                 Tab.MINE -> true
             }
@@ -829,6 +833,8 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                 container.navSettingsStore.setMvEnabled(scene.mv)
                 container.navSettingsStore
                     .setKaraokeEnabled(scene.karaoke)
+                container.navSettingsStore
+                    .setPerformanceEnabled(scene.performance)
                 container.navSettingsStore
                     .setRadioEnabled(scene.radio)
             },
@@ -1877,6 +1883,10 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                     onUploadRecording =
                         container.karaokeViewModel::uploadLastRecording,
                 )
+                Tab.PERFORMANCE -> PerformanceScreen(
+                    nasState = nasState,
+                    onNasStatusClick = onNasStatusClick,
+                )
                 Tab.RADIO -> {
                     val stations by container.radioRepository.observeStations()
                         .collectAsState(initial = emptyList())
@@ -2072,6 +2082,8 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                             navTabOrder = navSettings.tabOrder.mapNotNull { tabByKey[it] },
                             navMvEnabled = navSettings.mvEnabled,
                             navKaraokeEnabled = navSettings.karaokeEnabled,
+                            navPerformanceEnabled =
+                                navSettings.performanceEnabled,
                             navRadioEnabled = navSettings.radioEnabled,
                             deviceConnection = deviceConnection,
                             pluginSubscription = pluginSubscription,
@@ -2658,6 +2670,9 @@ private fun AppNavContent(container: AppContainer, themeSettings: ThemeSettings)
                                     .setMvEnabled(enabled)
                                 Tab.KARAOKE -> container.navSettingsStore
                                     .setKaraokeEnabled(enabled)
+                                Tab.PERFORMANCE ->
+                                    container.navSettingsStore
+                                        .setPerformanceEnabled(enabled)
                                 Tab.RADIO -> container.navSettingsStore
                                     .setRadioEnabled(enabled)
                                 Tab.MINE -> Unit // 设置固定不可关

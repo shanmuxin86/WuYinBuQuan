@@ -12,7 +12,11 @@ class WizardSceneTest {
     fun sceneTabSwitches() {
         assertTrue(WizardScene.FULL.mv)
         assertTrue(WizardScene.FULL.karaoke)
+        assertTrue(WizardScene.FULL.performance)
         assertTrue(WizardScene.FULL.radio)
+        assertTrue(WizardScene.PERFORMANCE.performance)
+        assertFalse(WizardScene.PERFORMANCE.mv)
+        assertFalse(WizardScene.LISTEN.performance)
         assertFalse(WizardScene.LISTEN.mv)
         assertFalse(WizardScene.LISTEN.karaoke)
         assertFalse(WizardScene.LISTEN.radio)
@@ -22,14 +26,18 @@ class WizardSceneTest {
         assertFalse(WizardScene.KARAOKE.radio)
         assertTrue(WizardScene.RADIO.radio)
         assertFalse(WizardScene.RADIO.mv)
-        // 发现/我的各场景都保留，设置固定常驻不在开关内
+        // fix124 发现各场景都保留、我的默认关，设置固定常驻
         WizardScene.entries.forEach {
             assertTrue(it.discover)
-            assertTrue(it.library)
+            assertFalse(it.library)
         }
         assertEquals(
-            "发现 · 我的 · 设置",
+            "发现 · 设置",
             WizardScene.LISTEN.visibleTabsLabel,
+        )
+        assertEquals(
+            "发现 · 演奏 · 设置",
+            WizardScene.PERFORMANCE.visibleTabsLabel,
         )
     }
 
@@ -48,7 +56,7 @@ class WizardSceneTest {
         // 自定义组合不对应任一场景时回落全功能预选
         assertEquals(
             WizardScene.FULL,
-            WizardScene.fromNav(NavSettings(libraryEnabled = false)),
+            WizardScene.fromNav(NavSettings(libraryEnabled = true)),
         )
     }
 }
