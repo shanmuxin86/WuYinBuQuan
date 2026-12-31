@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.85"') && b.includes('?: 585000'), 'version 0.5.85');
-ok(s.includes('"0.5.85"') && s.includes('"fix265"'), 'server fix265');
+ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
+ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix265');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -52,7 +52,7 @@ ok(batchTest.includes('"200万人"') &&
 ok(dvm.includes('backfillTopicCoversAsync(') &&
   dvm.includes('已缓存同歌') &&
   dvm.includes('plugin.search(keyword)') &&
-  dvm.includes('take(12)') &&
+  dvm.includes('take(24)') &&
   dvm.includes('generation != detailGeneration'),
   'topic cover fallback async cached+search');
 
@@ -95,10 +95,10 @@ ok(batchTest.includes('windowBatchCommonKeepsCommonPlatformSlots') &&
 
 // 7 步调面板新布局：左三档右箭头重置+底部保存关闭
 ok(player.includes('左侧竖排步进三档') &&
-  player.includes('右侧竖排上箭头/下箭头/重置') &&
+  player.includes('右侧竖排上箭头/重置/下箭头') &&
   player.includes('最下面 √保存与 ×关闭') &&
   player.includes('偏移文字两行') &&
-  player.includes('fillMaxWidth(0.84f)') &&
+  player.includes('Modifier.width(104.dp)') &&
   player.includes('"歌词同步微调"'),
   'pace panel new layout');
 
@@ -109,7 +109,7 @@ ok(ds.includes('fun <T> windowIdentitiesCommon(') &&
   batchTest.includes('windowIdentitiesCommonFrontSingleCardsStillBatch'),
   'batch judgement full window identities');
 ok(!dvm.includes('(artist.isBlank() ||') &&
-  dvm.includes('严格歌名+歌手'),
+  dvm.includes('容错同歌判定'),
   'cover fallback strict title+artist equality');
 
 console.log('fix265-verify', n, 'ok');

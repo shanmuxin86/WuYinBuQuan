@@ -335,6 +335,10 @@ private fun AppNavContent(
     val syncNasState by container.syncManager.nasState.collectAsState()
     val serverCounts by container.syncManager.serverCounts
         .collectAsState()
+    val matchQueueItems by container.syncManager.matchQueue
+        .collectAsState()
+    val repairReport by container.syncManager.repairReport
+        .collectAsState()
     // fix76 Jellyfin/Navidrome 状态与自研服务端合并三态
     val jellyfinConfig by container.jellyfinManager.config
         .collectAsState()
@@ -374,6 +378,16 @@ private fun AppNavContent(
         mutableStateOf<Pair<String, List<String>>?>(null)
     }
     var karaokeFullscreen by rememberSaveable { mutableStateOf(false) }
+    // fix266 K歌会话守卫同步：全屏/伴奏播放期间
+    // 听歌后台事件不切走 K歌界面（同 MV 守卫）
+    LaunchedEffect(
+        karaokeFullscreen,
+        karaokeState.isPlayingAccompaniment,
+    ) {
+        container.playerViewModel.setKaraokeSessionActive(
+            karaokeFullscreen ||
+                karaokeState.isPlayingAccompaniment)
+    }
     // fix251 K歌来源：MV 详情/影院进返回 MV 详情，
     // 听歌/发现/底部页进返回听歌（从哪跳回哪）
     var karaokeReturnToMv by rememberSaveable { mutableStateOf(false) }
@@ -3640,6 +3654,8 @@ private fun AppNavContent(
                                 message = libraryMessage,
                                 lastSyncAt = serverConfig?.lastSyncAt,
                                 serverCounts = serverCounts,
+                                matchQueueItems = matchQueueItems,
+                                repairReport = repairReport,
                                 jellyfinConfig = jellyfinConfig,
                                 jellyfinBrowse = jellyfinBrowse,
                             ),
@@ -3665,6 +3681,11 @@ private fun AppNavContent(
                             onNasTabShown = {
                                 scope.launch {
                                     container.syncManager.refreshNasLibrary()
+                                    // fix266子项8定版 进 NAS 页
+                                    // 刷新计数与修复报告，
+                                    // 不一致弹是否修复记录
+                                    container.syncManager
+                                        .refreshServerCounts()
                                 }
                             },
                             tabRequest = libraryTabRequest,
@@ -3739,6 +3760,37 @@ private fun AppNavContent(
                                     libraryMessage = "正在同步全部（歌单/收藏/本地清单/NAS曲库/下载记录）…"
                                     libraryMessage = syncResultMessage(
                                         container.syncManager.syncNow())
+                                }
+                            },
+                            onRejectMatchQueueItem = { id ->
+                                scope.launch {
+                                    if (container.syncManager
+                                            .rejectMatchQueueItem(id)) {
+                                        libraryMessage =
+                                            "已保留为不同歌曲，本地数据不变"
+                                    }
+                                }
+                            },
+                            onRejectAllMatchQueue = {
+                                scope.launch {
+                                    var done = 0
+                                    matchQueueItems.forEach { item ->
+                                        if (container.syncManager
+                                                .rejectMatchQueueItem(
+                                                    item.id)) done++
+                                    }
+                                    libraryMessage =
+                                        "已保留 $done 条为不同歌曲，" +
+                                            "本地数据不变"
+                                }
+                            },
+                            onRepairSyncRecords = { dedupeIds ->
+                                scope.launch {
+                                    libraryMessage =
+                                        "正在按本地为准修复记录…"
+                                    libraryMessage = container
+                                        .syncManager
+                                        .repairSyncRecords(dedupeIds)
                                 }
                             },
                             onPauseAllDownloads = {
@@ -5812,9 +5864,15 @@ private fun syncResultMessage(result: SyncResult): String = when (result) {
             " · NAS曲库 ${result.breakdown.nasLibrary} 首" +
             " · 下载记录 ${result.breakdown.downloadRecords} 条" +
             "（上行 ${result.pushed} 条，下行合并 ${result.pulled} 条" +
-            (if (result.skipped > 0) "，跳过未知引用 ${result.skipped} 条" else "") +
-            (if (result.pendingMatches > 0)
-                "，${result.pendingMatches} 条待人工确认匹配" else "") +
+            (if (result.skippedDetail.isNotEmpty())
+                "，跳过：${result.skippedDetail}" else "") +
+            (if (result.matchQueuePending > 0)
+                "，待确认匹配 ${result.matchQueuePending} 条" +
+                    "（下方 NAS 卡可查看处理）"
+            else if (result.pendingMatches > 0 &&
+                result.matchQueuePending < 0)
+                "，${result.pendingMatches} 条待人工确认匹配"
+            else "") +
             "）"
     is SyncResult.Offline -> "NAS服务器已断开（本地功能不受影响）"
     is SyncResult.AuthFailed -> "认证失败：${result.reason}"

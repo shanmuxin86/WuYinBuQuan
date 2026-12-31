@@ -1686,9 +1686,12 @@ private fun LyricOffsetPanel(
             else "${stepMs / 1000.0}")
     }
     // fix265 新布局：标题完整单行（标题防折行）；偏移两行居中；
-    // 左侧竖排 0.5/1/5 秒、右侧竖排上箭头/下箭头/
-    // 重置；步进输入随面板宽度缩减；最下面 √保存
-    // 与 ×关闭。关闭后睡眠/步调双图标恢复贴边不变
+    // 左侧竖排 0.5s/1s/5s、右侧竖排上箭头/重置/
+    // 下箭头（fix266 重置居中）；胶囊收窄使该行宽
+    // 不超标题「歌词同步微调」宽度（行宽 104dp：
+    // 胶囊 52+间距 8+右列 44），步进输入跟随行宽
+    // 同宽缩窄；最下面 √保存与 ×关闭。关闭后
+    // 睡眠/步调双图标恢复贴边不变
     Column(
         modifier = Modifier.width(160.dp)
             .padding(start = 8.dp)
@@ -1741,18 +1744,19 @@ private fun LyricOffsetPanel(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            // fix266 行宽不超标题宽度，胶囊固定收窄
+            modifier = Modifier.width(104.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 左侧竖排步进三档（步进自绘胶囊显数字，
-            // 0.5秒/1秒/5秒完整显示）
+            // 0.5s/1s/5s 完整显示）
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.width(52.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf(500L to "0.5秒", 1_000L to "1秒",
-                    5_000L to "5秒").forEach { (ms, label) ->
+                listOf(500L to "0.5s", 1_000L to "1s",
+                    5_000L to "5s").forEach { (ms, label) ->
                     val selected = stepMs == ms
                     Box(
                         modifier = Modifier.fillMaxWidth()
@@ -1788,7 +1792,7 @@ private fun LyricOffsetPanel(
                     }
                 }
             }
-            // 右侧竖排上箭头/下箭头/重置
+            // 右侧竖排上箭头/重置/下箭头（重置居中）
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1803,6 +1807,14 @@ private fun LyricOffsetPanel(
                     buttonSize = 44.dp, iconSize = 26.dp,
                 )
                 ControlIconTipButton(
+                    iconRes = R.drawable.ic_lyric_reset,
+                    description = "重置为 0",
+                    onClick = onReset,
+                    enabled = hasLyric,
+                    tint = tokens.onSurfaceMuted,
+                    buttonSize = 44.dp, iconSize = 26.dp,
+                )
+                ControlIconTipButton(
                     iconRes = R.drawable.ic_lyric_down,
                     description = "歌词前进",
                     tipText = "歌词前进（提前显示）",
@@ -1811,18 +1823,10 @@ private fun LyricOffsetPanel(
                     tint = tokens.onSurface,
                     buttonSize = 44.dp, iconSize = 26.dp,
                 )
-                ControlIconTipButton(
-                    iconRes = R.drawable.ic_lyric_reset,
-                    description = "重置为 0",
-                    onClick = onReset,
-                    enabled = hasLyric,
-                    tint = tokens.onSurfaceMuted,
-                    buttonSize = 44.dp, iconSize = 26.dp,
-                )
             }
         }
         // fix253 步进秒数可输入自定义（0.1–30 秒）；
-        // fix265 宽度随面板自动缩减（占面板宽 84%）
+        // fix266 跟随上方行宽同宽（104dp）自动缩窄
         OutlinedTextField(
             value = stepText,
             onValueChange = { raw ->
@@ -1844,7 +1848,7 @@ private fun LyricOffsetPanel(
             suffix = { Text("秒", fontSize = 12.sp) },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(0.84f),
+            modifier = Modifier.width(104.dp),
         )
         // 最下面 √保存与 ×关闭
         Row(

@@ -1531,9 +1531,10 @@ fun MineScreen(
                             }
                     }
                     // fix264 专题封面自定义：详情三选/
-                    // 横幅来源三选（fix265 补随机动态）/
-                    // 横幅展示，默认自制固定图+专题封面图+
-                    // 方块缩略图
+                    // 横幅来源（fix265 补随机动态，
+                    // fix266 补首字封面四选且为默认）/
+                    // 横幅展示，默认自制固定图+首字封面+
+                    // 方块缩略图；详情与横幅独立设置
                     Text(
                         "专题封面",
                         fontSize = tokens.bodySize,
@@ -1541,7 +1542,9 @@ fun MineScreen(
                     )
                     Text(
                         "详情页标题封面默认每专题自制固定图" +
-                            "（不借第一首歌封面）；随机动态" +
+                            "（不借第一首歌封面）；横幅封面" +
+                            "默认专题标题首字，专题图/第一" +
+                            "首歌/随机动态可换；随机动态" +
                             "每次打开详情/横幅轮到时从歌曲" +
                             "列表随机同步一首歌封面；横幅选" +
                             "第一首歌/随机动态用上次打开专题" +
@@ -1569,6 +1572,11 @@ fun MineScreen(
                                 .TopicBannerCoverDisplay.entries
                                 .map { it.label }),
                     ).forEach { (label, selectedLabel, labels) ->
+                        // fix266 选项行换行自适应：标签+
+                        // 胶囊（横幅封面四选）同行放不下时胶囊区
+                        // FlowRow 自动换到下一行，随机
+                        // 动态不再被挤出屏幕外，六专题
+                        // 共用此设置一致
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment =
@@ -1584,6 +1592,15 @@ fun MineScreen(
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.width(72.dp),
                             )
+                            FlowRow(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(
+                                        tokens.chipSpacing),
+                                verticalArrangement =
+                                    Arrangement.spacedBy(
+                                        tokens.chipSpacing),
+                            ) {
                             labels.forEach { chipLabel ->
                                 FilterChip(
                                     selected =
@@ -1627,6 +1644,7 @@ fun MineScreen(
                                     },
                                     label = { Text(chipLabel) },
                                 )
+                            }
                             }
                         }
                     }
@@ -3675,6 +3693,18 @@ fun MineScreen(
                                 )
                             }
                         }
+                        // fix266子项8 待确认匹配入口提示
+                        nasCounts?.matchQueuePending
+                            ?.takeIf { it > 0 }?.let { pending ->
+                                Text(
+                                    "待确认匹配 $pending 条：" +
+                                        "到「我的」页 NAS 卡" +
+                                        "查看并保留为不同歌曲" +
+                                        "（本地数据为准不删歌）",
+                                    fontSize = tokens.captionSize,
+                                    color = tokens.onSurfaceMuted,
+                                )
+                            }
                         Row {
                             TextButton(onClick = onSyncNow) { Text("立即同步全部") }
                             TextButton(onClick = onDisconnectServer) { Text("断开连接") }
@@ -4563,12 +4593,26 @@ fun MineScreen(
                     verticalArrangement =
                         Arrangement.spacedBy(tokens.itemSpacing),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // fix266子项7 三类型完整一行或换行：
+                    // 旧 Row 在弹窗窄宽里把 Navidrome
+                    // 挤压成多行竖排；FlowRow 放不下整
+                    // 颗换行，标签不折行完整可见可点
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(6.dp),
+                        verticalArrangement =
+                            Arrangement.spacedBy(6.dp),
+                    ) {
                         NasServerKind.entries.forEach { k ->
                             FilterChip(
                                 selected = kind == k,
                                 onClick = { kind = k },
-                                label = { Text(k.label) },
+                                label = {
+                                    Text(
+                                        k.label, maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
                             )
                         }
                     }
@@ -4600,8 +4644,12 @@ fun MineScreen(
                             fontSize = tokens.captionSize,
                             color = tokens.onSurfaceMuted,
                         )
-                        Row(
+                        // fix266子项7 同类枚举：同弹窗转码
+                        // 三选同改 FlowRow+标签不折行
+                        FlowRow(
                             horizontalArrangement =
+                                Arrangement.spacedBy(6.dp),
+                            verticalArrangement =
                                 Arrangement.spacedBy(6.dp),
                         ) {
                             listOf(
@@ -4611,7 +4659,12 @@ fun MineScreen(
                                 FilterChip(
                                     selected = transcodeKbps == kbps,
                                     onClick = { transcodeKbps = kbps },
-                                    label = { Text(label) },
+                                    label = {
+                                        Text(
+                                            label, maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
                                 )
                             }
                         }

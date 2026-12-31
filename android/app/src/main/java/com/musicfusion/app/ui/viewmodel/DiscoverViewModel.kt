@@ -2213,8 +2213,10 @@ st.chartCommonNames.indexOf(it.pluginName)
                 tracks = logic.backfillCovers(
                     tracks,
                     titleOf = { it.title },
+                    // fix266 传全部歌手拼接分词匹配
+                    // （合作歌手拆名/合名格式互通）
                     artistOf = {
-                        it.artists.firstOrNull().orEmpty()
+                        it.artists.joinToString("/")
                     },
                     coverOf = { it.coverUrl },
                     withCover = { track, cover ->
@@ -2306,13 +2308,17 @@ st.chartCommonNames.indexOf(it.pluginName)
     }
 
     /**
-     * fix265 专题歌曲封面兜底：枚举专题列表全部缺
-     * 封面卡（抖音「海屿你」「一半一半」类），先用
-     * 已缓存同歌（搜索结果/最近/收藏/本地，同歌名+
-     * 歌手）补，仍缺的异步按「歌名 歌手」跨常用
-     * 插件搜索（去重上限 12 首、每首最多 4 插件、
-     * 单插件 8 秒超时、歌名+歌手归一全等才采纳），
-     * 补到即更新该卡，补不到保留首字占位。
+     * fix265 专题歌曲封面兜底，fix266 修通：旧口径
+     * 没补上的根因——①只取首歌手+归一全等，合作
+     * 歌手拆名/合名（马也_Crabbit vs 马也/Crabbit）
+     * 与全角标点（30年前，50年后）对不上；②缺封面
+     * 只取前 12 首串行搜，排后面的卡与歌手卡代表曲
+     * 轮不到；③关键词带全歌手串搜不到就放弃。
+     * 新口径：容错同歌判定（coverMatch）+歌手卡无
+     * 头像者代表曲优先+上限 24 首三路并发+关键词
+     * 变体（歌名+主歌手→只歌名）+热门歌手再以歌手
+     * 名搜其热门歌封面补头像。已缓存同歌先补，列表
+     * 先上屏不阻塞，补不到保留首字占位，
      * generation 守卫防切专题串图。
      */
     private suspend fun backfillTopicCoversAsync(
@@ -2320,114 +2326,190 @@ st.chartCommonNames.indexOf(it.pluginName)
         banner: com.musicfusion.app.ui.DiscoverBanner,
         plugins: List<LoadedPlugin>,
     ) {
-        fun norm(v: String) = v.lowercase()
-            .replace(Regex("[\\s\\p{Punct}]+"), "")
-        fun keyOf(title: String, artist: String) =
-            norm(title) + "|" + norm(artist)
+        val logic = com.musicfusion.app.ui
+            .DiscoverBannerLogic
         val detail = _state.value.detail ?: return
         if (detail.topicId != banner.id) return
-        val missing = detail.tracks
+        fun coverKey(title: String,
+            artists: List<String>) =
+            logic.coverTitleCore(title) + "|" +
+                logic.coverArtistTokens(artists)
+                    .sorted().joinToString(",")
+        val missingAll = detail.tracks
             .filter { it.coverUrl.isNullOrBlank() }
-            .distinctBy {
-                keyOf(it.title,
-                    it.artists.firstOrNull().orEmpty())
-            }.take(12)
-        if (missing.isEmpty()) return
-        // 已缓存同歌封面（搜索结果/最近/收藏/本地）
-        val cached = mutableMapOf<String, String>()
+            .distinctBy { coverKey(it.title, it.artists) }
+        if (missingAll.isEmpty()) return
+        // fix266 热门歌手无头像歌手（周杰伦只剩首字
+        // 占位类）代表曲排最前先补，歌手卡同步重算
+        val noAvatarArtists = detail.artistGroups
+            .filter { it.coverUrl.isNullOrBlank() }
+            .map { it.name }.toSet()
+        val missing = (missingAll.filter { track ->
+            track.artists.any { it in noAvatarArtists }
+        } + missingAll).distinctBy {
+            coverKey(it.title, it.artists)
+        }.take(24)
+        // 已缓存同歌封面（搜索结果/最近/收藏/本地，
+        // 全部歌手参与容错匹配）
+        data class CachedCover(
+            val title: String,
+            val artists: List<String>,
+            val cover: String,
+        )
+        val cached = mutableListOf<CachedCover>()
         _state.value.results.forEach { track ->
-            track.coverUrl?.takeIf { it.isNotBlank() }?.let {
-                cached.putIfAbsent(keyOf(track.title,
-                    track.artists.firstOrNull().orEmpty()), it)
-            }
+            track.coverUrl?.takeIf { it.isNotBlank() }
+                ?.let {
+                    cached += CachedCover(
+                        track.title, track.artists, it)
+                }
         }
         listOf(_state.value.recentTracks,
             _state.value.favoriteTracks,
-            _state.value.localTracks).flatten().forEach { row ->
-            val cover = row.coverUrl
-                ?.takeIf { it.isNotBlank() } ?: return@forEach
-            val artist = runCatching {
-                JSONArray(row.artistsJson).optString(0)
-            }.getOrDefault("")
-            cached.putIfAbsent(keyOf(row.title, artist), cover)
-        }
-        fun applyCovers(found: Map<String, String>) {
-            if (found.isEmpty() ||
-                generation != detailGeneration) return
+            _state.value.localTracks).flatten()
+            .forEach { row ->
+                val cover = row.coverUrl
+                    ?.takeIf { it.isNotBlank() }
+                    ?: return@forEach
+                val artists = runCatching {
+                    val arr = JSONArray(row.artistsJson)
+                    (0 until arr.length()).map {
+                        arr.optString(it)
+                    }.filter { it.isNotBlank() }
+                }.getOrDefault(emptyList())
+                cached += CachedCover(
+                    row.title, artists, cover)
+            }
+        fun applyCover(
+            title: String, artists: List<String>,
+            cover: String,
+        ) {
+            if (generation != detailGeneration) return
             _state.update { state ->
                 val d = state.detail ?: return@update state
                 if (d.topicId != banner.id) {
                     return@update state
                 }
                 val tracks = d.tracks.map { track ->
-                    if (!track.coverUrl.isNullOrBlank()) track
-                    else found[keyOf(track.title,
-                        track.artists.firstOrNull()
-                            .orEmpty())]
-                        ?.let { track.copy(coverUrl = it) }
-                        ?: track
+                    if (!track.coverUrl.isNullOrBlank()) {
+                        track
+                    } else if (logic.coverMatch(
+                            track.title, track.artists,
+                            title, artists)) {
+                        track.copy(coverUrl = cover)
+                    } else track
                 }
                 val groups = if (d.artistGroups.isEmpty()) {
                     d.artistGroups
                 } else {
-                    com.musicfusion.app.ui
-                        .DiscoverBannerLogic.artistGroups(
-                            tracks,
-                            artistOf = {
-                                it.artists.firstOrNull()
-                                    .orEmpty()
-                            },
-                            coverOf = { it.coverUrl },
-                        )
+                    logic.artistGroups(
+                        tracks,
+                        artistOf = {
+                            it.artists.firstOrNull()
+                                .orEmpty()
+                        },
+                        coverOf = { it.coverUrl },
+                    )
                 }
                 state.copy(detail = d.copy(
                     tracks = tracks, artistGroups = groups))
             }
         }
-        val fromCache = missing.mapNotNull { track ->
-            val key = keyOf(track.title,
-                track.artists.firstOrNull().orEmpty())
-            cached[key]?.let { key to it }
-        }.toMap()
-        applyCovers(fromCache)
-        val remaining = missing.filter {
-            keyOf(it.title,
-                it.artists.firstOrNull().orEmpty()) !in
-                fromCache
+        val remaining = missing.filter { track ->
+            val hit = cached.firstOrNull {
+                logic.coverMatch(
+                    track.title, track.artists,
+                    it.title, it.artists)
+            }
+            if (hit != null) {
+                applyCover(track.title, track.artists,
+                    hit.cover)
+                false
+            } else true
         }
         if (remaining.isEmpty() || plugins.isEmpty()) return
-        val searchPlugins = plugins.take(4)
-        for (track in remaining) {
-            if (generation != detailGeneration) return
-            val artist = track.artists.firstOrNull().orEmpty()
-            val keyword = (track.title + " " + artist).trim()
-            val found = coroutineScope {
-                searchPlugins.map { plugin ->
-                    async {
-                        withTimeoutOrNull(8_000) {
-                            runCatching {
-                                plugin.search(keyword)
-                            }.getOrNull()
-                        }?.tracks.orEmpty().firstOrNull {
-                            !it.coverUrl.isNullOrBlank() &&
-                                norm(it.title) ==
-                                    norm(track.title) &&
-                                // fix265小修 严格歌名+歌手
-                                // 全等：歌手为空不只按歌名
-                                // 采纳封面（审查 B）
-                                it.artists.any { a ->
-                                    norm(a) == norm(artist)
-                                }
-                        }?.coverUrl
-                    }
-                }.awaitAll().firstOrNull {
-                    !it.isNullOrBlank()
+        val searchPlugins = plugins.take(6)
+        suspend fun searchCover(
+            keyword: String,
+            accept: (PluginTrack) -> Boolean,
+        ): String? = coroutineScope {
+            searchPlugins.map { plugin ->
+                async {
+                    withTimeoutOrNull(8_000) {
+                        runCatching {
+                            plugin.search(keyword)
+                        }.getOrNull()
+                    }?.tracks.orEmpty().firstOrNull {
+                        !it.coverUrl.isNullOrBlank() &&
+                            accept(it)
+                    }?.coverUrl
                 }
+            }.awaitAll().firstOrNull {
+                !it.isNullOrBlank()
             }
-            found?.takeIf { it.isNotBlank() }?.let { cover ->
-                applyCovers(mapOf(
-                    keyOf(track.title, artist) to cover))
-            }
+        }
+        // fix266 三路并发补图不拖首屏，单卡关键词
+        // 变体逐级降级，歌手卡代表曲最后以歌手名
+        // 搜其热门歌封面补头像
+        val gate = Semaphore(3)
+        coroutineScope {
+            remaining.map { track ->
+                async {
+                    gate.withPermit {
+                        if (generation !=
+                            detailGeneration) {
+                            return@withPermit
+                        }
+                        val primaryArtist = track.artists
+                            .firstOrNull().orEmpty()
+                            .split(
+                                Regex("[/、,，&＆+；;|_]+"))
+                            .firstOrNull()?.trim()
+                            .orEmpty()
+                        val keywords = listOf(
+                            (track.title + " " +
+                                primaryArtist).trim(),
+                            track.title.trim(),
+                        ).distinct()
+                            .filter { it.isNotEmpty() }
+                        var found: String? = null
+                        for (keyword in keywords) {
+                            found = searchCover(keyword) {
+                                logic.coverMatch(
+                                    track.title,
+                                    track.artists,
+                                    it.title, it.artists)
+                            }
+                            if (!found.isNullOrBlank()) {
+                                break
+                            }
+                        }
+                        if (found.isNullOrBlank() &&
+                            track.artists.any {
+                                it in noAvatarArtists
+                            } && primaryArtist
+                                .isNotEmpty()) {
+                            found = searchCover(
+                                primaryArtist) { hit ->
+                                // fix266审查小修 与
+                                // coverMatch 同口径：单字
+                                // 歌手整组全等可补头像
+                                logic.coverArtistOverlap(
+                                    logic.coverArtistTokens(
+                                        hit.artists),
+                                    logic.coverArtistTokens(
+                                        track.artists))
+                            }
+                        }
+                        found?.takeIf { it.isNotBlank() }
+                            ?.let { cover ->
+                                applyCover(
+                                    track.title,
+                                    track.artists, cover)
+                            }
+                    }
+                }
+            }.awaitAll()
         }
     }
 

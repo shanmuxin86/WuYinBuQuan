@@ -123,4 +123,29 @@ class ModeReturnLogicTest {
         assertFalse(ArtistMatchLogic.isAccompanimentOnly(
             "平安夜（伴奏）", null, "平安夜（伴奏）", null))
     }
+
+    @Test
+    fun `MV和K歌会话守卫听歌事件不切走`() {
+        // fix266 MV 加载/详情/影院期间听歌后台
+        // 事件（试听跳歌等）不许重置界面
+        for (mode in listOf(
+            MvMode.MV_LOADING, MvMode.MV_DETAIL,
+            MvMode.MV_THEATRE)) {
+            assertFalse(ModeReturnLogic
+                .songEventMayResetSurface(
+                    mode, karaokeSessionActive = false))
+        }
+        // K歌会话同理（即使 MV 态为 AUDIO）
+        assertFalse(ModeReturnLogic
+            .songEventMayResetSurface(
+                MvMode.AUDIO, karaokeSessionActive = true))
+        // 纯听歌/动态背景保持旧口径可重置
+        assertTrue(ModeReturnLogic
+            .songEventMayResetSurface(
+                MvMode.AUDIO, karaokeSessionActive = false))
+        assertTrue(ModeReturnLogic
+            .songEventMayResetSurface(
+                MvMode.MV_BACKGROUND,
+                karaokeSessionActive = false))
+    }
 }

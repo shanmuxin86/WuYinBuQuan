@@ -1058,6 +1058,23 @@ class PlaybackQueue(
         refreshPhoneMusicRoute()
     }
 
+    /**
+     * fix266 MV/K歌会话接管时挂起听歌队列：不但停
+     * 播放器，还取消在途取链并自增 generation 作废
+     * 迟到结果——旧 pause 只停播放器，冷启动在途
+     * 取链（版权试听）失败后自动跳歌回调抢占 MV
+     * 会话切回听歌。回听歌点播放走 togglePlay
+     * 无媒体项重新取链/有媒体项续播，不丢队列。
+     */
+    fun pauseAndCancelPending() {
+        generation++
+        playJob?.cancel()
+        playJob = null
+        player.pause()
+        persistPlaybackState()
+        refreshPhoneMusicRoute()
+    }
+
     fun togglePlay() {
         if (player.isPlaying) {
             player.pause()

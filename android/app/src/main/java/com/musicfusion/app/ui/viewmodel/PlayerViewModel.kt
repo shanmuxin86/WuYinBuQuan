@@ -569,6 +569,13 @@ class PlayerViewModel(
         }
         current = track
         currentBadge = badge
+        // fix266 MV/K歌会话守卫：听歌后台起播（试听
+        // 跳歌/自动下一首）只后台记当前曲并挂起队列，
+        // 不清 MV、不覆盖 MV/K歌界面标题与播放态
+        if (!songEventMayResetSurface()) {
+            queue.pauseAndCancelPending()
+            return
+        }
         // 切歌候选失效：关多候选弹层并取消在途搜索/取链
         closeMvPicker()
         closeLyricPicker()
@@ -788,6 +795,23 @@ class PlayerViewModel(
     /** fix189 MV直播（发现/频道/相关推荐直达）无当前歌曲上下文：
      * current 是上一首或 null，切听歌/K歌不得按旧歌处理。 */
     private var mvDirect = false
+    /** fix266 K歌会话守卫标记（AppNav 同步全屏/
+     * 伴奏态）：K歌期间听歌后台事件不切走界面。 */
+    private var karaokeSessionActive = false
+
+    fun setKaraokeSessionActive(active: Boolean) {
+        if (karaokeSessionActive == active) return
+        karaokeSessionActive = active
+        // 进 K歌即挂起听歌队列在途取链，防试听
+        // 跳歌等后台事件抢占 K歌会话
+        if (active) queue.pauseAndCancelPending()
+    }
+
+    /** fix266 听歌事件可否重置当前面（MV/K歌守卫）。 */
+    private fun songEventMayResetSurface(): Boolean =
+        ModeReturnLogic.songEventMayResetSurface(
+            _state.value.mvState.mode,
+            karaokeSessionActive)
     /** fix254 保留 MV：切听歌/K歌时暂停待命不销毁详情/
      * 队列/位置，再切 MV 直接回详情继续播不重新搜索；
      * 切新歌歌名不一致即清（resetMvForNewTrack）。 */
@@ -1897,6 +1921,11 @@ class PlayerViewModel(
      * 暂停，用户问为什么这样设计）。伴奏由调用方先停。
      */
     fun resumeAfterKaraoke(returnToMv: Boolean) {
+        // fix266审查B3 用户意图优先：回听歌续播入口
+        // 同步清 K歌守卫，不等 AppNav LaunchedEffect
+        // 异步同步——否则续播触发的听歌事件被守卫
+        // pauseAndCancelPending 自增 generation 作废
+        karaokeSessionActive = false
         // fix255 返回崩溃硬化：先把媒体会话切回歌曲/MV
         // （不残留 K歌会话包装器抢播放），恢复全程兜底
         // 明示不崩进程
@@ -2316,7 +2345,10 @@ class PlayerViewModel(
         clearRetainedMv()
         mvDirect = true
         clearLyricForMvDirect()
-        queue.pause()
+        // fix266 挂起听歌队列并取消在途取链：旧
+        // pause 只停播放器，冷启动在途试听取链失败
+        // 自动跳歌会抢占 MV 会话切回听歌
+        queue.pauseAndCancelPending()
         // fix235 exitMv 会清 mvDirect，直播接管须恢复，
         // 否则歌词匹配/桌面歌词补匹配全被 !mvDirect 判死
         if (_state.value.mvState.mode != MvMode.AUDIO)
@@ -2365,7 +2397,8 @@ class PlayerViewModel(
         val player = mvPlayer ?: return
         // fix219 直播 MV 接管先停旧音频：旧口径 hasAudioTrack=false
         // 判 SONG_AUDIO，上一首继续出声、MV 静音被卡住
-        queue.pause()
+        // fix266 同 beginMvDetailLoading 取消在途取链
+        queue.pauseAndCancelPending()
         mvDirect = true // fix189 直播无当前歌曲上下文
         takeoverFromRadio()
         closeMvPicker()
@@ -2624,6 +2657,12 @@ class PlayerViewModel(
         rawTracks: List<MergedTrackUi>, startIndex: Int,
         order: PlayOrder? = null,
     ) {
+        // fix266审查B3 用户意图优先：主动点歌入口
+        // 同步清 K歌守卫，不等 AppNav LaunchedEffect
+        // 异步同步——否则 setQueue 触发的 onTrack-
+        // Loading 被守卫 pauseAndCancelPending 自增
+        // generation 作废本次取链（点歌没反应）
+        karaokeSessionActive = false
         takeoverFromRadio()
         // fix100 本地来源优先：乐观 UI 与队列同序，本地点播
         // 副标题即显示本地音乐、不显示取链文案
@@ -2693,6 +2732,17 @@ class PlayerViewModel(
         }
         closeLyricPicker()
         closeCoverPicker()
+        // fix266 MV/K歌会话守卫：听歌后台切歌（版权
+        // 试听自动跳下一首等）不重置 MV 面、不覆盖
+        // 界面标题，只后台记曲并挂起队列在途取链；
+        // 用户主动点歌 playQueue 已先行重置 MV，
+        // 不进此分支
+        if (!songEventMayResetSurface()) {
+            current = track
+            currentBadge = track.sources.firstOrNull()
+            queue.pauseAndCancelPending()
+            return
+        }
         resetMvForNewTrack(track.title)
         if (current === track && _state.value.isLoading) {
             // fix195 取链阶段即触发歌词加载，不等起播

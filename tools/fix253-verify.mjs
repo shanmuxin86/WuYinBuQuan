@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.85"') && b.includes('?: 585000'), 'version 0.5.85');
-ok(s.includes('"0.5.85"') && s.includes('"fix265"'), 'server fix261');
+ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
+ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -47,7 +47,7 @@ ok(mine.includes('已可用主功能：文字/语音搜索、听歌、识曲、�
 // 3 微调步进数字+输入
 const ps = r('android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt');
 ok(ps.includes('步进自绘胶囊显数字') &&
-   ps.includes('500L to "0.5秒"') &&
+   ps.includes('500L to "0.5s"') &&
    ps.includes('步进秒数可输入自定义') &&
    ps.includes('KeyboardType.Decimal'),
    'lyric step numbers + input');
@@ -93,7 +93,8 @@ ok(pal.includes('舞台未唱色低饱和') &&
    !pal.includes('lerp(mid, lyric, 0.55f)'),
    'stage unsung desaturated fix253 small');
 ok(favLogic.includes('remoteUpdatedAt') &&
-   favLogic.includes('shouldApplyRemoteDeletion') &&
+   favLogic.includes('remoteDeletionKeepsLocal') &&
+   sync.includes('KEY_FAVORITE_REVIVE') &&
    sync.includes('favoriteTombstones.remove(recordingId)') &&
    favTest.includes('墓碑时间比较重新收藏复活'),
    'favorite tombstone time compare revival');

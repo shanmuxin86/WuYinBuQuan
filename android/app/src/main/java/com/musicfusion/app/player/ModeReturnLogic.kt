@@ -53,6 +53,27 @@ object ModeReturnLogic {
         return route to stack.dropLast(1)
     }
 
+    /**
+     * fix266 会话守卫【高风险模式路由】：MV 前台
+     * 会话（加载/详情/影院）或 K歌会话期间，听歌
+     * 侧后台事件（版权试听自动跳歌/取链失败跳歌/
+     * 曲终自动下一首的 onTrackLoading/onTrackChanged）
+     * 不许切走界面/模式——只许后台更新听歌状态。
+     * 根因：冷启动首次进 MV 时听歌队列在途取链未
+     * 取消（queue.pause 只停播放器），试听失败自动
+     * 跳歌回调无条件 resetMvForNewTrack 把 MV 打回
+     * AUDIO，画面自动跳听歌。动态背景是听歌面，
+     * 切歌清背景保持旧口径不守卫。用户主动点歌
+     * playQueue 先行重置 MV，不经此守卫。
+     */
+    fun songEventMayResetSurface(
+        mvMode: MvMode,
+        karaokeSessionActive: Boolean,
+    ): Boolean = !karaokeSessionActive &&
+        mvMode != MvMode.MV_LOADING &&
+        mvMode != MvMode.MV_DETAIL &&
+        mvMode != MvMode.MV_THEATRE
+
     /** 保留 MV 可否直接恢复：同歌名（归一后）才恢复。 */
     fun canRestoreRetainedMv(
         retainedTitle: String?,

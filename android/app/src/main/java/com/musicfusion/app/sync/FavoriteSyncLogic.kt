@@ -41,17 +41,16 @@ object FavoriteSyncLogic {
     }
 
     /**
-     * 下行删除信封是否应删本地（fix253 小修 时间比较）：
-     * 本地无收藏照常应用（记墓碑防残留复活）；本地收藏
-     * 创建时刻严格新于删除时刻的是删除后重新收藏，
-     * 旧删除信封不许把它删掉。
+     * fix266子项8 本地为准：下行删除信封不得删减
+     * 本机现存收藏（服务器重建/合并折叠产生的墓碑
+     * 曾把本地收藏挡在上行外、两端永远差 1 首）。
+     * 本地无收藏时照常记墓碑防残留复活——本机取消
+     * 收藏不复活的冻结行为不变；本地有时保留并
+     * 标记待复活上行，服务器向本地对齐。
      */
-    fun shouldApplyRemoteDeletion(
-        localCreatedAt: String?,
-        remoteDeletedAt: String,
-    ): Boolean =
-        localCreatedAt == null ||
-            !isAfter(localCreatedAt, remoteDeletedAt)
+    fun remoteDeletionKeepsLocal(
+        localPresent: Boolean,
+    ): Boolean = localPresent
 
     /** ISO 时刻比较：能解析按 Instant，否则按字符串序。 */
     fun isAfter(a: String, b: String): Boolean {

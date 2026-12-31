@@ -51,13 +51,11 @@ class FavoriteSyncLogicTest {
             "b", tombstones, "2026-12-30T09:00:00Z"))
         assertTrue(FavoriteSyncLogic.shouldApplyRemote(
             "b", tombstones, "2026-12-30T10:00:00Z"))
-        // 旧删除信封不删删除后重新收藏的本地行；
-        // 本地无收藏/收藏旧于删除时刻照常应用删除
-        assertFalse(FavoriteSyncLogic.shouldApplyRemoteDeletion(
-            "2026-12-30T10:00:00Z", "2026-12-30T09:00:00Z"))
-        assertTrue(FavoriteSyncLogic.shouldApplyRemoteDeletion(
-            null, "2026-12-30T09:00:00Z"))
-        assertTrue(FavoriteSyncLogic.shouldApplyRemoteDeletion(
-            "2026-12-30T08:00:00Z", "2026-12-30T09:00:00Z"))
+        // fix266子项8 本地为准：下行删除不删本地
+        // 现存收藏，本地无收藏照常记墓碑防复活
+        assertTrue(FavoriteSyncLogic
+            .remoteDeletionKeepsLocal(localPresent = true))
+        assertFalse(FavoriteSyncLogic
+            .remoteDeletionKeepsLocal(localPresent = false))
     }
 }

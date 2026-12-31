@@ -2486,7 +2486,18 @@ function ensureClientDownloadRecords(): void {
     PRIMARY KEY (user_id, id))`);
 }
 
-function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: number } {
+// fix266子项8 本地为准：收藏/下载全量上行补齐服务器，
+// 下行不删减本地；待确认与跳过拆分报数不再混成一个数
+interface SyncPushResult {
+  pendingMatches: number;
+  matchQueuePending: number;
+  mergedRecordings: number;
+  syncSkipped: Record<string, number>;
+  // fix266子项8定版 修复明细：哪首被模糊合并/被跳过
+  mergedDetails: Array<Record<string, unknown>>;
+  skippedDetails: Array<Record<string, unknown>>;
+}
+function applySyncPush(body: JsonRecord, userId: string): SyncPushResult {
   const arrays: Record<string, unknown[]> = {};
   for (const key of ["recordings", "sources", "playlists", "favorites", "history", "downloadRecords"]) {
     const value = body[key];
@@ -2495,6 +2506,34 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
     else throw httpError(400, "bad_request", `${key} must be an array`);
   }
   let pendingMatches = 0;
+  let mergedRecordings = 0;
+  const syncSkipped: Record<string, number> = {
+    recordings: 0, sources: 0, playlistItems: 0,
+    favorites: 0, history: 0, downloads: 0,
+  };
+  const mergedDetails: Array<Record<string, unknown>> = [];
+  const skippedDetails: Array<Record<string, unknown>> = [];
+  const noteSkipped = (
+    kind: string, id: string, title: string, reason: string,
+  ) => {
+    if (skippedDetails.length < 100) {
+      skippedDetails.push({ kind, id, title, reason });
+    }
+  };
+  // fix266子项8 本地为准独立落库；ISRC/指纹精确
+  // 同源仍合并（见下 batchRecordingIds 模糊口径）
+  // fix266复核阻断2 本批本地 recording id 集：同批
+  // distinct 本地歌不模糊折叠（旧口径只挡双收藏，
+  // 本地A未收藏先落库、本地B已收藏同歌被折叠进A，
+  // 顺序依赖致收藏少1）；模糊合并只许 candidate
+  // 不在本批（跨端既有歌），ISRC/指纹精确合并与
+  // plugin-match 既有口径不破
+  const batchRecordingIds = new Set<string>();
+  for (const raw of arrays.recordings) {
+    const env = normalizeEnvelope(raw);
+    const rid = env ? strOrNull(env.entity.id) : null;
+    if (rid) batchRecordingIds.add(rid);
+  }
   const idMap = new Map<string, string>(); // 客户端 recording id → 服务端 id（ISRC/模糊合并时不同）
   const resolveRecordingId = (id: string): string | null => {
     const mapped = idMap.get(id);
@@ -2512,6 +2551,7 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
       const clientId = entity ? strOrNull(entity.id) : null;
       if (!env || !entity || !clientId) {
         pendingMatches++;
+        syncSkipped.recordings++;
         continue;
       }
       let match = db.prepare("SELECT * FROM recordings WHERE id = ?").get(clientId) as
@@ -2543,7 +2583,7 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
         durationDiff: number;
       }
       const lowCandidates: LowCandidate[] = [];
-      if (!match && strOrNull(entity.title)) {
+      if (!match && !env.deleted && strOrNull(entity.title)) {
         const incoming = {
           title: String(entity.title),
           artists: strArray(entity.artists),
@@ -2580,6 +2620,13 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
           });
           if (reasons === null) continue;
           if (reasons.length === 0) {
+            // fix266复核阻断2 candidate 在本批=本地
+            // distinct 歌（收藏与否、先后顺序无关）
+            // 不模糊折叠；candidate 不在本批=跨端
+            // 既有歌才合并（子项8 双收藏口径含在内）
+            if (batchRecordingIds.has(String(candidate.id))) {
+              continue;
+            }
             match = candidate; // high：自动合并，先前 low 候选作废
             break;
           }
@@ -2595,11 +2642,23 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
         if (match) lowCandidates.length = 0;
       }
       const title = strOrNull(entity.title) ?? (match ? String(match.title) : "");
-      if (!match && !title) {
-        pendingMatches++;
+      if (!match && env.deleted) {
+        // fix266子项8 服务器重建后本地合并/删除墓碑
+        // 指向不存在的 recording=已删，无操作不计
+        // 待确认（旧口径每同步一次虚增一条）
         continue;
       }
       if (match) {
+        if (String(match.id) !== clientId) {
+          mergedRecordings++;
+          if (mergedDetails.length < 100) {
+            mergedDetails.push({
+              clientId, serverId: String(match.id),
+              title, artists: strArray(entity.artists),
+              reason: "fuzzy_or_exact_merge",
+            });
+          }
+        }
         idMap.set(clientId, String(match.id));
         if (env.updatedAt > String(match.updated_at)) {
           const pick = (key: string, column: string): unknown =>
@@ -2712,12 +2771,19 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
         entity && strOrNull(entity.recordingId)
           ? resolveRecordingId(String(entity.recordingId))
           : null;
+      if (env?.deleted && sourceId) {
+        db.prepare("UPDATE sources SET deleted = 1, sync_seq = ? WHERE id = ? AND deleted = 0")
+          .run(nextSyncSeq(), sourceId);
+        continue;
+      }
       if (!env || !entity || !sourceId || !kind || !SOURCE_KINDS.has(kind) || !locator) {
         pendingMatches++;
+        syncSkipped.sources++;
         continue;
       }
       if (!recordingId) {
         pendingMatches++;
+        syncSkipped.sources++;
         continue;
       }
       const availability = ["available", "unavailable", "unknown"].includes(
@@ -2738,6 +2804,7 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
             .get(kind, locator, String(match.id)) as Row | undefined;
           if (collision) {
             pendingMatches++;
+            syncSkipped.sources++;
             continue;
           }
           db.prepare(
@@ -2791,6 +2858,7 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
       const playlistId = entity ? strOrNull(entity.id) : null;
       if (!env || !entity || !playlistId) {
         pendingMatches++;
+        syncSkipped.playlistItems++;
         continue;
       }
       const ownerId = strOrNull(entity.ownerId) ?? userId;
@@ -2851,6 +2919,7 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
           const resolved = resolveRecordingId(memberId);
           if (!resolved) {
             pendingMatches++;
+            syncSkipped.playlistItems++;
             continue;
           }
           if (existingItems.has(resolved)) continue;
@@ -2870,7 +2939,17 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
 
     // ---- Favorites ----
     ensureUser(userId);
-    for (const raw of arrays.favorites) {
+    // fix266子项8 墓碑先处理、存活后处理：本地合并
+    // 折叠时同一服务器 id 可能同时收到他条墓碑与
+    // 本条存活收藏，本地现存收藏为准不得被墓碑
+    // 挡在上行外（服务器少 1 首永远不一致根因）
+    const favoriteEnvelopes = [...arrays.favorites].sort((a, b) => {
+      const da = isRecord(a) && a.deleted === true ? 0 : 1;
+      const dbv = isRecord(b) && b.deleted === true ? 0 : 1;
+      return da - dbv;
+    });
+    const tombstonedFavoriteIds = new Set<string>();
+    for (const raw of favoriteEnvelopes) {
       const env = normalizeEnvelope(raw);
       const entity = env?.entity;
       const recordingId =
@@ -2879,12 +2958,22 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
           : null;
       if (!env || !entity || !strOrNull(entity.recordingId)) {
         pendingMatches++;
+        syncSkipped.favorites++;
         continue;
       }
       if (!recordingId) {
-        pendingMatches++;
+        // 墓碑指向服务器不存在的歌=已删无操作；
+        // 存活收藏引用未知才计跳过明示
+        if (!env.deleted) {
+          pendingMatches++;
+          syncSkipped.favorites++;
+          noteSkipped("favorites",
+            String(entity.recordingId), "",
+            "unknown_recording");
+        }
         continue;
       }
+      if (env.deleted) tombstonedFavoriteIds.add(recordingId);
       const match = db
         .prepare("SELECT * FROM favorites WHERE user_id = ? AND recording_id = ?")
         .get(userId, recordingId) as Row | undefined;
@@ -2894,11 +2983,19 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
           `INSERT INTO favorites (user_id, recording_id, created_at, updated_at, deleted, version, sync_seq)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
         ).run(userId, recordingId, createdAt, env.updatedAt, env.deleted ? 1 : 0, env.version, nextSyncSeq());
-      } else if (env.updatedAt > String(match.updated_at ?? match.created_at)) {
+      } else if (
+        env.updatedAt > String(match.updated_at ?? match.created_at) ||
+        // 同批墓碑后到存活：本地现存为准强制复活，
+        // 不被墓碑时刻新于收藏时刻的 LWW 挡下
+        (!env.deleted && tombstonedFavoriteIds.has(recordingId))
+      ) {
+        const updatedAt = env.updatedAt > String(match.updated_at ?? match.created_at)
+          ? env.updatedAt
+          : String(match.updated_at ?? match.created_at);
         db.prepare(
           `UPDATE favorites SET deleted = ?, version = ?, updated_at = ?, sync_seq = ?
            WHERE user_id = ? AND recording_id = ?`,
-        ).run(env.deleted ? 1 : 0, env.version, env.updatedAt, nextSyncSeq(), userId, recordingId);
+        ).run(env.deleted ? 1 : 0, env.version, updatedAt, nextSyncSeq(), userId, recordingId);
       }
     }
 
@@ -2911,12 +3008,20 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
         entity && strOrNull(entity.recordingId)
           ? resolveRecordingId(String(entity.recordingId))
           : null;
+      if (env?.deleted && historyId) {
+        db.prepare(
+          "UPDATE play_history SET deleted = 1, sync_seq = ? WHERE id = ? AND deleted = 0",
+        ).run(nextSyncSeq(), historyId);
+        continue;
+      }
       if (!env || !entity || !historyId || !strOrNull(entity.recordingId)) {
         pendingMatches++;
+        syncSkipped.history++;
         continue;
       }
       if (!recordingId) {
         pendingMatches++;
+        syncSkipped.history++;
         continue;
       }
       const playedAt = isoOr(entity.playedAt, env.updatedAt);
@@ -2981,10 +3086,17 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
       "DELETE FROM client_download_records WHERE user_id = ? AND id LIKE 'sync:%'",
     ).run(userId);
     for (const raw of arrays.downloadRecords) {
-      if (!isRecord(raw)) { pendingMatches++; continue; }
+      if (!isRecord(raw)) {
+        pendingMatches++; syncSkipped.downloads++; continue;
+      }
       const recordId = strOrNull(raw.id);
-      const title = strOrNull(raw.title);
-      if (!recordId || !title) { pendingMatches++; continue; }
+      // fix266复核 空标题下载记录照常落库（同空标题
+      // recording 口径），跳过会让修复报告永远报
+      // 缺失成死循环；无 id 才是不合规
+      const title = strOrNull(raw.title) ?? "";
+      if (!recordId) {
+        pendingMatches++; syncSkipped.downloads++; continue;
+      }
       // 他机镜像行绝不再入库，防 sync:sync: 增殖
       if (recordId.startsWith("sync:")) continue;
       db.prepare(
@@ -3028,7 +3140,19 @@ function applySyncPush(body: JsonRecord, userId: string): { pendingMatches: numb
     db.exec("ROLLBACK");
     throw err;
   }
-  return { pendingMatches };
+  // fix266子项8 待确认=match_queue 真实 pending 数
+  // （可查看/处理），与本批跳过引用拆分报数
+  const queueRow = db.prepare(
+    "SELECT COUNT(*) AS n FROM match_queue WHERE status = 'pending'",
+  ).get() as Row | undefined;
+  return {
+    pendingMatches,
+    matchQueuePending: Number(queueRow?.n ?? 0),
+    mergedRecordings,
+    syncSkipped,
+    mergedDetails,
+    skippedDetails,
+  };
 }
 
 function syncPull(cursor: number, pendingMatches: number, userId?: string): JsonRecord {
@@ -6184,9 +6308,12 @@ const server = createServer((req, res) => {
         if (!userId) return;
         const body = await readJsonBody(req, 10 * 1024 * 1024);
         if (!isRecord(body)) throw httpError(400, "bad_request", "body must be an object");
-        const { pendingMatches } = applySyncPush(body, userId);
+        const pushResult = applySyncPush(body, userId);
         // serverCursor 仅表示服务端当前序号，客户端不应据此跳过 pull（会漏他人变更）
-        sendJson(res, 200, { ok: true, pendingMatches, serverCursor: String(syncSeqCounter) });
+        sendJson(res, 200, {
+          ok: true, ...pushResult,
+          serverCursor: String(syncSeqCounter),
+        });
         return;
       }
 
@@ -6218,15 +6345,133 @@ const server = createServer((req, res) => {
           nasFileCount: cnt(
             "SELECT COUNT(DISTINCT recording_id) AS n FROM sources " +
             "WHERE kind = 'nas_file' AND deleted = 0"),
-          // fix246 下载记录数：客户端上报记录 + 服务器任务
-          downloadRecordCount:
-            cnt("SELECT COUNT(*) AS n FROM client_download_records " +
-              "WHERE user_id = ?", countsUserId) +
-            cnt("SELECT COUNT(*) AS n FROM download_tasks " +
-              "WHERE id NOT IN (SELECT id FROM " +
-              "client_download_tombstones WHERE user_id = ?)",
-              countsUserId),
+          // fix266子项8 下载记录数与本机同口径：客户端
+          // 上报记录（含 NAS 镜像记录）与服务器任务按
+          // id 并集去重，墓碑排除；服务器重建任务丢失
+          // 后靠本机记录上行补齐，不双计不漏计
+          downloadRecordCount: cnt(
+            "SELECT COUNT(*) AS n FROM (" +
+            "SELECT id FROM client_download_records " +
+            "WHERE user_id = ? AND id NOT LIKE 'sync:%' " +
+            "UNION SELECT id FROM download_tasks " +
+            "WHERE id NOT IN (SELECT id FROM " +
+            "client_download_tombstones WHERE user_id = ?))",
+            countsUserId, countsUserId),
+          // fix266子项8 待确认匹配真实队列数（可处理）
+          matchQueuePending: cnt(
+            "SELECT COUNT(*) AS n FROM match_queue " +
+            "WHERE status = 'pending'"),
         });
+        return;
+      }
+
+      // fix266子项8定版 修复报告明细：服务器收藏/
+      // 下载记录逐条 id+歌名，客户端与本地逐条比对
+      // 定位哪首缺失/重复/任务丢失，不只报总数
+      if (path === "/api/sync/repair-report" && method === "GET") {
+        const reportUserId = requireAuth(req, res);
+        if (!reportUserId) return;
+        ensureClientDownloadRecords();
+        const favorites = (db.prepare(
+          "SELECT f.recording_id, r.title, r.artists_json " +
+          "FROM favorites f LEFT JOIN recordings r " +
+          "ON r.id = f.recording_id " +
+          "WHERE f.deleted = 0 AND f.user_id = ? " +
+          "ORDER BY f.created_at, f.recording_id",
+        ).all(reportUserId) as Row[]).map((row) => ({
+          recordingId: String(row.recording_id),
+          title: row.title == null ? "" : String(row.title),
+          artists: strArray(JSON.parse(
+            String(row.artists_json ?? "[]")) as unknown),
+        }));
+        const downloadById = new Map<string, Record<string, unknown>>();
+        for (const row of db.prepare(
+          "SELECT * FROM client_download_records " +
+          "WHERE user_id = ? AND id NOT LIKE 'sync:%'",
+        ).all(reportUserId) as Row[]) {
+          downloadById.set(String(row.id), {
+            id: String(row.id), title: String(row.title),
+            artists: strArray(JSON.parse(
+              String(row.artists_json ?? "[]")) as unknown),
+            target: String(row.target),
+            status: String(row.status),
+            hasRecord: true, hasTask: false,
+          });
+        }
+        const tombstoned = new Set((db.prepare(
+          "SELECT id FROM client_download_tombstones " +
+          "WHERE user_id = ?",
+        ).all(reportUserId) as Row[]).map((r) => String(r.id)));
+        for (const row of db.prepare(
+          "SELECT * FROM download_tasks ORDER BY created_at, id",
+        ).all() as Row[]) {
+          const id = String(row.id);
+          if (tombstoned.has(id)) continue;
+          const prev = downloadById.get(id);
+          downloadById.set(id, {
+            id, title: String(row.title),
+            artists: strArray(JSON.parse(
+              String(row.artists_json ?? "[]")) as unknown),
+            target: String(row.target),
+            status: String(row.status),
+            hasRecord: prev?.hasRecord === true,
+            hasTask: true,
+          });
+        }
+        const queueRow = db.prepare(
+          "SELECT COUNT(*) AS n FROM match_queue " +
+          "WHERE status = 'pending'",
+        ).get() as Row | undefined;
+        sendJson(res, 200, {
+          ok: true, favorites,
+          downloadRecords: [...downloadById.values()],
+          matchQueuePending: Number(queueRow?.n ?? 0),
+        });
+        return;
+      }
+
+      // fix266子项8 待人工确认匹配：同步用户可查看
+      // 列表并「保留为不同歌曲」处理（本地为准不
+      // 合并删除；确认合并仍走管理后台 admin）
+      if (path === "/api/sync/match-queue" && method === "GET") {
+        const queueUserId = requireAuth(req, res);
+        if (!queueUserId) return;
+        const items = listMatchQueue(adminCtx, "pending").map((item) => {
+          const target = item.recordingId
+            ? db.prepare("SELECT title, artists_json FROM recordings WHERE id = ?")
+                .get(item.recordingId) as Row | undefined
+            : undefined;
+          return {
+            id: item.id,
+            title: item.candidate.title ?? "",
+            artists: item.candidate.artists ?? [],
+            targetTitle: target ? String(target.title) : "",
+            targetArtists: target
+              ? strArray(JSON.parse(String(target.artists_json ?? "[]")) as unknown)
+              : [],
+            reasons: item.candidate.matchReason ?? [],
+            createdAt: item.createdAt,
+          };
+        });
+        sendJson(res, 200, { ok: true, items });
+        return;
+      }
+      const syncMatchReject =
+        /^\/api\/sync\/match-queue\/([^/]+)\/reject$/.exec(path);
+      if (syncMatchReject && method === "POST") {
+        const queueUserId = requireAuth(req, res);
+        if (!queueUserId) return;
+        req.resume();
+        const result = rejectMatch(
+          adminCtx, decodeURIComponent(syncMatchReject[1]));
+        if (!result.ok) {
+          sendJson(res, result.status, {
+            ok: false,
+            error: { code: result.code, message: result.message },
+          });
+          return;
+        }
+        sendJson(res, 200, { ok: true, id: result.item.id });
         return;
       }
 
@@ -6244,9 +6489,17 @@ const server = createServer((req, res) => {
         const body = await readJsonBody(req, 10 * 1024 * 1024);
         if (!isRecord(body)) throw httpError(400, "bad_request", "body must be an object");
         const cursor = parseCursor(body.cursor);
-        const { pendingMatches } = applySyncPush(body, userId);
+        const pushResult = applySyncPush(body, userId);
         // push 后按客户端游标 pull：含他人变更，也回显本次 push（客户端幂等合并）
-        sendJson(res, 200, { ok: true, ...syncPull(cursor, pendingMatches, userId) });
+        sendJson(res, 200, {
+          ok: true,
+          ...syncPull(cursor, pushResult.pendingMatches, userId),
+          matchQueuePending: pushResult.matchQueuePending,
+          mergedRecordings: pushResult.mergedRecordings,
+          syncSkipped: pushResult.syncSkipped,
+          mergedDetails: pushResult.mergedDetails,
+          skippedDetails: pushResult.skippedDetails,
+        });
         return;
       }
 

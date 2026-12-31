@@ -36,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +95,13 @@ data class LibraryUiState(
     /** fix245 服务器计数（null 未拉到，不造假）。 */
     val serverCounts:
         com.musicfusion.app.sync.ServerSyncCounts? = null,
+    /** fix266子项8 待确认匹配列表（NAS 卡查看/处理）。 */
+    val matchQueueItems:
+        List<com.musicfusion.app.sync.SyncMatchQueueItem> =
+        emptyList(),
+    /** fix266子项8定版 不一致修复报告（逐条明细）。 */
+    val repairReport:
+        com.musicfusion.app.sync.SyncRepairReport? = null,
 )
 
 /** 我的页选项卡（顺序与原型一致，继续听卡直达对应项）。 */
@@ -145,6 +153,11 @@ fun LibraryScreen(
     onAutoScanChange: (Boolean) -> Unit = {},
     /** fix243 NAS 立即同步（标题行同步图标/同步卡）。 */
     onSyncNow: () -> Unit = {},
+    /** fix266子项8 待确认保留为不同歌曲（单条/全部）。 */
+    onRejectMatchQueueItem: (String) -> Unit = {},
+    onRejectAllMatchQueue: () -> Unit = {},
+    /** fix266子项8定版 确认修复（参数=勾选去重的收藏 id）。 */
+    onRepairSyncRecords: (List<String>) -> Unit = {},
     /** fix243 下载全部暂停/继续/清理已完成记录。 */
     onPauseAllDownloads: () -> Unit = {},
     onResumeAllDownloads: () -> Unit = {},
@@ -864,6 +877,12 @@ fun LibraryScreen(
                         state = state,
                         onNasStatusClick = onNasStatusClick,
                         onSyncNow = onSyncNow,
+                        onRejectMatchQueueItem =
+                            onRejectMatchQueueItem,
+                        onRejectAllMatchQueue =
+                            onRejectAllMatchQueue,
+                        onRepairSyncRecords =
+                            onRepairSyncRecords,
                     )
                 }
             }
@@ -1065,6 +1084,16 @@ fun LibraryScreen(
 }
 
 /**
+ * fix266复核 修复确认已暂缓签名进程内持久化：
+ * 离开「我的」页重进同一差异不再自动弹（旧口径
+ * remember 随页面销毁重弹）；进程重启后同一差异
+ * 再提醒一次，NAS 卡「修复记录」随时可再开。
+ */
+private object SyncRepairDismissStore {
+    var dismissedSignature: String? = null
+}
+
+/**
  * NAS 三态提示卡（页面最下面）：fix243 改同步统计——
  * 本机歌单/收藏与服务器曲库数量对比+同步状态，
  * 不再放扫描本地音乐（扫描只在本地页签）。
@@ -1074,8 +1103,31 @@ private fun NasHintCard(
     state: LibraryUiState,
     onNasStatusClick: () -> Unit,
     onSyncNow: () -> Unit,
+    onRejectMatchQueueItem: (String) -> Unit = {},
+    onRejectAllMatchQueue: () -> Unit = {},
+    onRepairSyncRecords: (List<String>) -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
+    // fix266子项8定版 不一致弹「是否修复记录」确认：
+    // 同一差异签名只自动弹一次，暂不修复后可点
+    // 「修复记录」再开；不静默合并/不静默改本地
+    var showRepairDialog by remember { mutableStateOf(false) }
+    var dismissedSignature by remember {
+        mutableStateOf(
+            SyncRepairDismissStore.dismissedSignature)
+    }
+    val repairReport = state.repairReport
+    // fix266复核阻断5 弹窗以已连接为门：断开/未配置
+    // 时残留报告不自动弹、已开弹窗亦收起
+    LaunchedEffect(
+        repairReport?.signature, state.nasState) {
+        if (state.nasState != NasConnectionState.CONNECTED) {
+            showRepairDialog = false
+        } else if (repairReport?.inconsistent == true &&
+            repairReport.signature != dismissedSignature) {
+            showRepairDialog = true
+        }
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(tokens.cardRadius),
@@ -1130,6 +1182,83 @@ private fun NasHintCard(
                     fontSize = tokens.captionSize,
                     color = tokens.onSurfaceMuted,
                 )
+                // fix266子项8 待确认匹配可查看/处理：
+                // 疑似同曲低置信条目逐条明示，保留为
+                // 不同歌曲不合并删除本地数据（本地为准）
+                if (state.matchQueueItems.isNotEmpty()) {
+                    Text(
+                        "待确认匹配 ${state.matchQueueItems.size} 条" +
+                            "（疑似同曲，本地数据为准，" +
+                            "保留不删歌）",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    state.matchQueueItems.take(10).forEach { item ->
+                        Row(
+                            verticalAlignment = androidx.compose
+                                .ui.Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                item.title +
+                                    item.artists.takeIf {
+                                        it.isNotEmpty()
+                                    }?.joinToString(
+                                        "/", prefix = "（",
+                                        postfix = "）").orEmpty() +
+                                    " 疑似同曲：" + item.targetTitle +
+                                    item.targetArtists.takeIf {
+                                        it.isNotEmpty()
+                                    }?.joinToString(
+                                        "/", prefix = "（",
+                                        postfix = "）").orEmpty(),
+                                fontSize = tokens.captionSize,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                onRejectMatchQueueItem(item.id)
+                            }) { Text("保留不同歌曲") }
+                        }
+                    }
+                    if (state.matchQueueItems.size > 10) {
+                        Text(
+                            "仅显示前 10 条，处理后继续显示其余",
+                            fontSize = tokens.captionSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                    TextButton(onClick = onRejectAllMatchQueue) {
+                        Text("全部保留为不同歌曲")
+                    }
+                }
+                if (repairReport?.inconsistent == true) {
+                    TextButton(onClick = {
+                        showRepairDialog = true
+                    }) { Text("修复记录") }
+                }
+            }
+            if (showRepairDialog && repairReport != null &&
+                state.nasState ==
+                    NasConnectionState.CONNECTED) {
+                SyncRepairDialog(
+                    report = repairReport,
+                    onDismiss = {
+                        dismissedSignature =
+                            repairReport.signature
+                        SyncRepairDismissStore
+                            .dismissedSignature =
+                            repairReport.signature
+                        showRepairDialog = false
+                    },
+                    onConfirm = { dedupeIds ->
+                        dismissedSignature =
+                            repairReport.signature
+                        SyncRepairDismissStore
+                            .dismissedSignature =
+                            repairReport.signature
+                        showRepairDialog = false
+                        onRepairSyncRecords(dedupeIds)
+                    },
+                )
             }
             Row {
                 if (state.nasState != NasConnectionState.CONNECTED) {
@@ -1144,6 +1273,154 @@ private fun NasHintCard(
             }
         }
     }
+}
+
+/**
+ * fix266子项8定版 「是否修复记录」确认弹窗：逐条
+ * 明示哪首下载/收藏不一致、为何（服务器缺失/重复/
+ * 被跳过/模糊合并）与修复方式；重复收藏可勾选
+ * 去重，不勾选保留两首。确定后按本地为准修复。
+ */
+@Composable
+private fun SyncRepairDialog(
+    report: com.musicfusion.app.sync.SyncRepairReport,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit,
+) {
+    val tokens = LocalMusicFusionTokens.current
+    var dedupeGroups by remember(report.signature) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    fun label(item: com.musicfusion.app.sync.SyncDiffItem) =
+        "《" + item.title.ifBlank { "未命名歌曲" } + "》" +
+            item.artists.takeIf { it.isNotEmpty() }
+                ?.joinToString("/", prefix = "（", postfix = "）")
+                .orEmpty()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("是否修复记录") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(
+                    rememberScrollState()),
+                verticalArrangement =
+                    Arrangement.spacedBy(tokens.chipSpacing),
+            ) {
+                Text(
+                    "本地与服务器记录不一致。按本地为准" +
+                        "修复到一致，不会静默合并或改本地：",
+                    fontSize = tokens.bodySize,
+                )
+                (report.downloadMissingOnServer +
+                    report.downloadTaskMissingOnServer)
+                    .forEach { item ->
+                        Text(
+                            "下载：" + label(item) + "——" +
+                                item.reason + "；修复：" +
+                                item.repairAction,
+                            fontSize = tokens.captionSize,
+                        )
+                    }
+                report.favoriteMissingOnServer.forEach { item ->
+                    Text(
+                        "收藏：" + label(item) + "——" +
+                            item.reason + "；修复：" +
+                            item.repairAction,
+                        fontSize = tokens.captionSize,
+                    )
+                }
+                (report.favoriteExtraOnServer +
+                    report.downloadExtraOnServer)
+                    .forEach { item ->
+                        Text(
+                            "服务器多出：" + label(item) + "——" +
+                                item.repairAction,
+                            fontSize = tokens.captionSize,
+                        )
+                    }
+                report.duplicateFavorites.forEach { group ->
+                    val key = group.recordingIds
+                        .joinToString(",")
+                    Row(
+                        verticalAlignment =
+                            Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = key in dedupeGroups,
+                            onCheckedChange = { checked ->
+                                dedupeGroups = if (checked) {
+                                    dedupeGroups + key
+                                } else {
+                                    dedupeGroups - key
+                                }
+                            },
+                        )
+                        Text(
+                            "《" + group.title + "》本地重复收藏 " +
+                                group.recordingIds.size +
+                                " 首，勾选去重只保留下面" +
+                                "标「保留」的首条、移除其余" +
+                                "（不勾选保留两首分别记录）",
+                            fontSize = tokens.captionSize,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    // fix266复核阻断4 逐条区分信息：
+                    // 明示保留首与其余成员的来源/
+                    // 时长/收藏时刻，防同名不同歌误删
+                    group.members.forEachIndexed { index, member ->
+                        Text(
+                            (if (index == 0) "保留：" else "移除：") +
+                                "《" + member.title + "》" +
+                                member.artists.takeIf {
+                                    it.isNotEmpty()
+                                }?.joinToString(
+                                    "/", prefix = "（",
+                                    postfix = "）").orEmpty() +
+                                " " + com.musicfusion.app.sync
+                                    .SyncRepairLogic
+                                    .memberDetailText(member),
+                            fontSize = tokens.captionSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                }
+                if (report.skippedDetails.isNotEmpty()) {
+                    Text(
+                        "上次同步被跳过 " +
+                            report.skippedDetails.size +
+                            " 条，修复时补齐上行。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                }
+                if (report.matchQueuePending > 0) {
+                    Text(
+                        "待确认匹配 " +
+                            report.matchQueuePending +
+                            " 条在下方列表单独处理。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val dedupeIds = report.duplicateFavorites
+                    .filter {
+                        it.recordingIds.joinToString(",") in
+                            dedupeGroups
+                    }.flatMap { it.recordingIds.drop(1) }
+                onConfirm(dedupeIds)
+            }) { Text("确定修复") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("暂不修复")
+            }
+        },
+    )
 }
 
 /**

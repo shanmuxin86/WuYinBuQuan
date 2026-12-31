@@ -255,6 +255,18 @@ data class ServerSyncCounts(
     val localListCount: Int? = null,
     val downloadRecordCount: Int? = null,
     val nasFileCount: Int? = null,
+    /** fix266子项8 待确认匹配队列数（旧服务端 null）。 */
+    val matchQueuePending: Int? = null,
+)
+
+/** fix266子项8 待人工确认匹配条目（可查看/保留处理）。 */
+data class SyncMatchQueueItem(
+    val id: String,
+    val title: String,
+    val artists: List<String>,
+    val targetTitle: String,
+    val targetArtists: List<String>,
+    val reasons: List<String>,
 )
 
 data class ServerHealthInfo(
@@ -263,6 +275,23 @@ data class ServerHealthInfo(
     val commit: String = "",
     /** fix256 小修 服务器声明的最低支持客户端版本（旧版空）。 */
     val minClientVersion: String = "",
+)
+
+/** fix266子项8定版 服务器修复明细原始条目。 */
+data class ServerRepairDetails(
+    val favorites: List<SyncDiffItem>,
+    val downloadRecords: List<ServerDownloadDetail>,
+    val matchQueuePending: Int,
+)
+
+data class ServerDownloadDetail(
+    val id: String,
+    val title: String,
+    val artists: List<String>,
+    val target: String,
+    val status: String,
+    val hasRecord: Boolean,
+    val hasTask: Boolean,
 )
 
 class ServerClient(
@@ -336,6 +365,10 @@ class ServerClient(
             nasFileCount = if (json.has("nasFileCount"))
                 json.optInt("nasFileCount", -1)
                     .takeIf { it >= 0 } else null,
+            matchQueuePending =
+                if (json.has("matchQueuePending"))
+                    json.optInt("matchQueuePending", -1)
+                        .takeIf { it >= 0 } else null,
         ).takeIf {
             it.playlistCount >= 0 && it.favoriteCount >= 0 &&
                 it.nasTrackCount >= 0
@@ -344,6 +377,98 @@ class ServerClient(
 
     suspend fun sync(pushBody: JSONObject): JSONObject =
         request("POST", "/api/sync", pushBody, auth = true, readTimeoutMs = 30_000)
+
+    /** fix266子项8定版 服务器收藏/下载逐条明细。 */
+    suspend fun repairDetails(): ServerRepairDetails? =
+        runCatching {
+            val json = request(
+                "GET", "/api/sync/repair-report", body = null,
+                auth = true, readTimeoutMs = 10_000)
+            fun strings(obj: JSONObject, key: String):
+                List<String> {
+                val arr = obj.optJSONArray(key)
+                    ?: return emptyList()
+                return (0 until arr.length())
+                    .map { arr.optString(it) }
+                    .filter { it.isNotBlank() }
+            }
+            val favArr = json.optJSONArray("favorites")
+            val favorites = if (favArr == null) emptyList()
+            else (0 until favArr.length()).mapNotNull { i ->
+                val obj = favArr.optJSONObject(i)
+                    ?: return@mapNotNull null
+                SyncDiffItem(
+                    id = obj.optString("recordingId"),
+                    title = obj.optString("title"),
+                    artists = strings(obj, "artists"),
+                    reason = "服务器已有收藏",
+                    repairAction = "下行合并到本地",
+                ).takeIf { it.id.isNotBlank() }
+            }
+            val dlArr = json.optJSONArray("downloadRecords")
+            val downloads = if (dlArr == null) emptyList()
+            else (0 until dlArr.length()).mapNotNull { i ->
+                val obj = dlArr.optJSONObject(i)
+                    ?: return@mapNotNull null
+                ServerDownloadDetail(
+                    id = obj.optString("id"),
+                    title = obj.optString("title"),
+                    artists = strings(obj, "artists"),
+                    target = obj.optString("target"),
+                    status = obj.optString("status"),
+                    hasRecord = obj.optBoolean("hasRecord"),
+                    hasTask = obj.optBoolean("hasTask"),
+                ).takeIf { it.id.isNotBlank() }
+            }
+            ServerRepairDetails(
+                favorites = favorites,
+                downloadRecords = downloads,
+                matchQueuePending =
+                    json.optInt("matchQueuePending", 0),
+            )
+        }.getOrNull()
+
+    /** fix266子项8 待确认匹配列表（旧服务端返回 null）。 */
+    suspend fun matchQueue(): List<SyncMatchQueueItem>? =
+        runCatching {
+            val json = request(
+                "GET", "/api/sync/match-queue", body = null,
+                auth = true, readTimeoutMs = 10_000)
+            val arr = json.optJSONArray("items")
+                ?: return@runCatching emptyList()
+            (0 until arr.length()).mapNotNull { i ->
+                val item = arr.optJSONObject(i)
+                    ?: return@mapNotNull null
+                fun strings(key: String): List<String> {
+                    val a = item.optJSONArray(key)
+                        ?: return emptyList()
+                    return (0 until a.length())
+                        .map { a.optString(it) }
+                        .filter { it.isNotBlank() }
+                }
+                SyncMatchQueueItem(
+                    id = item.optString("id"),
+                    title = item.optString("title"),
+                    artists = strings("artists"),
+                    targetTitle = item.optString("targetTitle"),
+                    targetArtists = strings("targetArtists"),
+                    reasons = strings("reasons"),
+                ).takeIf { it.id.isNotBlank() }
+            }
+        }.getOrNull()
+
+    /** fix266子项8 保留为不同歌曲（不合并删除本地）。 */
+    suspend fun rejectMatchQueueItem(id: String): Boolean =
+        runCatching {
+            request(
+                "POST",
+                "/api/sync/match-queue/" +
+                    java.net.URLEncoder.encode(id, "UTF-8") +
+                    "/reject",
+                JSONObject(), auth = true,
+                readTimeoutMs = 10_000)
+            true
+        }.getOrDefault(false)
 
     /**
      * NAS 下载入库：CreateDownloadTaskRequest，返回服务端任务 JSON（含 id/status）。

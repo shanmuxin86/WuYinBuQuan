@@ -49,6 +49,10 @@ sealed interface SyncResult {
         val syncedAt: String,
         /** fix246 同步后本机分项计数（结果文案分项报数）。 */
         val breakdown: SyncBreakdown = SyncBreakdown(),
+        /** fix266子项8 待确认队列真实数（-1 旧服务端）。 */
+        val matchQueuePending: Int = -1,
+        /** fix266子项8 本批跳过引用明细文案（空=无）。 */
+        val skippedDetail: String = "",
     ) : SyncResult
 
     /** 未配置或不可达：降级独立模式，本地功能不受影响。 */
@@ -74,6 +78,14 @@ private const val KEY_DOWNLOAD_TOMBSTONES =
 private const val KEY_FAVORITE_KNOWN = "sync.favorites.known"
 private const val KEY_FAVORITE_TOMBSTONES =
     "sync.favorites.tombstones"
+// fix266子项8 本地现存收藏被下行墓碑挡下时记待复活，
+// 下次上行以新时刻强制服务器向本地对齐
+private const val KEY_FAVORITE_REVIVE =
+    "sync.favorites.revive"
+// fix266复核阻断1 重提下载命中 duplicate（NAS库已有
+// 同曲文件）确认集：记录对齐后不再计任务缺失防死循环
+private const val KEY_DOWNLOAD_DUPLICATE_CONFIRMED =
+    "sync.downloads.duplicate_confirmed"
 
 class SyncManager(
     private val database: AppDatabase,
@@ -114,6 +126,359 @@ class SyncManager(
     /** fix245 服务器歌单/收藏/NAS曲库计数（null 未拉到）。 */
     val serverCounts: StateFlow<ServerSyncCounts?> = _serverCounts
 
+    private val _matchQueue =
+        MutableStateFlow<List<SyncMatchQueueItem>>(emptyList())
+    /** fix266子项8 待人工确认匹配列表（NAS 卡查看/处理）。 */
+    val matchQueue: StateFlow<List<SyncMatchQueueItem>> =
+        _matchQueue
+
+    /**
+     * fix266子项8 拉待确认列表；fix266复核阻断5
+     * 拉不到（旧服务端/断开）清旧列表不残留误报。
+     */
+    suspend fun refreshMatchQueue() {
+        val client = client() ?: run {
+            _matchQueue.value = emptyList(); return
+        }
+        _matchQueue.value = client.matchQueue() ?: emptyList()
+    }
+
+    /**
+     * fix266子项8 保留为不同歌曲处理一条待确认：
+     * 本地为准不合并删除，处理后刷新列表与计数。
+     */
+    suspend fun rejectMatchQueueItem(id: String): Boolean {
+        val client = client() ?: return false
+        val ok = client.rejectMatchQueueItem(id)
+        if (ok) {
+            _matchQueue.value =
+                _matchQueue.value.filter { it.id != id }
+            refreshServerCounts()
+        }
+        return ok
+    }
+
+    private val _repairReport =
+        MutableStateFlow<SyncRepairReport?>(null)
+    /** fix266子项8定版 不一致修复报告（逐条明细）。 */
+    val repairReport: StateFlow<SyncRepairReport?> =
+        _repairReport
+    private var lastMergedDetails: List<SyncDiffItem> =
+        emptyList()
+    private var lastSkippedDetails: List<SyncDiffItem> =
+        emptyList()
+
+    /**
+     * fix266子项8定版 生成修复报告：本地收藏/下载与
+     * 服务器逐条比对，定位哪首缺失/重复/任务丢失，
+     * 结合上次同步被跳过/模糊合并明细给原因与选项。
+     * 只诊断不改数据，修复须用户确认。
+     */
+    suspend fun refreshRepairReport() {
+        val client = client() ?: run {
+            _repairReport.value = null; return
+        }
+        // fix266复核阻断5 拉不到明细（旧服务端无接口/
+        // 断开）清旧报告，不拿残留报告弹修复确认
+        val details = client.repairDetails() ?: run {
+            _repairReport.value = null; return
+        }
+        val recordings = database.recordings().listAll()
+            .associateBy { it.id }
+        fun artistsOf(json: String): List<String> =
+            runCatching {
+                val arr = JSONArray(json)
+                (0 until arr.length()).map { arr.optString(it) }
+                    .filter { it.isNotBlank() }
+            }.getOrDefault(emptyList())
+        val sourcesByRecording = database.sources().listAll()
+            .groupBy { it.recordingId }
+        fun sourceLabelOf(recordingId: String): String =
+            sourcesByRecording[recordingId].orEmpty()
+                .map { src ->
+                    when (src.kind) {
+                        "local_file" -> "本地文件"
+                        "nas_file" -> "NAS曲库"
+                        "mv" -> "MV"
+                        else -> src.pluginId
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "在线音乐"
+                    }
+                }.distinct().joinToString("/")
+        val localFavorites = database.favorites().listAll()
+            .filter {
+                it.userId == "local" &&
+                    it.recordingId in recordings
+            }.map { fav ->
+                val rec = recordings.getValue(fav.recordingId)
+                SyncDiffItem(
+                    id = fav.recordingId, title = rec.title,
+                    artists = artistsOf(rec.artistsJson),
+                    reason = "服务器缺失此收藏",
+                    repairAction = "按本地为准上行补齐",
+                    sourceLabel = sourceLabelOf(fav.recordingId),
+                    durationMs = rec.durationMs,
+                    favoritedAt = fav.createdAt,
+                )
+            }
+        val duplicateGroups = SyncRepairLogic
+            .duplicateFavorites(localFavorites)
+        val duplicateIds = duplicateGroups
+            .flatMap { it.recordingIds }.toSet()
+        val mergedIds = lastMergedDetails.map { it.id }.toSet()
+        val skippedIds = lastSkippedDetails.map { it.id }.toSet()
+        val favoriteMissing = SyncRepairLogic.missingOnServer(
+            localFavorites,
+            details.favorites.map { it.id }.toSet(),
+        ).map { item ->
+            when {
+                item.id in duplicateIds -> item.copy(
+                    reason = "本地有重复收藏，服务器只记一首",
+                    repairAction =
+                        "可保留两首分别记录，或去重只留一首")
+                item.id in mergedIds -> item.copy(
+                    reason = "上次同步被服务端模糊合并去重",
+                    repairAction =
+                        "保留两首分别记录，或去重只留一首")
+                item.id in skippedIds -> item.copy(
+                    reason = "上次同步被跳过（引用未知歌曲）",
+                    repairAction = "补齐歌曲与收藏上行")
+                else -> item.copy(
+                    reason = "服务器缺失（重建/未上行）",
+                    repairAction = "按本地为准上行补齐")
+            }
+        }
+        val favoriteExtra = SyncRepairLogic.extraOnServer(
+            details.favorites,
+            localFavorites.map { it.id }.toSet(),
+        ).map {
+            it.copy(
+                reason = "服务器多出此收藏",
+                repairAction = "同步下行合并到本地，不删本地")
+        }
+        val localDownloads = database.downloadTasks().listAll()
+            .mapNotNull { row ->
+                DownloadSyncLogic.uploadRecordId(
+                    row.id, row.target, row.status)
+                    ?.let { recordId -> row to recordId }
+            }
+        val serverDownloadIds =
+            details.downloadRecords.map { it.id }.toSet()
+        val serverTaskIds = details.downloadRecords
+            .filter { it.hasTask }.map { it.id }.toSet()
+        fun downloadItem(
+            row: DownloadTaskRow, recordId: String,
+            reason: String, action: String,
+        ) = SyncDiffItem(
+            id = recordId, title = row.title,
+            artists = artistsOf(row.artistsJson),
+            reason = reason, repairAction = action,
+        )
+        val downloadMissing = localDownloads
+            .filter { (_, recordId) ->
+                recordId !in serverDownloadIds
+            }.map { (row, recordId) ->
+                if (isNasMirror(row)) {
+                    downloadItem(row, recordId,
+                        "服务器缺失此下载记录/任务" +
+                            "（重建后任务表为空）",
+                        if (row.url.isNotBlank())
+                            "自动下载修复到服务器并上行记录"
+                        else "记录上行补齐（无直链不能自动下载）")
+                } else {
+                    downloadItem(row, recordId,
+                        "服务器缺失此下载记录",
+                        "记录上行补齐（本机文件不上传）")
+                }
+            }
+        val duplicateConfirmed =
+            loadIdSet(KEY_DOWNLOAD_DUPLICATE_CONFIRMED)
+        val downloadTaskMissing = SyncRepairLogic
+            .taskMissingExcludingDuplicateConfirmed(
+                localDownloads
+                    .filter { (row, recordId) ->
+                        isNasMirror(row) &&
+                            recordId in serverDownloadIds &&
+                            recordId !in serverTaskIds
+                    }.map { (row, recordId) ->
+                        downloadItem(row, recordId,
+                            "服务器有记录但下载任务/文件缺失",
+                            if (row.url.isNotBlank())
+                                "自动下载修复到服务器"
+                            else "无直链，不能自动下载，请重新下载")
+                    },
+                duplicateConfirmed,
+            )
+        // 服务器多出按已知口径比对（含 sync: 镜像行），
+        // 下行合并后不再误报不一致
+        val localKnownDownloadIds = database.downloadTasks()
+            .listAll().filter { it.status != "deleted" }
+            .mapNotNull {
+                DownloadSyncLogic.knownRecordId(it.id, it.target)
+            }.toSet()
+        val downloadExtra = details.downloadRecords
+            .filter { detail ->
+                detail.id !in localKnownDownloadIds
+            }.map { detail ->
+                SyncDiffItem(
+                    id = detail.id, title = detail.title,
+                    artists = detail.artists,
+                    reason = "服务器多出此下载记录",
+                    repairAction = "同步下行合并记录，不删本地",
+                )
+            }
+        _repairReport.value = SyncRepairReport(
+            favoriteMissingOnServer = favoriteMissing,
+            favoriteExtraOnServer = favoriteExtra,
+            downloadMissingOnServer = downloadMissing,
+            downloadTaskMissingOnServer = downloadTaskMissing,
+            downloadExtraOnServer = downloadExtra,
+            duplicateFavorites = duplicateGroups,
+            mergedDetails = lastMergedDetails,
+            skippedDetails = lastSkippedDetails,
+            matchQueuePending = details.matchQueuePending,
+        )
+    }
+
+    /**
+     * fix266子项8定版 用户确认后修复：按本地为准
+     * 补齐服务器——缺失 NAS 下载自动重新提交下载
+     * 任务到服务器，收藏/下载记录全量上行；去重只
+     * 处理用户勾选的重复收藏。不静默合并/改本地。
+     */
+    suspend fun repairSyncRecords(
+        dedupeFavoriteIds: List<String> = emptyList(),
+    ): String {
+        if (client() == null) return "未连接 NAS 服务器"
+        refreshRepairReport()
+        val report = _repairReport.value
+        // fix266复核阻断3 修复前预记缺失收藏 revive：
+        // 服务器墓碑新于本地收藏时本批上行以新时刻
+        // 越过 LWW，一次修复对齐不点第二次；勾选
+        // 去重的 id 不预记（不复活已去重收藏）
+        if (report != null) {
+            val preRevive = SyncRepairLogic.reviveIdsForRepair(
+                missingFavoriteIds = report
+                    .favoriteMissingOnServer.map { it.id },
+                dedupeIds = dedupeFavoriteIds,
+                localFavoriteIds = database.favorites()
+                    .listAll().map { it.recordingId }.toSet(),
+            )
+            if (preRevive.isNotEmpty()) {
+                val revive = loadIdSet(KEY_FAVORITE_REVIVE)
+                revive += preRevive
+                saveIdSet(KEY_FAVORITE_REVIVE, revive)
+            }
+        }
+        var deduped = 0
+        dedupeFavoriteIds.forEach { recordingId ->
+            database.favorites().remove("local", recordingId)
+            deduped++
+        }
+        val taskMissingIds = (
+            report?.downloadMissingOnServer.orEmpty() +
+                report?.downloadTaskMissingOnServer.orEmpty()
+            ).map { it.id }.toSet()
+        var resubmitted = 0
+        var duplicateOnServer = 0
+        val failedTitles = mutableListOf<String>()
+        val rows = database.downloadTasks().listAll()
+            .filter { row ->
+                isNasMirror(row) && row.status != "deleted" &&
+                    row.id.removePrefix("nas:") in taskMissingIds
+            }
+        for (row in rows) {
+            if (row.url.isBlank()) {
+                failedTitles += row.title
+                continue
+            }
+            val headers = runCatching {
+                val obj = JSONObject(row.headersJson ?: "{}")
+                obj.keys().asSequence().associateWith {
+                    obj.optString(it)
+                }
+            }.getOrDefault(emptyMap())
+            val artists = runCatching {
+                val arr = JSONArray(row.artistsJson)
+                (0 until arr.length()).map { arr.optString(it) }
+            }.getOrDefault(emptyList())
+            val result = createNasDownload(
+                url = row.url, headers = headers,
+                title = row.title, artists = artists,
+                album = row.album, coverUrl = row.coverUrl,
+                target = row.target,
+                recordingId = row.recordingId,
+                requestedQuality = row.requestedQuality,
+                actualQuality = row.actualQuality,
+                sourceLabel = row.pluginId,
+            )
+            val value = result.getOrNull()
+            when {
+                value == null -> failedTitles += row.title
+                value.startsWith("duplicate:") -> {
+                    // fix266复核阻断1 库内已有同曲文件=
+                    // 已修复，记确认集；记录上行后
+                    // hasTask=false 不再报任务缺失死循环
+                    duplicateOnServer++
+                    val confirmed = loadIdSet(
+                        KEY_DOWNLOAD_DUPLICATE_CONFIRMED)
+                    confirmed += row.id.removePrefix("nas:")
+                    saveIdSet(
+                        KEY_DOWNLOAD_DUPLICATE_CONFIRMED,
+                        confirmed)
+                }
+                else -> {
+                    // 新任务镜像已落行，删旧镜像行；
+                    // 下方同步以墓碑清服务器旧记录
+                    database.downloadTasks().delete(row.id)
+                    resubmitted++
+                }
+            }
+        }
+        var syncResult = syncNow()
+        // fix266复核阻断3 兜底：旧报告缺失（旧服务端
+        // 无明细）时 pull 才记的 revive 待发，再同步
+        // 一轮同批对齐，不让用户点第二次修复
+        if (syncResult is SyncResult.Success &&
+            loadIdSet(KEY_FAVORITE_REVIVE).isNotEmpty()) {
+            syncResult = syncNow()
+        }
+        refreshServerCounts()
+        val after = _repairReport.value
+        val remaining = after?.let {
+            it.favoriteMissingOnServer.size +
+                it.favoriteExtraOnServer.size +
+                it.downloadMissingOnServer.size +
+                it.downloadTaskMissingOnServer.size +
+                it.downloadExtraOnServer.size
+        } ?: -1
+        return buildString {
+            append("修复完成：")
+            if (resubmitted > 0) {
+                append("自动下载修复 $resubmitted 条到服务器；")
+            }
+            if (duplicateOnServer > 0) {
+                append("服务器已有 $duplicateOnServer 首不重复下载；")
+            }
+            if (deduped > 0) append("去重收藏 $deduped 首；")
+            append("收藏/下载记录已按本地为准上行。")
+            if (failedTitles.isNotEmpty()) {
+                append("未能自动下载：" +
+                    failedTitles.joinToString("、") +
+                    "（直链失效/缺失，记录已上行）。")
+            }
+            when {
+                syncResult !is SyncResult.Success ->
+                    append("同步未成功，请检查连接后重试。")
+                remaining == 0 ->
+                    append("两端收藏/下载记录已一致。")
+                remaining > 0 ->
+                    append("仍有 $remaining 条不一致，" +
+                        "明细见 NAS 卡修复报告。")
+            }
+        }
+    }
+
     /** fix245 拉服务器计数供 NAS 卡本机/服务器对比。 */
     suspend fun refreshServerCounts() {
         val config = configStore.current
@@ -123,6 +488,8 @@ class SyncManager(
         }
         ServerClient(config.serverUrl, config.token)
             .syncCounts()?.let { _serverCounts.value = it }
+        refreshMatchQueue()
+        refreshRepairReport()
     }
 
     // fix250 小修 自动重连：健康检查失败后台退避重试，
@@ -288,6 +655,12 @@ class SyncManager(
         _serverVersionLabel.value = null
         _serverSupportLabel.value = null
         _serverCounts.value = null
+        // fix266复核阻断5 断开清修复报告/待确认与
+        // 上批明细，残留不跨连接误弹/误报
+        _repairReport.value = null
+        _matchQueue.value = emptyList()
+        lastMergedDetails = emptyList()
+        lastSkippedDetails = emptyList()
         _nasState.value = NasConnectionState.UNCONFIGURED
     }
 
@@ -312,6 +685,20 @@ class SyncManager(
                 configStore.updateSyncMark(cursor, syncedAt)
             }
             _nasState.value = NasConnectionState.CONNECTED
+            // fix266子项8定版 存本批合并/跳过明细，
+            // 修复报告据此说明哪首为何不一致
+            lastMergedDetails = parseDiffDetails(
+                response.optJSONArray("mergedDetails"),
+                idKey = "clientId",
+                reason = "被服务端模糊合并去重",
+                action = "保留两首分别记录，或去重只留一首",
+            )
+            lastSkippedDetails = parseDiffDetails(
+                response.optJSONArray("skippedDetails"),
+                idKey = "id",
+                reason = "上次同步被跳过",
+                action = "修复时补齐上行",
+            )
             // 同步后刷 NAS 曲库镜像（下载入库曲目进 NAS 页，fix45）
             // fix246 同步全部：NAS曲库清单只拉清单镜像，
             // 绝不下载服务器歌曲文件到本机
@@ -321,18 +708,26 @@ class SyncManager(
             // fix245 同步后拉服务器计数核对对比
             refreshServerCounts()
             val breakdown = localBreakdown()
+            // fix266子项8 待确认（队列真实数，可处理）
+            // 与本批跳过引用拆分明示，不再混成一个数
+            val queuePending =
+                response.optInt("matchQueuePending", -1)
+            val skippedDetail = skippedDetailText(response)
             _status.value = "上次同步 $syncedAt" +
                 " · 歌单 ${breakdown.playlists} 个" +
                 " · 收藏 ${breakdown.favorites} 首" +
                 " · 本地清单 ${breakdown.localList} 首" +
                 " · NAS曲库 ${breakdown.nasLibrary} 首" +
                 " · 下载记录 ${breakdown.downloadRecords} 条" +
-                if (merge.pendingMatches > 0)
-                    " · ${merge.pendingMatches} 条待人工确认匹配" else ""
+                if (queuePending > 0)
+                    " · 待确认匹配 $queuePending 条" +
+                        "（我的›NAS卡可查看处理）" else ""
             SyncResult.Success(
                 pushed = pushed, pulled = merge.applied, skipped = merge.skipped,
                 pendingMatches = merge.pendingMatches, syncedAt = syncedAt,
                 breakdown = breakdown,
+                matchQueuePending = queuePending,
+                skippedDetail = skippedDetail,
             )
         } catch (e: ServerException) {
             when (e.kind) {
@@ -566,7 +961,7 @@ class SyncManager(
     suspend fun refreshNasDownloads(): Boolean {
         val client = client() ?: return false
         val mirrors = database.downloadTasks().listAll()
-            .filter { isNasMirror(it) }
+            .filter { isNasMirror(it) && it.status != "deleted" }
             .associateBy { it.id.removePrefix("nas:") }
         if (mirrors.isEmpty()) return true
         val tasks = runCatching { client.listDownloadTasks() }
@@ -707,6 +1102,44 @@ class SyncManager(
     suspend fun putNasLyrics(recordingId: String, linesJson: String): Boolean =
         client()?.putLyrics(recordingId, linesJson) ?: false
 
+    private fun parseDiffDetails(
+        arr: JSONArray?, idKey: String,
+        reason: String, action: String,
+    ): List<SyncDiffItem> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val obj = arr.optJSONObject(i)
+                ?: return@mapNotNull null
+            val artistsArr = obj.optJSONArray("artists")
+            SyncDiffItem(
+                id = obj.optString(idKey),
+                title = obj.optString("title"),
+                artists = if (artistsArr == null) emptyList()
+                else (0 until artistsArr.length())
+                    .map { artistsArr.optString(it) },
+                reason = reason, repairAction = action,
+            ).takeIf { it.id.isNotBlank() }
+        }
+    }
+
+    /** fix266子项8 跳过引用明细文案（服务端拆分报数）。 */
+    private fun skippedDetailText(response: JSONObject): String {
+        val skipped = response.optJSONObject("syncSkipped")
+            ?: return ""
+        val labels = listOf(
+            "favorites" to "收藏引用未知歌曲",
+            "sources" to "来源引用未知歌曲",
+            "playlistItems" to "歌单成员未知歌曲",
+            "history" to "历史引用未知歌曲",
+            "recordings" to "歌曲信封不合规",
+            "downloads" to "下载记录不合规",
+        )
+        return labels.mapNotNull { (key, label) ->
+            skipped.optInt(key, 0).takeIf { it > 0 }
+                ?.let { "$label $it 条" }
+        }.joinToString("、")
+    }
+
     /** fix246 同步后本机五页签分项计数（与 NAS 对比表同口径）。 */
     private suspend fun localBreakdown(): SyncBreakdown {
         val sources = database.sources().listAll()
@@ -780,22 +1213,25 @@ class SyncManager(
         val localListSources = allSources
             .filter { it.kind == "local_file" }
             .distinctBy { it.recordingId }
-        // fix246 下载记录同步：本机记录上报（NAS 镜像任务
-        // 服务器已有，不重复上报）；不报直链/文件路径，
-        // 服务端不据此建下载任务
+        // fix266子项8 下载记录本地为准全量上行：含
+        // NAS 镜像记录（去 nas: 前缀同服务器任务 id，
+        // 服务器计数并集去重不双计；重建任务丢失后
+        // 靠本机记录补齐）；不报直链/文件路径，服务
+        // 端不据此建下载任务；他机 sync: 镜像不上行
         val allDownloadRows = database.downloadTasks().listAll()
         // 历史增殖残留 sync:sync: 行直接清掉，不上报不展示
         allDownloadRows.filter { it.id.startsWith("sync:sync:") }
             .forEach { database.downloadTasks().delete(it.id) }
-        val downloadRecords = allDownloadRows
-            .filter { !isNasMirror(it) && !it.id.startsWith("sync:") &&
-                it.status != "deleted" }
-        val presentRecordIds = downloadRecords.map { it.id }.toSet() +
-            allDownloadRows.filter {
-                it.id.startsWith("sync:") &&
-                    !it.id.startsWith("sync:sync:") &&
-                    it.status != "deleted"
-            }.map { it.id.removePrefix("sync:") }.toSet()
+        val downloadRecords = allDownloadRows.mapNotNull { row ->
+            DownloadSyncLogic.uploadRecordId(
+                row.id, row.target, row.status)
+                ?.let { row to it }
+        }
+        val presentRecordIds = allDownloadRows
+            .filter { it.status != "deleted" }
+            .mapNotNull {
+                DownloadSyncLogic.knownRecordId(it.id, it.target)
+            }.toSet()
         val tombstones = loadIdSet(KEY_DOWNLOAD_TOMBSTONES)
         val knownRecordIds = loadIdSet(KEY_DOWNLOAD_KNOWN)
         tombstones += knownRecordIds - presentRecordIds
@@ -803,7 +1239,22 @@ class SyncManager(
         saveIdSet(KEY_DOWNLOAD_TOMBSTONES, tombstones)
         val playlists = database.playlists().listAll()
         val items = database.playlists().listAllItems().groupBy { it.playlistId }
+        // fix266子项8 收藏上行与对比表本机数同口径：
+        // 只报 local 用户且歌曲仍在本地的收藏（对比
+        // 表 JOIN 口径），全量上行补齐服务器
+        val recordingIds = recordings.map { it.id }.toSet()
         val favorites = database.favorites().listAll()
+            .filter {
+                it.userId == "local" &&
+                    it.recordingId in recordingIds
+            }
+        val reviveIds = loadIdSet(KEY_FAVORITE_REVIVE)
+            .intersect(favorites.map { it.recordingId }.toSet())
+        // 已随本批上行清标记；同步失败时下批全量下行
+        // 墓碑会重新检出本地现存收藏再记待复活
+        if (reviveIds.isNotEmpty()) {
+            saveIdSet(KEY_FAVORITE_REVIVE, emptySet())
+        }
         // fix253 收藏墓碑：known 差集=本机取消收藏，
         // 上行 deleted 信封（删除时刻 LWW），服务器
         // 应用后计数同步减少、下行不再复活
@@ -869,9 +1320,9 @@ class SyncManager(
                 },
             ))
             .put("downloadRecords", JSONArray(
-                downloadRecords.map { row ->
+                downloadRecords.map { (row, recordId) ->
                     JSONObject()
-                        .put("id", row.id)
+                        .put("id", recordId)
                         .put("title", row.title)
                         .put("artists", runCatching {
                             JSONArray(row.artistsJson)
@@ -913,11 +1364,18 @@ class SyncManager(
             }))
             .put("favorites", JSONArray(
                 favorites.map {
+                    // 待复活收藏以当前时刻上行，强制
+                    // 服务器墓碑行向本地现存收藏对齐
+                    val updatedAt = if (it.recordingId in reviveIds) {
+                        Instant.now().toString()
+                    } else {
+                        it.createdAt
+                    }
                     envelope(
                         JSONObject()
                             .put("recordingId", it.recordingId)
                             .put("createdAt", it.createdAt),
-                        it.createdAt,
+                        updatedAt,
                     )
                 } + favoriteTombstones.map { (id, deletedAt) ->
                     envelope(
@@ -992,7 +1450,14 @@ class SyncManager(
             val id = entity.optString("id")
             if (id.isBlank()) { skipped++; return@forEachEnvelope }
             if (deleted) {
-                database.recordings().deleteById(id); applied++
+                // fix266子项8 本地为准：下行墓碑不删
+                // 本地已收藏歌曲（FK 级联会连带删收藏）
+                val favorited = database.favorites().listAll()
+                    .any { it.recordingId == id }
+                if (!favorited) {
+                    database.recordings().deleteById(id)
+                    applied++
+                }
                 return@forEachEnvelope
             }
             val local = database.recordings().byId(id)
@@ -1112,13 +1577,19 @@ class SyncManager(
             if (recordingId.isBlank()) { skipped++; return@forEachEnvelope }
             if (deleted) {
                 val local = localFavorites[recordingId]
-                if (!FavoriteSyncLogic.shouldApplyRemoteDeletion(
-                        local?.createdAt, updatedAt)) {
+                if (FavoriteSyncLogic.remoteDeletionKeepsLocal(
+                        local != null)) {
+                    // fix266子项8 本地为准下行不删本地
+                    // 收藏：保留并记待复活，下批上行
+                    // 强制服务器对齐；清本地墓碑防自拦
+                    if (FavoriteSyncLogic.isAfter(
+                            updatedAt, local!!.createdAt)) {
+                        val revive = loadIdSet(KEY_FAVORITE_REVIVE)
+                        revive += recordingId
+                        saveIdSet(KEY_FAVORITE_REVIVE, revive)
+                    }
+                    favoriteTombstones.remove(recordingId)
                     return@forEachEnvelope
-                }
-                if (local != null) {
-                    database.favorites().remove("local", recordingId)
-                    localFavorites.remove(recordingId)
                 }
                 val knownDeletedAt = favoriteTombstones[recordingId]
                 if (knownDeletedAt == null ||
@@ -1155,8 +1626,12 @@ class SyncManager(
                 database.favorites().add(row)
                 localFavorites[recordingId] = row
                 applied++
-            } else if (FavoriteSyncLogic.isAfter(
+            } else if (entityCreatedAt != local.createdAt &&
+                FavoriteSyncLogic.isAfter(
                     effectiveCreatedAt, local.createdAt)) {
+                // fix266子项8 待复活上行回显（createdAt
+                // 与本地相同、updatedAt 为复活时刻）不
+                // 刷本地收藏时刻，防收藏列表乱序
                 // 远端重新收藏更新本地时刻，防旧删除信封
                 // 之后再把复活的收藏删掉
                 database.favorites().remove("local", recordingId)
@@ -1195,17 +1670,24 @@ class SyncManager(
         // 以 sync: 前缀落行并明示文件未下载到本机
         val recordsArr = response.optJSONArray("downloadRecords")
         val recordTombstones = loadIdSet(KEY_DOWNLOAD_TOMBSTONES)
+        val localDownloadIds = database.downloadTasks()
+            .listAll().map { it.id }.toSet()
         if (recordsArr != null) {
             for (i in 0 until recordsArr.length()) {
                 val entity = recordsArr.optJSONObject(i) ?: continue
                 val remoteId = entity.optString("id")
                 val title = entity.optString("title")
-                if (remoteId.isBlank() || title.isBlank()) continue
+                // fix266复核 空标题下载记录照常落镜像行
+                // （显示层兜底未命名），跳过会成修复死循环
+                if (remoteId.isBlank()) continue
                 // 墓碑/增殖残留不复活：已清理记录与 sync: 前缀
                 // 远端 id 一律跳过
                 if (remoteId in recordTombstones ||
                     remoteId.startsWith("sync:")) continue
-                if (database.downloadTasks().byId(remoteId) != null) {
+                // fix266子项8 本机自有/NAS镜像回显不另
+                // 落 sync: 行（本地计数不被撑大）
+                if (DownloadSyncLogic.pullShouldSkip(
+                        remoteId, localDownloadIds)) {
                     continue
                 }
                 val syncId = "sync:$remoteId"
@@ -1249,10 +1731,11 @@ class SyncManager(
         val rowsAfter = database.downloadTasks().listAll()
         saveIdSet(
             KEY_DOWNLOAD_KNOWN,
-            rowsAfter.filter { !isNasMirror(it) &&
-                it.status != "deleted" }
-                .map { it.id.removePrefix("sync:") }
-                .filter { !it.startsWith("sync:") }.toSet(),
+            rowsAfter.filter { it.status != "deleted" }
+                .mapNotNull {
+                    DownloadSyncLogic.knownRecordId(
+                        it.id, it.target)
+                }.toSet(),
         )
         // fix253 刷新收藏已知快照：下次同步缺失即判
         // 本机取消收藏生成墓碑

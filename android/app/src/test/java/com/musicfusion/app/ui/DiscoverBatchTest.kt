@@ -184,6 +184,49 @@ class DiscoverBatchTest {
             emptyList()))
     }
 
+    @Test fun topicBannerFirstCharCoverDefault() {
+        // fix266追加：横幅封面默认专题标题首字，六专题
+        // 每/新/热/热/抖/经，NAS 自定义同规则，空回落♪
+        assertEquals(
+            listOf("每", "新", "热", "热", "抖", "经"),
+            DiscoverBannerLogic.DEFAULT_BANNERS.map {
+                DiscoverBannerLogic.topicCoverFirstChar(it.word)
+            })
+        assertEquals("粤", DiscoverBannerLogic
+            .topicCoverFirstChar(" 粤语金曲"))
+        assertEquals("♪", DiscoverBannerLogic
+            .topicCoverFirstChar("  "))
+        // 横幅来源四选顺序：首字默认/专题图/第一首歌/
+        // 随机动态；设置默认值=首字封面
+        val src = com.musicfusion.app.settings
+            .TopicBannerCoverSource.entries
+        assertEquals(
+            listOf("首字封面", "专题封面图",
+                "第一首歌", "随机动态"),
+            src.map { it.label })
+        assertEquals(src[0], com.musicfusion.app.settings
+            .DiscoverSourceSettings().topicBannerCoverSource)
+        // 详情封面口径不变：三选、默认自制固定图，
+        // 与横幅来源独立设置
+        assertEquals(3, com.musicfusion.app.settings
+            .TopicDetailCoverMode.entries.size)
+        assertEquals(
+            com.musicfusion.app.settings
+                .TopicDetailCoverMode.CUSTOM_ART,
+            com.musicfusion.app.settings
+                .DiscoverSourceSettings().topicDetailCoverMode)
+        // 迁移：旧默认专题图/无存值切首字；手动选过
+        // 第一首歌/随机动态保留；已迁移照存值可改回
+        val resolve = com.musicfusion.app.settings
+            ::resolveTopicBannerCoverSource
+        assertEquals(src[0], resolve("TOPIC_ART", false))
+        assertEquals(src[0], resolve(null, false))
+        assertEquals(src[2], resolve("FIRST_TRACK", false))
+        assertEquals(src[3], resolve("RANDOM_TRACK", false))
+        assertEquals(src[1], resolve("TOPIC_ART", true))
+        assertEquals(src[0], resolve(null, true))
+    }
+
     @Test fun topicArtistsGroupedSingerThenHotSongs() {
         // 热门歌手：歌手→其热门歌相邻，出现多者在前
         val songs = listOf(
@@ -292,6 +335,23 @@ class DiscoverBatchTest {
             72f, 500L, 0f, false))
         assertFalse(PullTriggerLogic.shouldTrigger(
             80f, 600L, 0f, true))
+        // fix266 滑溜取消：fling 惯性掺入/已收尾不触发，
+        // 距离只许按住拖拽累计
+        assertFalse(PullTriggerLogic.shouldTrigger(
+            80f, 900L, 0f, false,
+            dragOnlyAccumulated = false))
+        assertTrue(PullTriggerLogic.shouldAccumulate(
+            dragSource = true, pointerDown = true,
+            gestureFinished = false))
+        assertFalse(PullTriggerLogic.shouldAccumulate(
+            dragSource = false, pointerDown = false,
+            gestureFinished = false))
+        assertFalse(PullTriggerLogic.shouldAccumulate(
+            dragSource = true, pointerDown = true,
+            gestureFinished = true))
+        assertFalse(PullTriggerLogic.shouldAccumulate(
+            dragSource = true, pointerDown = false,
+            gestureFinished = false))
     }
 
     @Test fun topicCoverBackfillAndPlaceholderClean() {
@@ -406,13 +466,51 @@ class DiscoverBatchTest {
             assertFalse(title, DiscoverBannerLogic
                 .isTopicTitleMismatch(title, "hot"))
         }
-        // 每日推荐/新歌速递/经典老歌不生效不误杀
+        // fix266 每日/新歌/经典只剔以本专题词开头
+        // 的冒充卡，真歌名中间含专题词不误杀，
+        // 时长 0 不剔，歌手黑名单不生效
+        assertTrue(DiscoverBannerLogic
+            .isTopicTitleMismatch("每日推荐", "daily"))
+        assertTrue(DiscoverBannerLogic
+            .isTopicTitleMismatch(
+                "每日推荐 (Daily Recommendation)",
+                "daily"))
+        assertTrue(DiscoverBannerLogic
+            .isTopicTitleMismatch(
+                "2025新歌速递精选", "new"))
+        assertTrue(DiscoverBannerLogic
+            .isTopicTitleMismatch(
+                "#经典老歌合集", "classic"))
+        for ((title, id) in listOf(
+            "写给每日推荐的歌" to "daily",
+            "热门歌曲" to "daily",
+            "晴天" to "new",
+            // fix266审查B1 每日/新歌/经典三词不进
+            // 共享表：hot/douyin/artists 含此三词的
+            // 真歌名保留，冻结口径不扩大
+            "经典老歌里的你" to "hot",
+            "每日推荐里的你" to "douyin",
+            "新歌速递员" to "artists",
+        )) {
+            // 每日/新歌/经典时长 0 不剔一并断言；
+            // hot/douyin 时长 0 本就剔（冻结），传
+            // null 只验歌名口径
+            val duration = if (id in setOf(
+                    "daily", "new", "classic")) 0L
+                else null
+            assertFalse(title, DiscoverBannerLogic
+                .isTopicTitleMismatch(title, id, duration))
+        }
+        // 歌手名同理：三词不进共享表不误清歌手名
+        assertFalse(DiscoverBannerLogic
+            .isTopicArtistMismatch("经典老歌合集", "hot"))
         for (id in listOf("daily", "new", "classic")) {
-            assertFalse(DiscoverBannerLogic
-                .isTopicTitleMismatch("热门歌曲", id, 0L))
             assertFalse(DiscoverBannerLogic
                 .isTopicArtistMismatch("DJ", id))
         }
+        // 抖音已全部正确不误杀：真歌名保留
+        assertFalse(DiscoverBannerLogic
+            .isTopicTitleMismatch("海屿你", "douyin", 200_000L))
         // 热门歌手非歌手条目：DJ/人数式剔，真歌手保留
         for (artist in listOf(
             "DJ", "dj", "200万人", "100万", "3000人",
@@ -433,5 +531,89 @@ class DiscoverBatchTest {
             .isTopicArtistMismatch("DJ", "hot"))
         assertTrue(DiscoverBannerLogic
             .isTopicArtistMismatch("#抖音热歌", "douyin"))
+    }
+
+    @Test fun coverMatchTolerantArtistFormats() {
+        // fix266 合作歌手合名/拆名、下划线/空格/
+        // 大小写、全角标点容错同歌判定
+        assertTrue(DiscoverBannerLogic.coverMatch(
+            "海屿你", listOf("马也_Crabbit"),
+            "海屿你", listOf("马也", "Crabbit")))
+        assertTrue(DiscoverBannerLogic.coverMatch(
+            "海屿你", listOf("马也 / crabbit"),
+            "海屿你（Live）", listOf("马也")))
+        assertTrue(DiscoverBannerLogic.coverMatch(
+            "精卫", listOf("30年前，50年后"),
+            "精卫", listOf("30年前", "50年后")))
+        assertTrue(DiscoverBannerLogic.coverMatch(
+            "晴天", listOf("周杰伦"),
+            "晴天", listOf("周杰伦")))
+        // 同名不同歌手/歌手为空不采纳
+        assertFalse(DiscoverBannerLogic.coverMatch(
+            "晴天", listOf("周杰伦"),
+            "晴天", listOf("林俊杰")))
+        assertFalse(DiscoverBannerLogic.coverMatch(
+            "晴天", emptyList(),
+            "晴天", listOf("周杰伦")))
+        assertFalse(DiscoverBannerLogic.coverMatch(
+            "晴天", listOf("周杰伦"),
+            "雨天", listOf("周杰伦")))
+        // 同列表回填容错：拆名来源封面补合名卡
+        data class Row(
+            val title: String, val artist: String,
+            val cover: String?,
+        )
+        val filled = DiscoverBannerLogic.backfillCovers(
+            listOf(
+                Row("海屿你", "马也_Crabbit", null),
+                Row("海屿你", "马也/Crabbit", "cover-hai"),
+                Row("精卫", "30年前，50年后", null),
+                Row("精卫", "30年前/50年后", "cover-jing"),
+            ),
+            titleOf = { it.title },
+            artistOf = { it.artist },
+            coverOf = { it.cover },
+            withCover = { row, cover ->
+                row.copy(cover = cover)
+            },
+        )
+        assertEquals("cover-hai", filled[0].cover)
+        assertEquals("cover-jing", filled[2].cover)
+        // fix266审查B2 同名单封面不同歌手/空歌手
+        // 不回填：删 byTitle 按歌名兜底，只认
+        // coverMatch，不采纳他人封面
+        val noGuess = DiscoverBannerLogic.backfillCovers(
+            listOf(
+                Row("晴天", "林俊杰", null),
+                Row("晴天", "", null),
+                Row("晴天", "周杰伦", "cover-zhou"),
+            ),
+            titleOf = { it.title },
+            artistOf = { it.artist },
+            coverOf = { it.cover },
+            withCover = { row, cover ->
+                row.copy(cover = cover)
+            },
+        )
+        assertEquals(null, noGuess[0].cover)
+        assertEquals(null, noGuess[1].cover)
+        // fix266审查小修 feat./ft. 后带空格能拆名
+        assertEquals(setOf("a", "b"),
+            DiscoverBannerLogic.coverArtistTokens(
+                listOf("A feat. B")))
+        assertEquals(setOf("a", "b"),
+            DiscoverBannerLogic.coverArtistTokens(
+                listOf("A ft. B")))
+        assertTrue(DiscoverBannerLogic.coverMatch(
+            "歌", listOf("A feat. B"),
+            "歌", listOf("B")))
+        // 单字歌手整组全等可采纳（头像补图同口径），
+        // 单字部分重合不采纳防误认
+        assertTrue(DiscoverBannerLogic.coverArtistOverlap(
+            setOf("朴"), setOf("朴")))
+        assertFalse(DiscoverBannerLogic.coverArtistOverlap(
+            setOf("朴", "树"), setOf("朴")))
+        assertFalse(DiscoverBannerLogic.coverArtistOverlap(
+            emptySet(), setOf("朴")))
     }
 }

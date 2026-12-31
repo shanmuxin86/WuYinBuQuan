@@ -47,14 +47,40 @@ enum class TopicDetailCoverMode(val label: String) {
     RANDOM_TRACK("随机动态"),
 }
 
-/** fix264 专题横幅封面来源三选（fix265 补随机动态）：
- * 专题封面图（默认自制图）/第一首歌封面（缓存首曲）/
- * 随机动态（横幅轮到该专题时从缓存封面池随机同步
- * 列表一首歌封面，无池回落首曲/专题图）。 */
+/** fix264 专题横幅封面来源（fix265 补随机动态，
+ * fix266 追加首字封面并设为默认）：首字封面（默认，
+ * 专题标题首字，与歌曲卡首字占位同风格）/专题封面图
+ * （自制图）/第一首歌封面（缓存首曲）/随机动态
+ * （横幅轮到该专题时从缓存封面池随机同步列表一首
+ * 歌封面，无池回落首曲/专题图）。与详情封面
+ * TopicDetailCoverMode 是两个独立设置，互不影响，
+ * 详情口径不变。 */
 enum class TopicBannerCoverSource(val label: String) {
+    FIRST_CHAR("首字封面"),
     TOPIC_ART("专题封面图"),
     FIRST_TRACK("第一首歌"),
     RANDOM_TRACK("随机动态"),
+}
+
+/**
+ * fix266 横幅封面默认迁移判定（纯逻辑单测）：未迁移时
+ * 旧默认专题封面图/无存值切到首字封面默认；已手动选
+ * 第一首歌/随机动态的是明确手动选择，保留不覆盖。
+ * 已迁移后照存值（用户改回专题图也保留），无存值
+ * 回落首字封面。
+ */
+fun resolveTopicBannerCoverSource(
+    storedName: String?, migrated: Boolean,
+): TopicBannerCoverSource {
+    val stored = TopicBannerCoverSource.entries
+        .firstOrNull { it.name == storedName }
+    if (migrated) return stored
+        ?: TopicBannerCoverSource.FIRST_CHAR
+    return when (stored) {
+        TopicBannerCoverSource.FIRST_TRACK,
+        TopicBannerCoverSource.RANDOM_TRACK -> stored
+        else -> TopicBannerCoverSource.FIRST_CHAR
+    }
 }
 
 /** fix264 专题横幅封面展示：标题前方块缩略图（默认）/
@@ -114,12 +140,13 @@ data class DiscoverSourceSettings(
         DiscoverCardWidthMode.SQUARE,
     val cardWidthBanner: DiscoverCardWidthMode =
         DiscoverCardWidthMode.FULL,
-    /** fix264 专题封面自定义（默认自制固定图+专题图+
-     * 方块缩略图，与现状版式一致、栏目可识别）。 */
+    /** fix264 专题封面自定义（详情默认自制固定图、
+     * 横幅展示默认方块缩略图；fix266 横幅封面来源
+     * 默认改首字封面，详情口径不变）。 */
     val topicDetailCoverMode: TopicDetailCoverMode =
         TopicDetailCoverMode.CUSTOM_ART,
     val topicBannerCoverSource: TopicBannerCoverSource =
-        TopicBannerCoverSource.TOPIC_ART,
+        TopicBannerCoverSource.FIRST_CHAR,
     val topicBannerCoverDisplay: TopicBannerCoverDisplay =
         TopicBannerCoverDisplay.THUMBNAIL,
     /** fix264 平台下拉排序：其余插件按名称（默认）/
@@ -151,6 +178,10 @@ class DiscoverSourceSettingsStore(
         .firstOrNull { it.name == stored } ?: fallback
 
     suspend fun load() {
+        // fix266 横幅封面默认迁移标记（见
+        // resolveTopicBannerCoverSource）
+        val bannerCoverMigrated =
+            dao.get(KEY_TOPIC_BANNER_FIRST_CHAR_FIX266) == "true"
         val loaded = DiscoverSourceSettings(
             showAll = dao.get(KEY_ALL) != "false",
             showLocal = dao.get(KEY_LOCAL) != "false",
@@ -215,10 +246,10 @@ class DiscoverSourceSettingsStore(
                 .firstOrNull {
                     it.name == dao.get(KEY_TOPIC_DETAIL_COVER)
                 } ?: TopicDetailCoverMode.CUSTOM_ART,
-            topicBannerCoverSource = TopicBannerCoverSource.entries
-                .firstOrNull {
-                    it.name == dao.get(KEY_TOPIC_BANNER_SOURCE)
-                } ?: TopicBannerCoverSource.TOPIC_ART,
+            topicBannerCoverSource =
+                resolveTopicBannerCoverSource(
+                    dao.get(KEY_TOPIC_BANNER_SOURCE),
+                    bannerCoverMigrated),
             topicBannerCoverDisplay =
                 TopicBannerCoverDisplay.entries.firstOrNull {
                     it.name == dao.get(KEY_TOPIC_BANNER_DISPLAY)
@@ -244,6 +275,16 @@ class DiscoverSourceSettingsStore(
                     DiscoverBannerAnchor.BEFORE_CONTINUE.name))
                 dao.put(AppSettingRow(
                     KEY_BANNER_ANCHOR_FIX262, "true"))
+            }
+        }
+        // fix266 一次性迁移落盘：迁移结果（首字默认或
+        // 保留的手动选择）+标记，之后用户改的来源照常保留
+        if (!bannerCoverMigrated) {
+            runCatching {
+                dao.put(AppSettingRow(KEY_TOPIC_BANNER_SOURCE,
+                    loaded.topicBannerCoverSource.name))
+                dao.put(AppSettingRow(
+                    KEY_TOPIC_BANNER_FIRST_CHAR_FIX266, "true"))
             }
         }
         val unified = loaded
@@ -312,6 +353,8 @@ class DiscoverSourceSettingsStore(
                     safe.topicDetailCoverMode.name))
                 dao.put(AppSettingRow(KEY_TOPIC_BANNER_SOURCE,
                     safe.topicBannerCoverSource.name))
+                dao.put(AppSettingRow(
+                    KEY_TOPIC_BANNER_FIRST_CHAR_FIX266, "true"))
                 dao.put(AppSettingRow(KEY_TOPIC_BANNER_DISPLAY,
                     safe.topicBannerCoverDisplay.name))
                 dao.put(AppSettingRow(KEY_PLUGIN_DROPDOWN_SORT,
@@ -363,6 +406,8 @@ class DiscoverSourceSettingsStore(
             "discover.topic_detail_cover"
         const val KEY_TOPIC_BANNER_SOURCE =
             "discover.topic_banner_source"
+        const val KEY_TOPIC_BANNER_FIRST_CHAR_FIX266 =
+            "discover.topic_banner_first_char_fix266"
         const val KEY_TOPIC_BANNER_DISPLAY =
             "discover.topic_banner_display"
         const val KEY_PLUGIN_DROPDOWN_SORT =

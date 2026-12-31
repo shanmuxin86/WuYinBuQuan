@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.85"') && b.includes('?: 585000'), 'version 0.5.71');
-ok(s.includes('"0.5.85"') && s.includes('"fix265"'), 'server fix261');
+ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.71');
+ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -108,7 +108,8 @@ ok(nav.includes('同步全部完成') && nav.includes('breakdown.playlists'),
 // fix258 绑定只读迁移，newKeysWritten 防旧绑定复活
 ok(store.includes('newKeysWritten'),
    'unbind clears legacy cover key, no migration resurrection');
-ok(sync.includes('!it.id.startsWith("sync:")') &&
+ok(sync.includes('DownloadSyncLogic.uploadRecordId') &&
+   sync.includes('fix266子项8 下载记录本地为准全量上行') &&
    sync.includes('downloadRecordTombstones') &&
    sync.includes('KEY_DOWNLOAD_TOMBSTONES') &&
    sync.includes('knownRecordIds - presentRecordIds') &&

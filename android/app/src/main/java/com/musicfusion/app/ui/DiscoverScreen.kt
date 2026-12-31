@@ -309,14 +309,32 @@ const val PULL_THRESHOLD_DP = 72
 const val PULL_MAX_RELEASE_VELOCITY_DP_S = 300f
 
 /** fix265 下拉换批触发判定（纯逻辑单测）：距离+
- * 按住时长双条件且松手速度低才触发。 */
+ * 按住时长双条件且松手速度低才触发。
+ * fix266 滑溜取消：距离只许手指按住拖拽（Drag 源）
+ * 累计，手指离屏后的 fling 惯性（Fling 源）一律
+ * 不累计、不续按住计时；本手势已收尾（松手判定
+ * 过）后惯性不得再触发。旧口径不分 Drag/Fling，
+ * 快速下滑松手后惯性继续喂距离+计时，离屏等待
+ * 一会儿自己换批。 */
 object PullTriggerLogic {
+    /** 是否累计下拉距离：仅按住拖拽中且未收尾。 */
+    fun shouldAccumulate(
+        dragSource: Boolean,
+        pointerDown: Boolean,
+        gestureFinished: Boolean,
+    ): Boolean = dragSource && pointerDown &&
+        !gestureFinished
+
     fun shouldTrigger(
         pullDp: Float,
         heldAfterThresholdMs: Long,
         releaseVelocityDpPerSec: Float,
         refreshing: Boolean,
+        // fix266 距离全程由按住拖拽累计（无 fling
+        // 惯性掺入）且松手前手指一直按住才算
+        dragOnlyAccumulated: Boolean = true,
     ): Boolean = !refreshing &&
+        dragOnlyAccumulated &&
         pullDp >= PULL_THRESHOLD_DP &&
         heldAfterThresholdMs >= PULL_HOLD_MS &&
         releaseVelocityDpPerSec <
@@ -705,6 +723,14 @@ object DiscoverBannerLogic {
     }
 
     /**
+     * fix266 横幅首字封面字：专题标题首字（六专题
+     * 每/新/热/热/抖/经，NAS 自定义同规则），空标题
+     * 回落 ♪，与歌曲卡 CoverImage 首字占位同口径。
+     */
+    fun topicCoverFirstChar(word: String): String =
+        word.trim().firstOrNull()?.toString() ?: "♪"
+
+    /**
      * fix262 热门歌手列表形态：按歌手分组（歌手出现
      * 次数多者在前、组内保持原序），详情列表即
      * 「歌手→其热门歌」相邻排列；纯逻辑单测覆盖。
@@ -725,16 +751,29 @@ object DiscoverBannerLogic {
     }
 
     /**
-     * fix264 专题匹配过滤，fix265 强化：热门歌曲/
-     * 抖音热歌仍混入歌名「热门歌曲…」「抖音热歌D…」
-     * （时长 0:00）歌单冒充条目，热门歌手混入
-     * 「DJ」「200万人」非歌手条目。只对 hot/douyin/
-     * artists 生效，每日推荐/新歌速递/经典老歌与
-     * NAS 自定义不误杀。纯逻辑单测覆盖。
+     * fix264 专题匹配过滤，fix265 强化，fix266 扩
+     * 六专题：热门歌曲/抖音热歌混入歌名「热门歌曲…」
+     * 「抖音热歌D…」（时长 0:00）歌单冒充条目，
+     * 热门歌手混入「DJ」「200万人」非歌手条目；
+     * 每日推荐又混入歌名「每日推荐」「每日推荐
+     * (Daily R…」卡片。hot/douyin/artists 保持
+     * fix265 包含任一专题词即剔（真机已正确冻结）；
+     * daily/new/classic 只剔以本专题词开头的歌名
+     * （可带年份/#前缀与任意后缀），真歌名中间含
+     * 专题词不误杀。NAS 自定义不生效。单测覆盖。
      */
+    // fix266审查B1 共享表只留 fix265 冻结口径三
+    // 专题词；每日/新歌/经典三词只在 OWN_TOPIC_
+    // PHRASE 按本专题开头过滤，不得进共享表扩大
+    // hot/douyin/artists 包含过滤（冻结口径）
     private val TOPIC_PHRASES = listOf(
         "热门歌曲", "抖音热歌", "热门歌手",
         "抖音热门", "热门歌单", "热歌榜", "热门榜单",
+    )
+    private val OWN_TOPIC_PHRASE = mapOf(
+        "daily" to "每日推荐",
+        "new" to "新歌速递",
+        "classic" to "经典老歌",
     )
     private val TOPIC_GENERIC_SUFFIX = Regex(
         "^(合集|精选|推荐|榜单|排行榜|排行|歌单|歌曲|" +
@@ -760,14 +799,23 @@ object DiscoverBannerLogic {
         title: String, topicId: String,
         durationMs: Long? = null,
     ): Boolean {
+        val t = normalizeTopicText(title)
+        if (t.isEmpty()) return false
+        // fix266 每日/新歌/经典：以本专题词开头
+        // （剥可选年份前缀）即歌单冒充条目剔除，
+        // 如「每日推荐」「每日推荐(Daily…)」；
+        // 中间含专题词的真歌名不误杀，时长不剔
+        OWN_TOPIC_PHRASE[topicId]?.let { own ->
+            val stripped = t.replace(
+                Regex("^\\d{4}"), "")
+            return stripped.startsWith(own)
+        }
         if (topicId !in setOf("hot", "douyin", "artists")) {
             return false
         }
         if (topicId != "artists" && durationMs == 0L) {
             return true
         }
-        val t = normalizeTopicText(title)
-        if (t.isEmpty()) return false
         return TOPIC_PHRASES.any { t.contains(it) }
     }
 
@@ -813,13 +861,86 @@ object DiscoverBannerLogic {
     }
 
     /**
-     * fix263 专题封面回填：同一首歌（歌名+歌手归一
-     * 相同）在任一插件结果里有封面，就给无封面的
-     * 同曲条目补上自己的封面；真无封面才首字占位。
-     * 热门歌曲/抖音热歌各插件自带封面故正常，每日
-     * 推荐/新歌速递/经典老歌先到插件常返回无封面
-     * 条目、其余插件同曲有封面，旧口径不回填致
-     * 除首曲外全是首字占位。纯逻辑单测覆盖。
+     * fix266 封面兜底容错归一：小写、去空白与中英
+     * 标点（含中文逗号/括号，旧口径只去 ASCII 标点，
+     * 「30年前，50年后」的全角逗号残留致跨来源对
+     * 不上）。下划线在歌手分词时作分隔（马也_Crabbit
+     * 与马也/Crabbit 两名拆分同键）。
+     */
+    fun coverNormText(value: String): String =
+        value.lowercase().replace(
+            Regex("[\\s\\p{Punct}，。、；：？！·・…—" +
+                "「」『』（）【】《》〈〉“”‘’]+"), "")
+
+    /** fix266 歌手分词：合作歌手分隔符（/、,，&+_；
+     * feat./ft.）拆开逐名归一，格式差异不挡匹配。 */
+    fun coverArtistTokens(artists: List<String>): Set<String> =
+        artists.flatMap { artist ->
+            artist.replace(
+                // fix266审查小修 feat./ft. 后是空格时
+                // 点号与空格同为非词字符、\b 不成立，
+                // 「A feat. B」拆不开；尾随改空格/结尾
+                Regex("(?i)\\b(feat\\.|ft\\.|featuring)" +
+                    "(?=\\s|$)"),
+                "/").split(
+                Regex("[/、,，&＆+；;|_]+"))
+        }.map { coverNormText(it) }
+            .filter { it.isNotEmpty() }.toSet()
+
+    /** fix266 歌名核心：归一后剥 Live/现场/Remix/
+     * 伴奏等版本后缀，同歌不同版本封面可互补。 */
+    fun coverTitleCore(title: String): String {
+        var t = coverNormText(title)
+        val suffix = Regex(
+            "(live版?|现场版?|remix|伴奏版?|纯音乐版?)$")
+        while (suffix.containsMatchIn(t)) {
+            t = suffix.replace(t, "")
+        }
+        return t
+    }
+
+    /**
+     * fix266 同歌判定（封面采纳门）：歌名核心全等
+     * 且歌手分词有重合（任一合作歌手同名即算，
+     * 单字名须整组全等防误认）；任一侧歌手为空
+     * 不采纳（保持 fix265 小修 B 不只按歌名猜）。
+     */
+    fun coverMatch(
+        titleA: String, artistsA: List<String>,
+        titleB: String, artistsB: List<String>,
+    ): Boolean {
+        val coreA = coverTitleCore(titleA)
+        if (coreA.isEmpty() ||
+            coreA != coverTitleCore(titleB)) return false
+        return coverArtistOverlap(
+            coverArtistTokens(artistsA),
+            coverArtistTokens(artistsB))
+    }
+
+    /**
+     * fix266审查小修 歌手分词重合判定（coverMatch
+     * 与歌手头像补图共用同一口径）：任一侧为空不
+     * 采纳；整组全等采纳（单字歌手名如「朴」只
+     * 靠此路，旧头像补图只认 ≥2 字重合永远补不
+     * 上）；部分重合须有 ≥2 字同名防单字误认。
+     */
+    fun coverArtistOverlap(
+        tokensA: Set<String>, tokensB: Set<String>,
+    ): Boolean {
+        if (tokensA.isEmpty() || tokensB.isEmpty()) {
+            return false
+        }
+        if (tokensA == tokensB) return true
+        return tokensA.intersect(tokensB)
+            .any { it.length >= 2 }
+    }
+
+    /**
+     * fix263 专题封面回填，fix266 容错匹配：同一首
+     * 歌（歌名核心全等+歌手分词重合）在任一插件
+     * 结果里有封面，就给无封面的同曲条目补上；
+     * artistOf 传全部歌手拼接，分词后与单名/拆名
+     * 格式互通。真无封面才首字占位。单测覆盖。
      */
     fun <T> backfillCovers(
         items: List<T>,
@@ -828,30 +949,29 @@ object DiscoverBannerLogic {
         coverOf: (T) -> String?,
         withCover: (T, String) -> T,
     ): List<T> {
-        fun norm(v: String) = v.lowercase()
-            .replace(Regex("[\\s\\p{Punct}]+"), "")
-        val bySong = HashMap<String, String>()
-        val byTitle = HashMap<String, String>()
-        for (item in items) {
+        val withCovers = items.mapNotNull { item ->
             val cover = coverOf(item)
-                ?.takeIf { it.isNotBlank() } ?: continue
-            val title = norm(titleOf(item))
-            if (title.isEmpty()) continue
-            bySong.putIfAbsent(
-                title + "|" + norm(artistOf(item)), cover)
-            // 歌名唯一对应一张封面时才允许按歌名回填，
-            // 同名不同封面（不同歌手）不猜
-            val prev = byTitle[title]
-            if (prev == null) byTitle[title] = cover
-            else if (prev != cover) byTitle[title] = ""
+                ?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            if (coverTitleCore(titleOf(item)).isEmpty()) {
+                null
+            } else Triple(
+                titleOf(item),
+                listOf(artistOf(item)), cover)
         }
+        // fix266审查B2 只许 coverMatch 回填：旧 byTitle
+        // 兜底（歌名核心唯一对应一张封面即按歌名补）
+        // 绕过歌手判定，同名不同歌手/空歌手会采纳
+        // 他人封面，已删；补不到保留首字占位
         return items.map { item ->
             if (!coverOf(item).isNullOrBlank()) item
             else {
-                val title = norm(titleOf(item))
-                val cover = bySong[
-                    title + "|" + norm(artistOf(item))]
-                    ?: byTitle[title]?.takeIf { it.isNotEmpty() }
+                val cover = withCovers.firstOrNull {
+                    coverMatch(
+                        titleOf(item),
+                        listOf(artistOf(item)),
+                        it.first, it.second)
+                }?.third
                 if (cover == null) item
                 else withCover(item, cover)
             }
@@ -1156,11 +1276,12 @@ private fun DiscoverTopicBanner(
     widthMode: com.musicfusion.app.settings
         .DiscoverCardWidthMode =
         com.musicfusion.app.settings.DiscoverCardWidthMode.FULL,
-    // fix264 横幅封面来源/展示（设置›发现页›专题横幅）
+    // fix264 横幅封面来源/展示（设置›发现页›专题横幅，
+    // fix266 来源默认首字封面）
     coverSource: com.musicfusion.app.settings
         .TopicBannerCoverSource =
         com.musicfusion.app.settings.TopicBannerCoverSource
-            .TOPIC_ART,
+            .FIRST_CHAR,
     coverDisplay: com.musicfusion.app.settings
         .TopicBannerCoverDisplay =
         com.musicfusion.app.settings.TopicBannerCoverDisplay
@@ -1220,10 +1341,12 @@ private fun DiscoverTopicBanner(
         ) { page ->
             val banner = banners[page]
             val gradient = gradients[page % gradients.size]
-            // fix264 横幅封面：来源=专题封面图（自制图）
-            // 或第一首歌封面（上次打开专题缓存，无缓存
+            // fix266 横幅封面默认首字封面（专题标题首字，
+            // 复用歌曲卡 CoverImage 首字占位同风格）；
+            // fix264 其余来源=专题封面图（自制图）或
+            // 第一首歌封面（上次打开专题缓存，无缓存
             // 回落专题图不空白）；展示=方块缩略图（默认）
-            // 或整幅背景图+暗罩
+            // 或整幅背景图+暗罩，首字来源两种展示同规则
             // fix265 随机动态：横幅分页轮到该专题时从
             // 缓存封面池随机同步列表一首歌封面（避开
             // 上次同张，停留不跳变）；无池回落缓存首曲，
@@ -1256,6 +1379,9 @@ private fun DiscoverTopicBanner(
                             ?.takeIf { it.isNotBlank() }
                 else -> null
             }
+            val firstCharCover = coverSource ==
+                com.musicfusion.app.settings
+                    .TopicBannerCoverSource.FIRST_CHAR
             val asBackground = coverDisplay ==
                 com.musicfusion.app.settings
                     .TopicBannerCoverDisplay.BACKGROUND
@@ -1272,7 +1398,19 @@ private fun DiscoverTopicBanner(
                     ) { onPick(banner) },
             ) {
                 if (asBackground) {
-                    if (firstCover != null) {
+                    if (firstCharCover) {
+                        // fix266 首字封面整幅：与歌曲卡
+                        // 首字占位同一组件（卡片底+
+                        // 居中首字），暗罩下标题可读
+                        CoverImage(
+                            CoverSource(null),
+                            DiscoverBannerLogic
+                                .topicCoverFirstChar(banner.word),
+                            56.dp, corner = 0.dp,
+                            modifier = Modifier.fillMaxSize(),
+                            fillParent = true,
+                        )
+                    } else if (firstCover != null) {
                         CoverImage(
                             CoverSource(firstCover), banner.word,
                             56.dp, corner = 0.dp,
@@ -1302,7 +1440,18 @@ private fun DiscoverTopicBanner(
                             vertical = 12.dp),
                 ) {
                 if (!asBackground) {
-                    if (firstCover != null) {
+                    if (firstCharCover) {
+                        // fix266 首字封面缩略图：与歌曲卡
+                        // 首字占位同一组件同风格
+                        CoverImage(
+                            CoverSource(null),
+                            DiscoverBannerLogic
+                                .topicCoverFirstChar(banner.word),
+                            56.dp, corner = tokens.cardRadius,
+                            modifier = Modifier.align(
+                                Alignment.CenterStart),
+                        )
+                    } else if (firstCover != null) {
                         CoverImage(
                             CoverSource(firstCover), banner.word,
                             56.dp, corner = tokens.cardRadius,
@@ -2273,7 +2422,7 @@ fun DiscoverScreen(
     topicBannerCoverSource: com.musicfusion.app.settings
         .TopicBannerCoverSource =
         com.musicfusion.app.settings.TopicBannerCoverSource
-            .TOPIC_ART,
+            .FIRST_CHAR,
     topicBannerCoverDisplay: com.musicfusion.app.settings
         .TopicBannerCoverDisplay =
         com.musicfusion.app.settings.TopicBannerCoverDisplay
@@ -2516,6 +2665,15 @@ state.chartCommonNames.indexOf(it.pluginName)
         var pullHoldReady by remember {
             mutableStateOf(false)
         }
+        // fix266 滑溜取消：手指按住态+本手势已收尾
+        // 标记。距离只许按住拖拽累计，离屏 fling
+        // 惯性不喂距离/计时，松手判定后惯性不重开
+        var pullPointerDown by remember {
+            mutableStateOf(false)
+        }
+        var pullGestureFinished by remember {
+            mutableStateOf(false)
+        }
         // fix263 底部防误触时间窗：列表刚从下方滚到
         // 顶部（底部再下滑的惯性/同手势余量）250ms
         // 内不累计下拉，防滚到底再滑直接误触发换批
@@ -2572,7 +2730,13 @@ state.chartCommonNames.indexOf(it.pluginName)
                     releaseVelocityDpPerSec =
                         kotlin.math.abs(releaseVelocity),
                     refreshing = refreshingNow.value,
+                    // fix266 已收尾手势的迟到 fling
+                    // 回调不许再触发（距离全程拖拽
+                    // 累计由 shouldAccumulate 把门）
+                    dragOnlyAccumulated =
+                        !pullGestureFinished,
                 )
+            pullGestureFinished = true
             val from = pullDistance
             pullThresholdAt = 0L
             pullHoldReady = false
@@ -2606,7 +2770,17 @@ state.chartCommonNames.indexOf(it.pluginName)
                         lastScrolledAt =
                             System.currentTimeMillis()
                     }
+                    // fix266 只认按住拖拽源：离屏
+                    // fling 惯性不累计距离/计时
                     val pullAllowed = atTop &&
+                        PullTriggerLogic.shouldAccumulate(
+                            dragSource = source ==
+                                androidx.compose.ui.input
+                                    .nestedscroll
+                                    .NestedScrollSource.Drag,
+                            pointerDown = pullPointerDown,
+                            gestureFinished =
+                                pullGestureFinished) &&
                         System.currentTimeMillis() -
                             lastScrolledAt >= 250L
                     if (pullAllowed && available.y > 0f) {
@@ -2650,7 +2824,17 @@ state.chartCommonNames.indexOf(it.pluginName)
                         lastScrolledAt =
                             System.currentTimeMillis()
                     }
+                    // fix266 只认按住拖拽源：离屏
+                    // fling 惯性不累计距离/计时
                     val pullAllowed = atTop &&
+                        PullTriggerLogic.shouldAccumulate(
+                            dragSource = source ==
+                                androidx.compose.ui.input
+                                    .nestedscroll
+                                    .NestedScrollSource.Drag,
+                            pointerDown = pullPointerDown,
+                            gestureFinished =
+                                pullGestureFinished) &&
                         System.currentTimeMillis() -
                             lastScrolledAt >= 250L
                     if (pullAllowed && available.y > 0f) {
@@ -2777,6 +2961,18 @@ state.chartCommonNames.indexOf(it.pluginName)
                                     androidx.compose.ui.input
                                         .pointer.PointerEventPass
                                         .Initial)
+                                // fix266 按住态跟踪：按下
+                                // 开新一轮（清收尾标记），
+                                // 全部手指离开即收尾判定，
+                                // 此后 fling 惯性不累计
+                                if (event.changes.any {
+                                        it.pressed }) {
+                                    if (!pullPointerDown) {
+                                        pullGestureFinished =
+                                            false
+                                    }
+                                    pullPointerDown = true
+                                }
                                 // 双指抬一指不提前收尾：
                                 // 全部手指离开才 finishPull
                                 if ((event.type ==
@@ -2789,6 +2985,7 @@ state.chartCommonNames.indexOf(it.pluginName)
                                         .Unknown) &&
                                     event.changes.none {
                                         it.pressed }) {
+                                    pullPointerDown = false
                                     finishPull()
                                 }
                             }
