@@ -122,7 +122,7 @@ ok(clearInPlay > playQueueAt && clearInPlay < setQueueAt &&
 ok(ds.includes('(?=\\\\s|$)') &&
   ds.includes('fun coverArtistOverlap(') &&
   dvm.includes('coverArtistOverlap(') &&
-  batchTest.includes('A feat. B'),
+  batchTest.includes('Alice feat. Bob'),
   'feat token split and single-char artist overlap');
 // 7 NAS服务器类型三选 FlowRow 不挤压竖排
 ok(mine.includes('NasServerKind.entries.forEach') &&
