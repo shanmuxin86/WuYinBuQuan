@@ -1616,6 +1616,9 @@ private fun SearchPage(
     onFavorite: (MergedTrackUi) -> Unit = {},
     onAddToPlaylist: (MergedTrackUi) -> Unit = {},
     miniPlayerVisible: Boolean = false,
+    // fix266 榜单卡印戳位置（同版式搜索行卡同受控）
+    chartStampPosition: com.musicfusion.app.settings.ChartStampPosition =
+        com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
 ) {
     val tokens = LocalMusicFusionTokens.current
     androidx.activity.compose.BackHandler { onBack() }
@@ -1713,6 +1716,7 @@ private fun SearchPage(
                 onFavorite = onFavorite,
                 onAddToPlaylist = onAddToPlaylist,
                 miniPlayerVisible = miniPlayerVisible,
+                chartStampPosition = chartStampPosition,
             )
         } else {
             SearchHistoryContent(
@@ -2427,6 +2431,9 @@ fun DiscoverScreen(
         .TopicBannerCoverDisplay =
         com.musicfusion.app.settings.TopicBannerCoverDisplay
             .THUMBNAIL,
+    /** fix266 榜单卡印戳位置（设置›发现页›榜单）。 */
+    chartStampPosition: com.musicfusion.app.settings.ChartStampPosition =
+        com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
     /** 页眉 NAS 三态点按：跳设置曲库与存储配置位置并高亮。 */
     onNasStatusClick: () -> Unit = {},
     /** 行内 MV 快捷：播放该曲并进 MV（无 MV 音源时按钮置灰不触发）。 */
@@ -3494,6 +3501,8 @@ state.mvCommonNames.indexOf(it.pluginName)
                                     card = iv.value,
                                     selected = false,
                                     widthMode = cardWidthChart,
+                                    stampPosition =
+                                        chartStampPosition,
                                     onClick = {
                                         onOpenChart(iv.index)
                                     },
@@ -3655,6 +3664,7 @@ state.mvCommonNames.indexOf(it.pluginName)
         AllChartsPage(
             pluginName = state.selectedOnlinePlugin.orEmpty(),
             cards = state.chartCards,
+            stampPosition = chartStampPosition,
             onBack = onCloseAllCharts,
             onOpenChart = onOpenChart,
             miniPlayerVisible = miniPlayerVisible,
@@ -3726,6 +3736,7 @@ state.mvCommonNames.indexOf(it.pluginName)
             onFavorite = onTrackFavorite,
             onAddToPlaylist = onTrackAddToPlaylist,
             miniPlayerVisible = miniPlayerVisible,
+            chartStampPosition = chartStampPosition,
         )
     }
     }
@@ -4271,8 +4282,13 @@ private fun MvRecommendCard(
 }
 
 /**
- * 榜单大卡（fix41 原型版式，fix109 精简）：左侧色块封面 +
- * 右上角插件印戳 + 榜名，简介移详情页，点按进详情。
+ * 榜单大卡（fix41 原型版式，fix109 精简）：左侧方形封面 +
+ * 卡内最右插件印戳 + 榜名，简介移详情页，点按进详情。
+ * fix266 印戳不再贴右上角：与方形封面垂直居中对齐
+ * （Row 居中对齐使封面中心=卡中心，印戳 CenterEnd
+ * 即同高），印戳右距=cardPadding 与封面左距等距；
+ * 印戳仍卡内最右、官方色、无边框、具体子分类名。
+ * 发现榜单墙与全部榜单页共用本卡，两表面一致。
  */
 @Composable
 private fun ChartCard(
@@ -4280,6 +4296,9 @@ private fun ChartCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // fix266 印戳位置：与封面居中（默认）/右上角
+    stampPosition: com.musicfusion.app.settings.ChartStampPosition =
+        com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
     widthMode: com.musicfusion.app.settings
         .DiscoverCardWidthMode =
         com.musicfusion.app.settings.DiscoverCardWidthMode.SQUARE,
@@ -4341,7 +4360,7 @@ private fun ChartCard(
                 }
                 Column(
                     modifier = Modifier.weight(1f)
-                        // fix101 榜单标题避让右上角印戳
+                        // fix101 榜单标题避让最右印戳
                         .padding(end = sourceStampReserve(card.pluginName)),
                 ) {
                     Text(
@@ -4352,10 +4371,18 @@ private fun ChartCard(
                     )
                 }
             }
-            // 卡片印戳回正水平：插件名在卡右上角
+            // fix266 印戳位置可自定义：默认与方形封面
+            // 垂直居中对齐、卡内最右、右距 cardPadding
+            // 与封面左距等距；可选旧右上角位置
             SourceStampCard(
                 card.pluginName,
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                modifier = if (stampPosition ==
+                    com.musicfusion.app.settings.ChartStampPosition
+                        .CENTERED_WITH_COVER)
+                    Modifier.align(Alignment.CenterEnd)
+                        .padding(end = tokens.cardPadding)
+                else Modifier.align(Alignment.TopEnd)
+                    .padding(4.dp),
             )
         }
     }
@@ -4651,6 +4678,8 @@ private fun PluginFilterDropdown(
 private fun AllChartsPage(
     pluginName: String,
     cards: List<ChartCardUi>,
+    stampPosition: com.musicfusion.app.settings.ChartStampPosition =
+        com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
     onBack: () -> Unit,
     onOpenChart: (Int) -> Unit,
     miniPlayerVisible: Boolean = false,
@@ -4689,6 +4718,7 @@ private fun AllChartsPage(
                     pair.forEachIndexed { col, card ->
                         ChartCard(
                             card = card, selected = false,
+                            stampPosition = stampPosition,
                             onClick = { onOpenChart(rowIndex * 2 + col) },
                             modifier = Modifier.weight(1f),
                         )
@@ -4724,6 +4754,8 @@ private fun SearchResultsContent(
     onFavorite: (MergedTrackUi) -> Unit = {},
     onAddToPlaylist: (MergedTrackUi) -> Unit = {},
     miniPlayerVisible: Boolean = false,
+    chartStampPosition: com.musicfusion.app.settings.ChartStampPosition =
+        com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
 ) {
     val tokens = LocalMusicFusionTokens.current
     DiscoverScopeChips(state, onScopeChange)
@@ -4963,6 +4995,7 @@ private fun SearchResultsContent(
                             .joinToString(" · "),
                         coverUrl = card.coverUrl,
                         sourceLabel = card.sourceLabel,
+                        stampPosition = chartStampPosition,
                         onClick = { onOpenSearchAlbum(card) },
                     )
                 }
@@ -4988,6 +5021,7 @@ private fun SearchResultsContent(
                             else "",
                         coverUrl = card.coverUrl,
                         sourceLabel = card.sourceLabel,
+                        stampPosition = chartStampPosition,
                         onClick = { onOpenSearchArtist(card) },
                     )
                 }
@@ -5028,6 +5062,7 @@ private fun SearchResultsContent(
                         subtitle = card.playCountText.orEmpty(),
                         coverUrl = card.coverUrl,
                         sourceLabel = card.pluginName,
+                        stampPosition = chartStampPosition,
                         onClick = {
                             onOpenSearchPlaylist(
                                 SearchTabLogic
@@ -5096,6 +5131,7 @@ private fun SearchResultsContent(
                                 .joinToString(" · "),
                             coverUrl = card.coverUrl,
                             sourceLabel = card.pluginName,
+                            stampPosition = chartStampPosition,
                             onClick = { onPlaySearchMv(index) },
                         )
                     }
@@ -5107,7 +5143,9 @@ private fun SearchResultsContent(
 
 /**
  * fix248 专辑/作者/歌单/MV 页签行卡：封面+标题+副题+
- * 右上角来源印戳（与榜单卡同版式），点按进详情。
+ * 卡内最右来源印戳（与榜单卡同版式，fix266 同步
+ * 印戳与方形封面垂直居中对齐、右距与封面左距等距），
+ * 点按进详情。
  */
 @Composable
 private fun SearchCollectionCard(
@@ -5116,6 +5154,9 @@ private fun SearchCollectionCard(
     coverUrl: String?,
     sourceLabel: String,
     onClick: () -> Unit,
+    // fix266 同榜单卡印戳位置设置
+    stampPosition: com.musicfusion.app.settings.ChartStampPosition =
+        com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
 ) {
     val tokens = LocalMusicFusionTokens.current
     Card(
@@ -5170,9 +5211,17 @@ private fun SearchCollectionCard(
                     )
                 }
             }
+            // fix266 同榜单卡印戳位置设置：默认与方形
+            // 封面垂直居中对齐、卡内最右、右距与封面
+            // 左距等距；可选旧右上角
             SourceStampCard(
                 sourceLabel,
-                modifier = Modifier.align(Alignment.TopEnd)
+                modifier = if (stampPosition ==
+                    com.musicfusion.app.settings.ChartStampPosition
+                        .CENTERED_WITH_COVER)
+                    Modifier.align(Alignment.CenterEnd)
+                        .padding(end = tokens.cardPadding)
+                else Modifier.align(Alignment.TopEnd)
                     .padding(4.dp),
             )
         }

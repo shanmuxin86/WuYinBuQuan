@@ -90,6 +90,15 @@ enum class TopicBannerCoverDisplay(val label: String) {
     BACKGROUND("背景图"),
 }
 
+/** fix266 榜单卡印戳位置两选（设置›发现页›榜单）：
+ * 与封面居中（默认首个，与方形封面垂直居中对齐、
+ * 印戳右距与封面左距等距）/右上角（旧位置）。
+ * 同版式搜索集合行卡同受此设置。 */
+enum class ChartStampPosition(val label: String) {
+    CENTERED_WITH_COVER("与封面居中"),
+    TOP_END("右上角"),
+}
+
 /** fix264 平台下拉其余插件排序：名称（默认）/导入时间。 */
 enum class PluginDropdownSortMode(val label: String) {
     NAME("名称"),
@@ -149,6 +158,9 @@ data class DiscoverSourceSettings(
         TopicBannerCoverSource.FIRST_CHAR,
     val topicBannerCoverDisplay: TopicBannerCoverDisplay =
         TopicBannerCoverDisplay.THUMBNAIL,
+    /** fix266 榜单卡印戳位置，默认与封面居中。 */
+    val chartStampPosition: ChartStampPosition =
+        ChartStampPosition.CENTERED_WITH_COVER,
     /** fix264 平台下拉排序：其余插件按名称（默认）/
      * 导入时间；常用默认不参与重排固定排前。 */
     val pluginDropdownSortMode: PluginDropdownSortMode =
@@ -254,6 +266,10 @@ class DiscoverSourceSettingsStore(
                 TopicBannerCoverDisplay.entries.firstOrNull {
                     it.name == dao.get(KEY_TOPIC_BANNER_DISPLAY)
                 } ?: TopicBannerCoverDisplay.THUMBNAIL,
+            chartStampPosition = ChartStampPosition.entries
+                .firstOrNull {
+                    it.name == dao.get(KEY_CHART_STAMP_POSITION)
+                } ?: ChartStampPosition.CENTERED_WITH_COVER,
             pluginDropdownSortMode = PluginDropdownSortMode.entries
                 .firstOrNull {
                     it.name == dao.get(KEY_PLUGIN_DROPDOWN_SORT)
@@ -357,6 +373,8 @@ class DiscoverSourceSettingsStore(
                     KEY_TOPIC_BANNER_FIRST_CHAR_FIX266, "true"))
                 dao.put(AppSettingRow(KEY_TOPIC_BANNER_DISPLAY,
                     safe.topicBannerCoverDisplay.name))
+                dao.put(AppSettingRow(KEY_CHART_STAMP_POSITION,
+                    safe.chartStampPosition.name))
                 dao.put(AppSettingRow(KEY_PLUGIN_DROPDOWN_SORT,
                     safe.pluginDropdownSortMode.name))
                 dao.put(AppSettingRow(KEY_PLUGIN_DROPDOWN_COMMON,
@@ -410,6 +428,8 @@ class DiscoverSourceSettingsStore(
             "discover.topic_banner_first_char_fix266"
         const val KEY_TOPIC_BANNER_DISPLAY =
             "discover.topic_banner_display"
+        const val KEY_CHART_STAMP_POSITION =
+            "discover.chart_stamp_position"
         const val KEY_PLUGIN_DROPDOWN_SORT =
             "discover.plugin_dropdown_sort"
         const val KEY_PLUGIN_DROPDOWN_COMMON =

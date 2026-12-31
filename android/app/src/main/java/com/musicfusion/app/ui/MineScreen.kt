@@ -616,7 +616,7 @@ fun MineScreen(
             "备份 还原 一键备份 一键还原 加密备份 服务器同步 冲突 合并",
             SettingsPage.BACKUP, sectionBase + 1),
         SettingsEntry("发现页", "设置 › 界面与导航 › 底部功能菜单",
-            "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 专题封面 平台下拉排序",
+            "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 专题封面 平台下拉排序 榜单卡印戳位置",
             SettingsPage.UI_NAV, sectionBase + 6),
         SettingsEntry("播放胶囊", "设置 › 界面与导航 › 通用",
             "播放胶囊 胶囊 歌名歌手 两行 一行 模式标注 竖向标注",
@@ -1931,6 +1931,50 @@ fun MineScreen(
                         settings = state.discoverSourceSettings,
                         onChange = onDiscoverSourceSettingsChange,
                     )
+                    // fix266 榜单卡印戳位置两选：与封面
+                    // 居中（默认首个）/右上角，持久化与
+                    // 实际显示同状态
+                    Text(
+                        "榜单卡印戳位置",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        "插件子分类印戳在榜单卡内的位置：" +
+                            "默认与方形封面垂直居中对齐、" +
+                            "左右间距均等；也可改回右上角。" +
+                            "印戳始终在卡内最右、官方色、" +
+                            "无边框、具体子分类名。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(tokens.chipSpacing),
+                        verticalArrangement =
+                            Arrangement.spacedBy(tokens.chipSpacing),
+                    ) {
+                        com.musicfusion.app.settings
+                            .ChartStampPosition.entries
+                            .forEach { position ->
+                                FilterChip(
+                                    selected = state
+                                        .discoverSourceSettings
+                                        .chartStampPosition ==
+                                        position,
+                                    onClick = {
+                                        onDiscoverSourceSettingsChange(
+                                            state.discoverSourceSettings
+                                                .copy(
+                                                    chartStampPosition =
+                                                        position))
+                                    },
+                                    label = {
+                                        Text(position.label)
+                                    },
+                                )
+                            }
+                    }
                     DiscoverSubTitle("最近播放")
                     Text(
                         "最近播放歌曲列表显示在发现页，来源印戳显示" +

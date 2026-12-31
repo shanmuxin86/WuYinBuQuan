@@ -3083,6 +3083,10 @@ private fun AppNavContent(
                     topicBannerCoverDisplay =
                         discoverSourceSettings
                             .topicBannerCoverDisplay,
+                    // fix266 榜单卡印戳位置同状态
+                    chartStampPosition =
+                        discoverSourceSettings
+                            .chartStampPosition,
                     // 行内 MV 快捷：乐观切到该曲（current 同步更新）
                     // 后进 MV 候选/剧院，与播放页 MV 入口同链路
                     onPlayMv = { _, index ->

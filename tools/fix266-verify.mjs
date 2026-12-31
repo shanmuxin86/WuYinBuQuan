@@ -46,6 +46,25 @@ ok(dss.includes('FIRST_CHAR("首字封面")') &&
   batchTest.includes('topicBannerFirstCharCoverDefault'),
   'banner cover first-char default four options detail unchanged');
 
+// 1追加UI 榜单卡印戳与方形封面垂直居中+等距最右
+ok((ds.match(/Alignment\.CenterEnd/g) || []).length === 2 &&
+  ds.includes('印戳与方形封面垂直居中对齐') &&
+  ds.includes('.padding(end = tokens.cardPadding)') &&
+  ds.includes('发现榜单墙与全部榜单页共用本卡'),
+  'chart stamp vertically centered with square cover equal margin');
+ok(dss.includes('enum class ChartStampPosition') &&
+  dss.indexOf('CENTERED_WITH_COVER("与封面居中")') <
+    dss.indexOf('TOP_END("右上角")') &&
+  dss.includes('KEY_CHART_STAMP_POSITION') &&
+  dss.includes('discover.chart_stamp_position') &&
+  mine.includes('榜单卡印戳位置') &&
+  mine.includes('ChartStampPosition.entries') &&
+  mine.includes('chartStampPosition =') &&
+  ds.includes('stampPosition = chartStampPosition') &&
+  ds.includes('stampPosition = stampPosition') &&
+  batchTest.includes('chartStampPositionDefaultCenteredFirst'),
+  'chart stamp position customizable persisted default centered');
+
 // 2 歌名含专题名过滤扩六专题，真歌不误杀
 ok(ds.includes('OWN_TOPIC_PHRASE') &&
   ds.includes('"daily" to "每日推荐"') &&

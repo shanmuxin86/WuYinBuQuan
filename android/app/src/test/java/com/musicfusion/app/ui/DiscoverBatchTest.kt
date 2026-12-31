@@ -226,6 +226,19 @@ class DiscoverBatchTest {
         assertEquals(src[0], com.musicfusion.app.settings.resolveTopicBannerCoverSource(null, true))
     }
 
+    @Test fun chartStampPositionDefaultCenteredFirst() {
+        // fix266 榜单卡印戳位置两选：与封面居中
+        // （默认、排首个）/右上角，设置默认同状态
+        val positions = com.musicfusion.app.settings
+            .ChartStampPosition.entries
+        assertEquals(
+            listOf("与封面居中", "右上角"),
+            positions.map { it.label })
+        assertEquals(positions[0],
+            com.musicfusion.app.settings
+                .DiscoverSourceSettings().chartStampPosition)
+    }
+
     @Test fun topicArtistsGroupedSingerThenHotSongs() {
         // 热门歌手：歌手→其热门歌相邻，出现多者在前
         val songs = listOf(
