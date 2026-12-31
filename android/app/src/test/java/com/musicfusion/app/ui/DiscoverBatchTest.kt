@@ -217,14 +217,13 @@ class DiscoverBatchTest {
                 .DiscoverSourceSettings().topicDetailCoverMode)
         // 迁移：旧默认专题图/无存值切首字；手动选过
         // 第一首歌/随机动态保留；已迁移照存值可改回
-        val resolve = com.musicfusion.app.settings
-            ::resolveTopicBannerCoverSource
-        assertEquals(src[0], resolve("TOPIC_ART", false))
-        assertEquals(src[0], resolve(null, false))
-        assertEquals(src[2], resolve("FIRST_TRACK", false))
-        assertEquals(src[3], resolve("RANDOM_TRACK", false))
-        assertEquals(src[1], resolve("TOPIC_ART", true))
-        assertEquals(src[0], resolve(null, true))
+        // 直接全限定调用迁移判定
+        assertEquals(src[0], com.musicfusion.app.settings.resolveTopicBannerCoverSource("TOPIC_ART", false))
+        assertEquals(src[0], com.musicfusion.app.settings.resolveTopicBannerCoverSource(null, false))
+        assertEquals(src[2], com.musicfusion.app.settings.resolveTopicBannerCoverSource("FIRST_TRACK", false))
+        assertEquals(src[3], com.musicfusion.app.settings.resolveTopicBannerCoverSource("RANDOM_TRACK", false))
+        assertEquals(src[1], com.musicfusion.app.settings.resolveTopicBannerCoverSource("TOPIC_ART", true))
+        assertEquals(src[0], com.musicfusion.app.settings.resolveTopicBannerCoverSource(null, true))
     }
 
     @Test fun topicArtistsGroupedSingerThenHotSongs() {
