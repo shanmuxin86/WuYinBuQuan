@@ -597,15 +597,17 @@ class DiscoverBatchTest {
         assertEquals(null, noGuess[0].cover)
         assertEquals(null, noGuess[1].cover)
         // fix266审查小修 feat./ft. 后带空格能拆名
-        assertEquals(setOf("a", "b"),
+        // （用 ≥2 字名：单字名部分重合按防误认口径
+        // 不采纳，见下方单字整组全等断言）
+        assertEquals(setOf("alice", "bob"),
             DiscoverBannerLogic.coverArtistTokens(
-                listOf("A feat. B")))
-        assertEquals(setOf("a", "b"),
+                listOf("Alice feat. Bob")))
+        assertEquals(setOf("alice", "bob"),
             DiscoverBannerLogic.coverArtistTokens(
-                listOf("A ft. B")))
+                listOf("Alice ft. Bob")))
         assertTrue(DiscoverBannerLogic.coverMatch(
-            "歌", listOf("A feat. B"),
-            "歌", listOf("B")))
+            "歌", listOf("Alice feat. Bob"),
+            "歌", listOf("Bob")))
         // 单字歌手整组全等可采纳（头像补图同口径），
         // 单字部分重合不采纳防误认
         assertTrue(DiscoverBannerLogic.coverArtistOverlap(
