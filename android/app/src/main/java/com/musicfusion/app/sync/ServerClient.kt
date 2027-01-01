@@ -275,6 +275,8 @@ data class ServerHealthInfo(
     val commit: String = "",
     /** fix256 小修 服务器声明的最低支持客户端版本（旧版空）。 */
     val minClientVersion: String = "",
+    /** fix272 服务器鉴权模式（旧版 /health 无字段=null）。 */
+    val authRequired: Boolean? = null,
 )
 
 /** fix266子项8定版 服务器修复明细原始条目。 */
@@ -316,6 +318,8 @@ class ServerClient(
             fix = json.optString("fix"),
             commit = json.optString("commit"),
             minClientVersion = json.optString("minClientVersion"),
+            authRequired = if (json.has("authRequired"))
+                json.optBoolean("authRequired") else null,
         )
     }.getOrNull()
 

@@ -1456,9 +1456,6 @@ private fun SyncRepairDialog(
     onConfirm: (SyncRepairChoice) -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
-    var dedupeGroups by remember(report.signature) {
-        mutableStateOf<Set<String>>(emptySet())
-    }
     // fix268 逐条移除勾选集（key=类别:id），
     // 未勾选=保留（按本地为准修复/合并）
     var removeKeys by remember(report.signature) {
@@ -1567,51 +1564,55 @@ private fun SyncRepairDialog(
                                 "移除服务器下载记录",
                         )
                     }
+                // fix272 重复收藏逐首由用户勾选保留/移除，
+                // 系统不再预定保留首条（旧 drop(1)）；
+                // 默认全保留、不勾不删，整组全勾=全删明示
                 report.duplicateFavorites.forEach { group ->
-                    val key = group.recordingIds
-                        .joinToString(",")
-                    Row(
-                        verticalAlignment =
-                            Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = key in dedupeGroups,
-                            onCheckedChange = { checked ->
-                                dedupeGroups = if (checked) {
-                                    dedupeGroups + key
-                                } else {
-                                    dedupeGroups - key
-                                }
-                            },
-                        )
-                        Text(
-                            "《" + group.title + "》本地重复收藏 " +
-                                group.recordingIds.size +
-                                " 首，勾选去重只保留下面" +
-                                "标「保留」的首条、移除其余" +
-                                "（不勾选保留两首分别记录）",
-                            fontSize = tokens.captionSize,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    // fix266复核阻断4 逐条区分信息：
-                    // 明示保留首与其余成员的来源/
-                    // 时长/收藏时刻，防同名不同歌误删
-                    group.members.forEachIndexed { index, member ->
-                        Text(
-                            (if (index == 0) "保留：" else "移除：") +
+                    Text(
+                        "《" + group.title + "》本地重复收藏 " +
+                            group.recordingIds.size +
+                            " 首：逐首勾选要移除的，" +
+                            "未勾选的保留；整组全部勾选" +
+                            "将全部删除",
+                        fontSize = tokens.captionSize,
+                    )
+                    group.members.forEach { member ->
+                        val key = "duplicate:" + member.id
+                        val remove = key in removeKeys
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = remove,
+                                onCheckedChange = { checked ->
+                                    removeKeys = if (checked) {
+                                        removeKeys + key
+                                    } else {
+                                        removeKeys - key
+                                    }
+                                },
+                            )
+                            Text(
                                 "《" + member.title + "》" +
-                                member.artists.takeIf {
-                                    it.isNotEmpty()
-                                }?.joinToString(
-                                    "/", prefix = "（",
-                                    postfix = "）").orEmpty() +
-                                " " + com.musicfusion.app.sync
-                                    .SyncRepairLogic
-                                    .memberDetailText(member),
-                            fontSize = tokens.captionSize,
-                            color = tokens.onSurfaceMuted,
-                        )
+                                    member.artists.takeIf {
+                                        it.isNotEmpty()
+                                    }?.joinToString(
+                                        "/", prefix = "（",
+                                        postfix = "）").orEmpty() +
+                                    " " + com.musicfusion.app.sync
+                                        .SyncRepairLogic
+                                        .memberDetailText(member) +
+                                    if (remove) {
+                                        "；已勾选：移除此首"
+                                    } else {
+                                        "；保留"
+                                    },
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
                 if (report.skippedDetails.isNotEmpty()) {
@@ -1636,11 +1637,10 @@ private fun SyncRepairDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val dedupeIds = report.duplicateFavorites
-                    .filter {
-                        it.recordingIds.joinToString(",") in
-                            dedupeGroups
-                    }.flatMap { it.recordingIds.drop(1) }
+                // fix272 dedupeIds=用户勾选移除的成员集合
+                val dedupeIds = removeKeys
+                    .filter { it.startsWith("duplicate:") }
+                    .map { it.removePrefix("duplicate:") }
                 fun removed(category: String) =
                     removeKeys.filter {
                         it.startsWith(category + ":")

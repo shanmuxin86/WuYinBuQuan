@@ -116,6 +116,12 @@ class SyncManager(
     val serverSupportLabel: StateFlow<String?> =
         _serverSupportLabel
 
+    private val _serverAuthRequired =
+        MutableStateFlow<Boolean?>(null)
+    /** fix272 服务器鉴权模式（null 未知/旧版未声明）。 */
+    val serverAuthRequired: StateFlow<Boolean?> =
+        _serverAuthRequired
+
     private val _nasState =
         MutableStateFlow(NasConnectionState.UNCONFIGURED)
     /** NAS 三态（未配置灰/已连接绿/已断开红），UI 状态行据此渲染。 */
@@ -579,6 +585,7 @@ class SyncManager(
                         serverVersionLabel(info)
                     _serverSupportLabel.value =
                         serverSupportLabel(info)
+                    _serverAuthRequired.value = info.authRequired
                     refreshServerCounts()
                     return@launch
                 }
@@ -598,6 +605,7 @@ class SyncManager(
             _nasState.value = NasConnectionState.UNCONFIGURED
             _serverVersionLabel.value = null
             _serverSupportLabel.value = null
+            _serverAuthRequired.value = null
             return
         }
         val info = ServerClient(config.serverUrl, config.token).healthInfo()
@@ -609,6 +617,7 @@ class SyncManager(
         _serverVersionLabel.value = info?.let { serverVersionLabel(it) }
         _serverSupportLabel.value =
             info?.let { serverSupportLabel(it) }
+        _serverAuthRequired.value = info?.authRequired
         if (info != null) {
             nasRetryJob?.cancel()
             refreshServerCounts()
@@ -717,6 +726,7 @@ class SyncManager(
         _status.value = null
         _serverVersionLabel.value = null
         _serverSupportLabel.value = null
+        _serverAuthRequired.value = null
         _serverCounts.value = null
         // fix266复核阻断5 断开清修复报告/待确认与
         // 上批明细，残留不跨连接误弹/误报

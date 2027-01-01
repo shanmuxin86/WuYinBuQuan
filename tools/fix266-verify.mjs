@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.91"') && b.includes('?: 591000'), 'version 0.5.89');
-ok(s.includes('"0.5.91"') && s.includes('"fix271"'), 'server fix268');
+ok(b.includes('?: "0.5.92"') && b.includes('?: 592000'), 'version 0.5.89');
+ok(s.includes('"0.5.92"') && s.includes('"fix272"'), 'server fix268');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -146,7 +146,7 @@ ok(ds.includes('(?=\\\\s|$)') &&
   'feat token split and single-char artist overlap');
 // 7 NAS服务器类型三选 FlowRow 不挤压竖排
 ok(mine.includes('NasServerKind.entries.forEach') &&
-  mine.includes('fix266子项7 三类型完整一行或换行') &&
+  mine.includes('fix272 NAS 登录账号表单') &&
   mine.includes('softWrap = false'),
   'nas server kind chips flow row no wrap');
 // 8 本地为准同步对齐+待确认可处理
@@ -171,7 +171,7 @@ const repairLogic = r('android/app/src/main/java/com/musicfusion/app/sync/SyncRe
 ok(library.includes('是否修复记录') &&
   library.includes('确定修复') &&
   library.includes('暂不修复') &&
-  library.includes('勾选去重只保留下面') &&
+  library.includes('逐首勾选要移除的') &&
   syncMgr.includes('suspend fun repairSyncRecords(') &&
   syncMgr.includes('自动下载修复') &&
   syncMgr.includes('refreshRepairReport') &&
@@ -191,7 +191,7 @@ ok(syncMgr.includes('KEY_DOWNLOAD_DUPLICATE_CONFIRMED') &&
   syncMgr.includes('修复前预记缺失收藏 revive') &&
   repairLogic.includes('空标题（归一后为空）不分组') &&
   library.includes('memberDetailText(member)') &&
-  library.includes('标「保留」的首条') &&
+  library.includes('整组全部勾选') &&
   syncMgr.includes('拉不到明细（旧服务端无接口/') &&
   syncMgr.includes('_matchQueue.value = emptyList()') &&
   library.includes('NasConnectionState.CONNECTED) {') &&

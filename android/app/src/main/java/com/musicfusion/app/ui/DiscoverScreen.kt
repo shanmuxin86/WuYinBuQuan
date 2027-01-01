@@ -1723,16 +1723,20 @@ private fun DiscoverTopicBanner(
             ) {
                 if (asBackground) {
                     if (firstCharCover) {
-                        // fix266 首字封面整幅：与歌曲卡
-                        // 首字占位同一组件（卡片底+
-                        // 居中首字），暗罩下标题可读
-                        CoverImage(
-                            CoverSource(null),
+                        // fix272 首字背景图：专题渐变铺底
+                        // (外层 Box) + 放大首字靠右半透，
+                        // 与封面方块模式拉开可辨差异；
+                        // 旧口径卡色底+居中小字观感近乎
+                        // 不变，用户判为背景图无效果
+                        Text(
                             DiscoverBannerLogic
                                 .topicCoverFirstChar(banner.word),
-                            56.dp, corner = 0.dp,
-                            modifier = Modifier.fillMaxSize(),
-                            fillParent = true,
+                            fontSize = 72.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.38f),
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 24.dp),
                         )
                     } else if (firstCover != null) {
                         CoverImage(
@@ -3490,8 +3494,10 @@ state.chartCommonNames.indexOf(it.pluginName)
                 }
                 if (bannerAnchor == com.musicfusion.app.settings
                         .DiscoverBannerAnchor.BEFORE_CONTINUE) {
-                    item(key = "discover-banner|" +
-                        cardWidthBanner.name) {
+                    item(key = "discover-banner|" + bannerAnchor.name +
+                        "|" + topicBannerCoverDisplay.name +
+                        "|" + topicBannerCoverSource.name +
+                        "|" + cardWidthBanner.name) {
                         DiscoverTopicBanner(
                             state, cardWidthBanner,
                             topicBannerCoverSource,
@@ -3578,8 +3584,10 @@ state.chartCommonNames.indexOf(it.pluginName)
                 }
                 if (bannerAnchor == com.musicfusion.app.settings
                         .DiscoverBannerAnchor.BEFORE_PLAYLIST) {
-                    item(key = "discover-banner|" +
-                        cardWidthBanner.name) {
+                    item(key = "discover-banner|" + bannerAnchor.name +
+                        "|" + topicBannerCoverDisplay.name +
+                        "|" + topicBannerCoverSource.name +
+                        "|" + cardWidthBanner.name) {
                         DiscoverTopicBanner(
                             state, cardWidthBanner,
                             topicBannerCoverSource,
@@ -3700,8 +3708,10 @@ state                                                         .playlistCommonNam
                 }
                 if (bannerAnchor == com.musicfusion.app.settings
                         .DiscoverBannerAnchor.BEFORE_MV) {
-                    item(key = "discover-banner|" +
-                        cardWidthBanner.name) {
+                    item(key = "discover-banner|" + bannerAnchor.name +
+                        "|" + topicBannerCoverDisplay.name +
+                        "|" + topicBannerCoverSource.name +
+                        "|" + cardWidthBanner.name) {
                         DiscoverTopicBanner(
                             state, cardWidthBanner,
                             topicBannerCoverSource,
@@ -3778,8 +3788,10 @@ state.mvCommonNames.indexOf(it.pluginName)
                 }
                 if (bannerAnchor == com.musicfusion.app.settings
                         .DiscoverBannerAnchor.BEFORE_CHART) {
-                    item(key = "discover-banner|" +
-                        cardWidthBanner.name) {
+                    item(key = "discover-banner|" + bannerAnchor.name +
+                        "|" + topicBannerCoverDisplay.name +
+                        "|" + topicBannerCoverSource.name +
+                        "|" + cardWidthBanner.name) {
                         DiscoverTopicBanner(
                             state, cardWidthBanner,
                             topicBannerCoverSource,
@@ -3987,8 +3999,10 @@ state.mvCommonNames.indexOf(it.pluginName)
                 }
                 if (bannerAnchor == com.musicfusion.app.settings
                         .DiscoverBannerAnchor.BEFORE_RECENT) {
-                    item(key = "discover-banner|" +
-                        cardWidthBanner.name) {
+                    item(key = "discover-banner|" + bannerAnchor.name +
+                        "|" + topicBannerCoverDisplay.name +
+                        "|" + topicBannerCoverSource.name +
+                        "|" + cardWidthBanner.name) {
                         DiscoverTopicBanner(
                             state, cardWidthBanner,
                             topicBannerCoverSource,

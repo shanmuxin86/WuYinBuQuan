@@ -18,7 +18,7 @@ data class DuplicateFavoriteGroup(
     val title: String,
     val artists: List<String>,
     val recordingIds: List<String>,
-    /** 成员明细与 recordingIds 同序，首条为勾选去重保留首。 */
+    /** 成员明细与 recordingIds 同序；fix272 逐首由用户勾选保留/移除，系统不预定。 */
     val members: List<SyncDiffItem> = emptyList(),
 )
 

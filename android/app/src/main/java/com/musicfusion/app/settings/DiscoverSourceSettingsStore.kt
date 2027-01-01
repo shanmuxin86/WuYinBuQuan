@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 发现页搜索来源显示设置：四类来源（全部/本地文件/NAS曲库/
@@ -217,6 +219,11 @@ class DiscoverSourceSettingsStore(
 
     @Volatile private var userChanged = false
 
+    // fix272 落盘串行化：快速连点不同设置项时旧协程
+    // 整表快照可能后完成覆盖新值（内存不受影响、重启
+    // 才暴露）；Mutex 保证按 set 调用顺序落盘
+    private val writeMutex = Mutex()
+
     init {
         scope.launch { load() }
     }
@@ -367,6 +374,7 @@ class DiscoverSourceSettingsStore(
         // 快速勾选/取消时旧写可能后完成覆盖新值，取消勾选
         // 重进设置又恢复（失效插件常用取消不掉）
         scope.launch {
+            writeMutex.withLock {
             runCatching {
                 dao.put(AppSettingRow(KEY_ALL, safe.showAll.toString()))
                 dao.put(AppSettingRow(KEY_LOCAL, safe.showLocal.toString()))
@@ -435,6 +443,7 @@ class DiscoverSourceSettingsStore(
                 dao.put(AppSettingRow(KEY_TOPIC_UPLOADED_COVER,
                     safe.topicUploadedCoverPath))
                 dao.put(AppSettingRow(KEY_ORDER, safe.order.joinToString(",")))
+            }
             }
         }
     }

@@ -332,6 +332,8 @@ private fun AppNavContent(
     val serverVersionLabel by container.syncManager.serverVersionLabel.collectAsState()
     val serverSupportLabel by container.syncManager
         .serverSupportLabel.collectAsState()
+    val serverAuthRequired by container.syncManager
+        .serverAuthRequired.collectAsState()
     val syncNasState by container.syncManager.nasState.collectAsState()
     val serverCounts by container.syncManager.serverCounts
         .collectAsState()
@@ -1795,10 +1797,15 @@ private fun AppNavContent(
     // 设置入口请求，详情页选频谱柱无权限帧源为 null 整条不显）；
     // 每次展开播放页最多请求一次，拒绝后不反复弹
     var vizPermissionAsked by rememberSaveable { mutableStateOf(false) }
+    // fix272 详情/歌词全屏两份独立开关任一开即请求
+    // 权限（旧口径只看详情开关，全屏单独开时帧源恒
+    // null、特效静默消失）
     LaunchedEffect(playerExpanded, visualizerSettings.enabled,
-        recordAudioGranted) {
+        lyricVisualizerSettings.enabled, recordAudioGranted) {
         if (!playerExpanded) vizPermissionAsked = false
-        else if (visualizerSettings.enabled && !recordAudioGranted &&
+        else if ((visualizerSettings.enabled ||
+            lyricVisualizerSettings.enabled) &&
+            !recordAudioGranted &&
             !vizPermissionAsked) {
             vizPermissionAsked = true
             visualizerPermissionLauncher.launch(
@@ -4431,6 +4438,9 @@ private fun AppNavContent(
                             serverConnected = serverConfig != null,
                             nasState = nasState,
                             serverUrl = serverConfig?.serverUrl ?: "",
+                            serverUsername =
+                                serverConfig?.username ?: "",
+                            serverAuthRequired = serverAuthRequired,
                             jellyfinConfig = jellyfinConfig,
                             serverVersionLabel = serverVersionLabel,
                             serverSupportLabel = serverSupportLabel,

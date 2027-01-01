@@ -2,6 +2,7 @@ package com.musicfusion.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.musicfusion.app.player.SpectrumFrameState
 import com.musicfusion.app.player.VisualizerEffect
 import com.musicfusion.app.player.VisualizerFrameSource
@@ -216,13 +218,21 @@ fun VisualizerView(
             else -> null
         }
         if (label != null) {
+            // fix272 占位明示原因：深底浅字胶囊，
+            // 波形静默基线下也一眼可辨（旧口径灰字
+            // 压歌词近乎看不见，读作特效消失）
             Text(
                 label,
                 fontSize = tokens.captionSize,
-                color = tokens.onSurfaceMuted,
+                color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(tokens.chipSpacing),
+                    .padding(tokens.chipSpacing)
+                    .background(
+                        Color.Black.copy(alpha = 0.55f),
+                        RoundedCornerShape(percent = 50),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
     }

@@ -20,7 +20,7 @@ const test = read(
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.5.91"') && gradle.includes("?: 591000"),
+ok(gradle.includes('?: "0.5.92"') && gradle.includes("?: 592000"),
   "version 0.5.6/548000");
 
 // DB v3 迁移只加可空列

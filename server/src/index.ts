@@ -4962,7 +4962,7 @@ const server = createServer((req, res) => {
       const method = req.method ?? "GET";
 
       if (path === "/health" && (method === "GET" || method === "HEAD")) {
-        sendJson(res, 200, { ok: true, service: "music-fusion-server", version: SERVER_VERSION, fix: SERVER_FIX, minClientVersion: MIN_CLIENT_VERSION, commit: SERVER_COMMIT, buildTime: SERVER_BUILD_TIME, trackCount: trackCount() });
+        sendJson(res, 200, { ok: true, service: "music-fusion-server", version: SERVER_VERSION, fix: SERVER_FIX, minClientVersion: MIN_CLIENT_VERSION, commit: SERVER_COMMIT, buildTime: SERVER_BUILD_TIME, trackCount: trackCount(), authRequired: authRequired() });
         return;
       }
 
