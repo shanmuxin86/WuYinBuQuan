@@ -3507,7 +3507,7 @@ state.chartCommonNames.indexOf(it.pluginName)
                             RecommendEntry(
                                 // 混合集合（在线/本地/NAS）卡片层标全部，
                                 // 单曲来源在底部列表行动态标记
-                                pill = "全部", icon = "◷",
+                                pill = "全部", icon = "◷", iconScale = 1.55f,
                                 title = "最近播放",
                                 subtitle = "${state.recentTracks.size} 首 · 继续听",
                             ) {
@@ -3533,7 +3533,8 @@ state.chartCommonNames.indexOf(it.pluginName)
                         )
                         if (state.localTracks.isNotEmpty()) add(
                             RecommendEntry(
-                                pill = "本地音乐", icon = "♪", title = "本地歌曲",
+                                pill = "本地音乐", icon = "♪", iconScale = 1.55f,
+                                title = "本地歌曲",
                                 subtitle = "${state.localTracks.size} 首 · 离线可听",
                             ) { onOpenContinue("local") },
                         )
@@ -4330,6 +4331,9 @@ private fun DownloadMenuItem(
 private data class RecommendEntry(
     val pill: String,
     val icon: String,
+    // fix268 继续听四卡图标字形视觉大小不一（◷/♪ 显小），
+    // 按字形放大到与 ♥/☰ 一致，固定盒高不撑卡
+    val iconScale: Float = 1f,
     val title: String,
     val subtitle: String,
     val onClick: () -> Unit,
@@ -4476,12 +4480,21 @@ private fun RecommendCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    entry.icon, fontSize = tokens.itemTitleSize,
-                    color = if (isPrototype) tokens.onSurface
-                        else tokens.primary,
-                    maxLines = 1,
-                )
+                Box(
+                    modifier = Modifier.height(
+                        tokens.itemTitleSize.value.dp * 1.4f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        entry.icon,
+                        fontSize = tokens.itemTitleSize *
+                            entry.iconScale,
+                        lineHeight = tokens.itemTitleSize * 1.4f,
+                        color = if (isPrototype) tokens.onSurface
+                            else tokens.primary,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 SourceStampCard(entry.pill)
             }

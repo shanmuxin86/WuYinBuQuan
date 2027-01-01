@@ -155,4 +155,7 @@ ok(nav.includes('capsuleEnabled &&') &&
   ds.includes('dedupeTopicTracks'),
   'frozen capsule/chart56/topic dedupe kept');
 
+ok(ds.includes('iconScale = 1.55f') &&
+  ds.includes('val iconScale: Float = 1f'),
+  'continue cards icon glyph scale unified');
 console.log(`fix268-verify: ${n} checks ok`);

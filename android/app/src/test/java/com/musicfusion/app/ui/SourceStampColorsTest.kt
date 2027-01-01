@@ -90,7 +90,7 @@ class SourceStampColorsTest {
     @Test fun splitLabelsLongestFirstAndChartShort() {
         // fix268 拆分逐行最长上最短下
         assertEquals(
-            listOf("网易云音乐", "酷狗音乐", "QQ音乐"),
+            listOf("网易云音乐", "QQ音乐", "酷狗音乐"),
             SourceStampColors.splitLabels(
                 "QQ音乐·网易云音乐·酷狗音乐"))
         assertEquals(

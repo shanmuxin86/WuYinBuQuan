@@ -57,8 +57,9 @@ class SearchPriorityTest {
         // fix121 QQDJ 在名单靠前也不能抢 QQ音乐名额
         val all = listOf("QQDJ", "汽水音乐", "QQ音乐", "网易云电台",
             "网易云音乐")
+        // fix268 榜单默认序与全局常用对齐：网易云/酷狗/QQ/汽水
         assertEquals(
-            listOf("汽水音乐", "网易云音乐", "QQ音乐"),
+            listOf("网易云音乐", "QQ音乐", "汽水音乐"),
             ChartPriority.defaultFavorites(all),
         )
         // fix257 常用默认四家序：网易云/QQ/汽水（名单无酷狗）
