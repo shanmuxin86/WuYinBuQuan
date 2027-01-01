@@ -194,10 +194,6 @@ fun MvDetailScreen(
     onLyricCalibrationIconChange:
         (com.musicfusion.app.settings
             .LyricCalibrationIconStyle) -> Unit = {},
-    /** fix268 校准图标选项在 MV 详情独立设置。 */
-    onLyricCalibrationIconChange:
-        (com.musicfusion.app.settings
-            .LyricCalibrationIconStyle) -> Unit = {},
     /** fix247 MV 队列上一支/下一支（进度控制行播放键两侧）。 */
     onPlayPreviousMv: () -> Unit = {},
     onPlayNextMv: () -> Unit = {},
