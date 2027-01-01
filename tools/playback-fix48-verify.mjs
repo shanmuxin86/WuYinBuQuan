@@ -39,7 +39,7 @@ check("客户端已存在提示", syncMgr.includes("duplicate:") &&
   read("ui/AppNav.kt").includes("NAS 曲库已存在，未重复下载"));
 
 const adapters = read("plugin/Adapters.kt");
-check("播放直链http升https防cleartext拦截", adapters.includes('"https://" + url.removePrefix("http://")'));
+check("播放直链http升https防cleartext拦截", adapters.includes('normalizeStreamUrl(url)'));
 check("播放器错误详情透传不吞", queue.includes("errorCodeName"));
 console.log(`playback fix48 verify ${passed} checks passed`);
 // fix54 取链优先级

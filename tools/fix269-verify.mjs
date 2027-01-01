@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.92"') && b.includes('?: 592000'), 'version 0.5.89');
-ok(s.includes('"0.5.92"') && s.includes('"fix272"'), 'server fix269');
+ok(b.includes('?: "0.5.93"') && b.includes('?: 593000'), 'version 0.5.89');
+ok(s.includes('"0.5.93"') && s.includes('"fix273"'), 'server fix269');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -72,7 +72,7 @@ ok(mv.includes('本地暂无 MV') &&
 // 冻结面抽查：合成卡/分类/取链队列口径不变
 ok(mv.includes('mergeRecommended') &&
   mv.includes('MvChannelLogic.CATEGORIES') &&
-  mv.includes('onPlayCandidate(\n                                    source, merged.sources)'),
+  mv.includes('source, merged.sources, true'),
   'frozen merged card category queue kept');
 // 5 MV全屏沉浸隐藏系统栏（底部白色手势条），退出恢复
 const th = ui('MvTheatreScreen.kt');

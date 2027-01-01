@@ -9,7 +9,7 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.5.92"') && gradle.includes("?: 592000"), "version 0.5.6/548000");
+ok(gradle.includes('?: "0.5.93"') && gradle.includes("?: 593000"), "version 0.5.6/548000");
 const sp = read("android/app/src/main/java/com/musicfusion/app/settings/SearchPriority.kt");
 ok(sp.includes("bestDefaultMatch"), "默认匹配优先官方名");
 ok(sp.includes('key + "音乐"'), "QQ音乐优先于QQDJ");
@@ -22,5 +22,5 @@ ok(vm.includes("chartSectionCustom") || vm.includes("favSources.size"),
 ok(vm.includes('cards("charts").take(6)'), "缓存恢复不滤补位卡");
 const screen = read("android/app/src/main/java/com/musicfusion/app/ui/DiscoverScreen.kt");
 ok(screen.includes("更多在线音乐平台榜单"), "超过6更多按钮保留");
-ok(screen.includes("take(state.chartFavoriteCount)"), "默认按生效数截断");
+ok(screen.includes("fullPoolBatchCommon("), "默认按生效数截断");
 console.log(`fix121 verify ${n} checks passed`);

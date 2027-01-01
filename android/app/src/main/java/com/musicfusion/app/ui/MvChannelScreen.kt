@@ -255,7 +255,7 @@ fun MvChannelScreen(
     onRefreshNas: () -> Unit,
     onPlayNas: (NasMvRecording) -> Unit,
     /** fix247 点选带所在列表序入 MV 队列（搜索/推荐同口径）。 */
-    onPlayCandidate: (MvCandidateUi, List<MvCandidateUi>) -> Unit,
+    onPlayCandidate: (MvCandidateUi, List<MvCandidateUi>, Boolean) -> Unit,
     onDownloadLocal: (MvCandidateUi) -> Unit,
     onDownloadNas: (MvCandidateUi) -> Unit,
     onPlayLocal: (LocalMvUi) -> Unit = {},
@@ -366,7 +366,8 @@ fun MvChannelScreen(
                                 state.downloadingKeys,
                             onPlay = {
                                 onPlayCandidate(
-                                    candidate, state.candidates)
+                                    candidate, state.candidates,
+                                    false)
                             },
                             onDownloadLocal = {
                                 onDownloadLocal(candidate)
@@ -462,8 +463,11 @@ fun MvChannelScreen(
                             downloadingKeys =
                                 state.downloadingKeys,
                             onPlaySource = { source ->
+                                // fix273 合并卡 sources 本身
+                                // 就是同歌组，显式标记不靠
+                                // 标题精确相等二次判定
                                 onPlayCandidate(
-                                    source, merged.sources)
+                                    source, merged.sources, true)
                             },
                             onDownloadLocal = onDownloadLocal,
                             onDownloadNas = onDownloadNas,
@@ -577,7 +581,7 @@ fun MvChannelScreen(
                                         state.downloadingKeys,
                                 onPlay = {
                                     onPlayCandidate(
-                                        candidate, chart)
+                                        candidate, chart, false)
                                 },
                                 onDownloadLocal = {
                                     onDownloadLocal(

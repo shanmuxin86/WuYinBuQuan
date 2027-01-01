@@ -829,6 +829,12 @@ class PlayerViewModel(
     private var mvQueueIndex: Int = -1
     private var mvQueueGeneration = 0
     private var mvQueueJob: Job? = null
+    /** fix273 队列是否为同歌多来源组（MV页合并卡）：
+     * 播完不连播同歌另一源，ended 只跳组外下一支。 */
+    private var mvQueueSameSongGroup = false
+    /** fix273 本轮已试来源键/失败原因（换源轮换防循环）。 */
+    private val mvTriedSourceKeys = mutableSetOf<String>()
+    private val mvSourceFailReasons = mutableListOf<String>()
     private var mvSwitchJob: Job? = null
     private var pendingSeekTitle: String? = null
     private var pendingSeekMs = 0L
@@ -1442,7 +1448,15 @@ class PlayerViewModel(
     fun setMvQueue(
         entries: List<Pair<LoadedPlugin, MvCandidate>>,
         index: Int,
+        sameSongGroup: Boolean = false,
+        initialFailReasons: List<String> = emptyList(),
+        initialTriedKeys: List<String> = emptyList(),
     ) {
+        mvQueueSameSongGroup = sameSongGroup
+        mvTriedSourceKeys.clear()
+        mvTriedSourceKeys += initialTriedKeys
+        mvSourceFailReasons.clear()
+        mvSourceFailReasons += initialFailReasons
         val selectedKey = entries.getOrNull(index)?.let {
             it.first.manifest.id + ":" + it.second.platformMvId
         }
@@ -1462,6 +1476,9 @@ class PlayerViewModel(
     }
 
     private fun clearMvQueue() {
+        mvQueueSameSongGroup = false
+        mvTriedSourceKeys.clear()
+        mvSourceFailReasons.clear()
         mvQueue = emptyList()
         mvQueueIndex = -1
         mvQueueGeneration++
@@ -1482,6 +1499,12 @@ class PlayerViewModel(
     /** fix247 MV 播完自动按队列顺序下一支，队尾停并明示。 */
     fun onMvEnded() {
         if (!mvDirect || mvQueue.isEmpty()) return
+        // fix273 同歌来源组播完即停，不连播同歌另一源
+        if (mvQueueSameSongGroup) {
+            _state.update { it.copy(isPlaying = false) }
+            _mvDetail.update { it.copy(message = "MV 已播完") }
+            return
+        }
         if (_state.value.mvState.mode != MvMode.MV_DETAIL &&
             _state.value.mvState.mode != MvMode.MV_THEATRE) return
         if (mvQueueJob?.isActive == true) return
@@ -1502,7 +1525,10 @@ class PlayerViewModel(
      * 自动连播取链失败跳下一支，手动切失败留在该支明示
      * （上下首仍可继续切），不静默停住。
      */
-    private fun playMvQueueAt(index: Int, autoSkip: Boolean) {
+    private fun playMvQueueAt(
+        index: Int, autoSkip: Boolean,
+        sourceFailover: Boolean = false,
+    ) {
         val (plugin, candidate) = mvQueue.getOrNull(index)
             ?: return
         mvQueueIndex = index
@@ -1528,7 +1554,11 @@ class PlayerViewModel(
                 // fix254 小修 取消须透传，runCatching 吞取消
                 // 会继续 playMvDirect 与听歌/K歌叠播
                 try {
-                    plugin.mvUrl(candidate)
+                    // fix273 审查I6：换源带当前画质取链
+                    plugin.mvUrl(candidate,
+                        if (sourceFailover)
+                            _mvDetail.value.currentQuality
+                        else null)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1538,9 +1568,33 @@ class PlayerViewModel(
             if (!isActive || generation != mvQueueGeneration)
                 return@launch
             if (result == null) {
+                // fix273 取链空先试同歌下一来源，全源失败
+                // 才回听歌/明示逐源原因
+                if (sourceFailover) {
+                    mvTriedSourceKeys += plugin.manifest.id +
+                        ":" + candidate.platformMvId
+                    mvSourceFailReasons +=
+                        "${plugin.manifest.name} 取链失败"
+                    val nextSame = nextSameSongSourceIndex()
+                    if (nextSame != null) {
+                        val nextPlugin =
+                            mvQueue[nextSame].first.manifest.name
+                        _mvDetail.update {
+                            it.copy(message =
+                                "${plugin.manifest.name} 取链失败，" +
+                                    "自动换 $nextPlugin 来源")
+                        }
+                        playMvQueueAt(nextSame, autoSkip = true,
+                            sourceFailover = true)
+                    } else {
+                        failAllMvSources()
+                    }
+                    return@launch
+                }
                 val next = mvQueueTargetIndex(
                     mvQueue.size, index, 1)
-                if (autoSkip && next != null) {
+                if (autoSkip && next != null &&
+                    !mvQueueSameSongGroup) {
                     _mvDetail.update {
                         it.copy(message =
                             "「$title」取链失败，自动播下一支")
@@ -1566,9 +1620,12 @@ class PlayerViewModel(
                     playCount = candidate.playCount,
                     publishDate = candidate.publishDate,
                     description = candidate.description,
-                    qualities = candidate.qualities,
+                    qualities = candidate.qualities
+                        .ifEmpty { result.qualities },
+                    qualityLabels = candidate.qualityLabels +
+                        result.qualityLabels,
                     currentQuality = result.quality
-                        ?: candidate.qualities.firstOrNull(),
+                        ?: result.height?.let { "${it}p" },
                     format = candidate.format,
                     coverUrl = candidate.coverUrl,
                     plugin = plugin, candidate = candidate,
@@ -1658,7 +1715,7 @@ class PlayerViewModel(
                 candidateUi.artistText,
                 MvDetailSeed(
                     currentQuality = result.quality
-                        ?: candidate.qualities.firstOrNull(),
+                        ?: result.height?.let { "${it}p" },
                     plugin = plugin, candidate = candidate,
                 ),
             )
@@ -2323,7 +2380,7 @@ class PlayerViewModel(
                 candidateUi.title, candidateUi.artistText,
                 MvDetailSeed(
                     currentQuality = result.quality
-                        ?: candidate.qualities.firstOrNull(),
+                        ?: result.height?.let { "${it}p" },
                     plugin = plugin, candidate = candidate,
                 ),
             )
@@ -2582,9 +2639,120 @@ class PlayerViewModel(
      * 原因写 playbackError 在播放页可见——只写 mvState.lastError
      * 时剧院已卸载（mode 回 AUDIO），用户只看到 MV 突然消失。
      */
+    /** fix273 同歌未试来源下标（标题+歌手归一匹配）。 */
+    private fun nextSameSongSourceIndex(): Int? {
+        // fix273 审查B2：与合并卡同口径归一（去空白
+        // 标点小写、标题+主歌手），不靠精确相等
+        fun norm(v: String) = v.lowercase()
+            .filter { it.isLetterOrDigit() }
+        val title = norm(_mvDetail.value.title)
+        val artist = norm(_mvDetail.value.artistText
+            .substringBefore("/"))
+        if (mvQueueSameSongGroup) {
+            return mvQueue.indices.firstOrNull { i ->
+                if (i == mvQueueIndex) return@firstOrNull false
+                val (pl, cand) = mvQueue[i]
+                pl.manifest.id + ":" + cand.platformMvId !in
+                    mvTriedSourceKeys
+            }
+        }
+        return mvQueue.indices.firstOrNull { i ->
+            if (i == mvQueueIndex) return@firstOrNull false
+            val (pl, cand) = mvQueue[i]
+            val key = pl.manifest.id + ":" + cand.platformMvId
+            if (key in mvTriedSourceKeys) return@firstOrNull false
+            norm(cand.title) == title &&
+                norm(cand.artists.firstOrNull().orEmpty()) ==
+                artist
+        }
+    }
+
+    /** fix273 全源失败：回听歌并逐源明示原因。 */
+    private fun failAllMvSources() {
+        val reasons = mvSourceFailReasons.joinToString("；")
+        val before = _state.value.mvState
+        clearRetainedMv()
+        if (shouldPauseSongAudio(before) && !queue.isPlaying) {
+            queue.togglePlay()
+        }
+        mvPlayer?.stop()
+        applyMvEvent(MvEvent.MvError(reasons))
+        restoreSongLyricOffset()
+        _state.update {
+            it.copy(playbackError =
+                "MV 全部来源播放失败，已回纯听歌：$reasons")
+        }
+    }
+
+    /**
+     * fix273 画质检测兜底：插件没给档位时按播放器实际
+     * 视频宽高推分辨率标注胶囊/下拉/来源行。
+     */
+    fun onMvVideoSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        val label = com.musicfusion.app.plugin
+            .mvQualityDisplayLabel(null, width, height)
+        _mvDetail.update { detail ->
+            if (detail.title.isBlank()) detail
+            else {
+                val raw = "${height}p"
+                detail.copy(
+                    currentQuality = detail.currentQuality
+                        ?.takeIf {
+                            com.musicfusion.app.plugin
+                                .mvQualityDisplayLabel(it)
+                                .contains("P")
+                        } ?: raw,
+                    // fix273 审查I8：合成档只在插件没给
+                    // 档表时作标注，不塞进可点选档表
+                    qualities = if (detail.qualities.isEmpty())
+                        listOf(raw) else detail.qualities,
+                    qualityLabels = detail.qualityLabels +
+                        (raw to label),
+                )
+            }
+        }
+    }
+
     fun onMvPlayerError(message: String) {
         val before = _state.value.mvState
         if (before.mode == MvMode.AUDIO) return
+        // fix273 播放失败先轮换同歌未试来源
+        // （kuwo→qq→agg），全源失败才回听歌
+        if (mvQueue.isNotEmpty() && mvQueueIndex >= 0 &&
+            (before.mode == MvMode.MV_DETAIL ||
+                before.mode == MvMode.MV_THEATRE)) {
+            val (curPlugin, curCand) = mvQueue[mvQueueIndex]
+            // fix273 审查I5：手动切回已试源再出错视为
+            // 新一轮，重置已试/原因不混上一轮
+            if (curPlugin.manifest.id + ":" +
+                curCand.platformMvId in mvTriedSourceKeys) {
+                mvTriedSourceKeys.clear()
+                mvSourceFailReasons.clear()
+            }
+            mvTriedSourceKeys += curPlugin.manifest.id + ":" +
+                curCand.platformMvId
+            mvSourceFailReasons +=
+                "${curPlugin.manifest.name} 播放失败（$message）"
+            val nextSame = nextSameSongSourceIndex()
+            if (nextSame != null) {
+                val nextPlugin =
+                    mvQueue[nextSame].first.manifest.name
+                _mvDetail.update {
+                    it.copy(message =
+                        "${curPlugin.manifest.name} 播放失败，" +
+                            "自动换 $nextPlugin 来源")
+                }
+                playMvQueueAt(nextSame, autoSkip = true,
+                    sourceFailover = true)
+                return
+            }
+            if (mvSourceFailReasons.size > 1 ||
+                mvQueueSameSongGroup) {
+                failAllMvSources()
+                return
+            }
+        }
         clearRetainedMv()
         if (shouldPauseSongAudio(before) && !queue.isPlaying) {
             queue.togglePlay()

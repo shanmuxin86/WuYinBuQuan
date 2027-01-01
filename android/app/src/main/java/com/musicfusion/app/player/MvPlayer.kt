@@ -5,6 +5,10 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -38,13 +42,21 @@ class MvPlayer(
      */
     private val hasSongClock: () -> Boolean = { true },
     private val onError: (String) -> Unit = {},
+    /** fix273 实际视频宽高（画质检测兜底，插件没给档位时推分辨率）。 */
+    private val onVideoSize: (Int, Int) -> Unit = { _, _ -> },
     private val onReady: () -> Unit = {},
     /** fix247 MV 播完（队列自动下一支由宿主判定）。 */
     private val onEnded: () -> Unit = {},
 ) {
+    // fix273 跨协议重定向：直链升 https 后 CDN 若 302
+    // 回 http，默认工厂直接失败；允许跟随（明文段仍受
+    // 系统 cleartext 策略约束，失败走换源明示）
     private val httpFactory = DefaultHttpDataSource.Factory()
+        .setAllowCrossProtocolRedirects(true)
     val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(
+            // fix273 审查B1：包 DefaultDataSource 播 file://
+            DefaultDataSource.Factory(context, httpFactory)))
         .build()
 
     private var syncJob: Job? = null
@@ -87,7 +99,32 @@ class MvPlayer(
         PlaybackService.attachMvPlayer(this)
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                onError(error.message ?: "MV 播放失败")
+                // fix273 错误码+HTTP 状态透出（旧只透通用
+                // 「Source error」，明文/403/404/解码分不清）；
+                // 只记 scheme+host+状态，不记完整签名 URL
+                val cause = generateSequence<Throwable>(error) {
+                    it.cause
+                }.firstOrNull {
+                    it is HttpDataSource.InvalidResponseCodeException
+                } as? HttpDataSource.InvalidResponseCodeException
+                val detail = buildString {
+                    append(error.errorCodeName)
+                    if (cause != null) {
+                        append(" HTTP ").append(cause.responseCode)
+                        val uri = cause.dataSpec.uri
+                        append(" ").append(uri.scheme ?: "")
+                            .append("://").append(uri.host ?: "")
+                    }
+                    error.message?.takeIf {
+                        it.isNotBlank() && "://" !in it
+                    }?.let { append("：").append(it) }
+                }
+                onError(detail)
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0)
+                    onVideoSize(videoSize.width, videoSize.height)
             }
 
             override fun onPlaybackStateChanged(state: Int) {

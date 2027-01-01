@@ -416,6 +416,25 @@ object DiscoverBatchLogic {
         return slots + rotatedRest.take(window - slots.size)
     }
 
+    /**
+     * fix273 横滑放开全池：前 window 位与换批窗口
+     * 完全一致（常用位固定、平台内轮换、首卡必变
+     * 口径不破），其余池内卡按原序接在后面横滑
+     * 可达——旧口径 LazyRow 只喂窗口 6 张，第 7 张
+     * 以后永远滑不到，单平台加载更多也白加载。
+     */
+    fun <T> fullPoolBatchCommon(
+        list: List<T>, batch: Int, window: Int = 6,
+        commonRank: (T) -> Int,
+    ): List<IndexedValue<T>> {
+        val front = windowBatchCommon(
+            list, batch, window, commonRank = commonRank)
+        if (front.size >= list.size) return front
+        val shown = front.map { it.index }.toSet()
+        return front + list.withIndex()
+            .filter { it.index !in shown }
+    }
+
     /** fix265 有效轮换池：有常用信息时只数常用池。 */
     fun <T> effectivePoolSize(
         list: List<T>, commonRank: (T) -> Int,
@@ -2910,20 +2929,19 @@ fun DiscoverScreen(
         // 旧可见序索引会点开错榜单
         // fix263 榜单换批只在常用池内轮换，常用榜单
         // 固定排前、后面平台只补位不顶替
+        // fix273 榜单横滑全池与歌单统一：前 chartWindow
+        // 位保持换批常用轮换，其余榜单卡接在后面横滑
+        // 可达（旧口径只露常用数/单平台 6 张）；「更多」
+        // 展开与「查看全部榜单」保留作整墙入口
         val rotatedCharts = if (chartsExpanded)
             state.chartCards.withIndex().toList()
-            else DiscoverBatchLogic.windowBatchCommon(
+            else DiscoverBatchLogic.fullPoolBatchCommon(
                 state.chartCards, state.discoverBatch,
                 window = chartWindow,
                 commonRank = {
 state.chartCommonNames.indexOf(it.pluginName)
 })
-        val visibleChartIndexed = when {
-            state.selectedOnlinePlugin != null ->
-                rotatedCharts.take(6)
-            chartsExpanded -> rotatedCharts
-            else -> rotatedCharts.take(state.chartFavoriteCount)
-        }
+        val visibleChartIndexed = rotatedCharts
         val visibleChartCards =
             visibleChartIndexed.map { it.value }
         // fix232 卡片占位按已显示常用数补到默认 4 卡
@@ -2948,13 +2966,8 @@ state.chartCommonNames.indexOf(it.pluginName)
             state.localTracks.isNotEmpty(),
             state.playlistCount > 0,
         ).count { it }
-        // fix262 榜单列数随宽度模式（方卡两列/横卡全幅一列）
-        val chartColumnCount = if (cardWidthChart ==
-            com.musicfusion.app.settings
-                .DiscoverCardWidthMode.SQUARE) 2 else 1
-        val chartRowCount =
-            (visibleChartCards.size + chartColumnCount - 1) /
-                chartColumnCount
+        // fix273 榜单横滑一行占一个 LazyColumn item
+        val chartRowCount = if (visibleChartCards.isEmpty()) 0 else 1
         // 最近播放卡点击滚动到页底标题：按各分区 item 数算索引
         val recentSectionIndex = 1 + // fix259 页眉首项
             1 + // fix261 banner 恒在最近播放之前，占一个 item
@@ -3659,7 +3672,7 @@ state.chartCommonNames.indexOf(it.pluginName)
                                 ) {
                                     itemsIndexed(
                                         DiscoverBatchLogic
-                                            .windowBatchCommon(
+                                            .fullPoolBatchCommon(
                                             state.recommendedPlaylists,
                                             state.discoverBatch,
                                             commonRank = {
@@ -3762,7 +3775,7 @@ state                                                         .playlistCommonNam
                             ) {
                                 itemsIndexed(
                                     DiscoverBatchLogic
-                                        .windowBatchCommon(
+                                        .fullPoolBatchCommon(
                                         state.mvRecommendations,
                                         state.discoverBatch,
                                         commonRank = {
@@ -3843,54 +3856,58 @@ state.mvCommonNames.indexOf(it.pluginName)
                             )
                         }
                     }
-                    // 榜单卡片墙：点卡进集合详情页，发现页不展开歌曲
-                    // fix262 宽度模式：方卡两列（默认旧尺寸）/
-                    // 横卡一列横卡/全幅一列大卡
-                    itemsIndexed(
-                        visibleChartIndexed.chunked(
-                            chartColumnCount),
-                        // fix263审查建议3 榜单行 key 带
-                        // 卡宽模式+列数，首切即重测重排
-                        key = { _, pair ->
-                            pair.first().value.key + "|" +
-                                cardWidthChart.name + "|" +
-                                chartColumnCount
-                        },
-                    ) { _, pair ->
-                        Row(
-                            horizontalArrangement =
-                                Arrangement.spacedBy(tokens.itemSpacing),
-                        ) {
-                            pair.forEach { iv ->
-                                ChartCard(
-                                    card = iv.value,
-                                    selected = false,
-                                    widthMode = cardWidthChart,
-                                    stampPosition =
-                                        chartStampPosition,
-                                    layoutMode =
-                                        chartLayoutMode,
-                                    onClick = {
-                                        onOpenChart(iv.index)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                    if (chartPlaceholderCount > 0) {
-                        itemsIndexed(
-                            List(chartPlaceholderCount) { it }
-                                .chunked(chartColumnCount)) { _, pair ->
-                            Row(
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(
-                                        tokens.itemSpacing),
+                    // fix273 榜单横滑全池（与推荐歌单/MV
+                    // 统一）：点卡进集合详情页；卡宽随模式
+                    // 方卡 168/横卡 240/全幅 320，水平并排与
+                    // 上下垂直两种卡内布局原样冻结
+                    if (visibleChartIndexed.isNotEmpty() ||
+                        chartPlaceholderCount > 0) {
+                        item(key = "discover-charts-row|" +
+                            cardWidthChart.name + "|" +
+                            state.discoverBatch) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement
+                                    .spacedBy(tokens.itemSpacing),
                             ) {
-                                pair.forEach { _ ->
+                                itemsIndexed(
+                                    visibleChartIndexed,
+                                    key = { _, iv ->
+                                        iv.value.key + "|" +
+                                            cardWidthChart.name
+                                    },
+                                ) { _, iv ->
+                                    ChartCard(
+                                        card = iv.value,
+                                        selected = false,
+                                        widthMode = cardWidthChart,
+                                        stampPosition =
+                                            chartStampPosition,
+                                        layoutMode =
+                                            chartLayoutMode,
+                                        onClick = {
+                                            onOpenChart(iv.index)
+                                        },
+                                        modifier = Modifier.width(
+                                            when (cardWidthChart) {
+                                                com.musicfusion.app
+                                                    .settings
+                                                    .DiscoverCardWidthMode
+                                                    .SQUARE -> 168.dp
+                                                com.musicfusion.app
+                                                    .settings
+                                                    .DiscoverCardWidthMode
+                                                    .WIDE -> 240.dp
+                                                com.musicfusion.app
+                                                    .settings
+                                                    .DiscoverCardWidthMode
+                                                    .FULL -> 320.dp
+                                            }),
+                                    )
+                                }
+                                items(chartPlaceholderCount) {
                                     Box(
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .width(168.dp)
                                             .height(76.dp)
                                             .background(
                                                 tokens.card,
@@ -3907,8 +3924,6 @@ state.mvCommonNames.indexOf(it.pluginName)
                                         )
                                     }
                                 }
-                                if (pair.size == 1)
-                                    Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -3942,7 +3957,7 @@ state.mvCommonNames.indexOf(it.pluginName)
                                     // N≤0 不显括号
                                     val moreCount =
                                         state.chartCards.size -
-                                            visibleChartCards.size
+                                            state.chartFavoriteCount
                                     Text(
                                         when {
                                             chartsExpanded ->

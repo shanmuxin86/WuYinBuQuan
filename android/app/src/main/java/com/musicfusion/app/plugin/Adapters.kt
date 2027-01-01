@@ -163,6 +163,24 @@ internal fun JSONObject.artistCoverUrlOrNull(): String? {
 }
 
 /**
+ * fix273 流直链归一（听歌/MV/伴奏共用）：http 明文与
+ * 协议相对 // 统一升 https——targetSdk 35 无 cleartext
+ * 权限，明文直链 ExoPlayer 直接 Source error（酷我
+ * MV 真机实锤：取链成功、播放失败）。升 https 后
+ * CDN 若 302 回 http 仍会挂，MvPlayer 开跨协议
+ * 重定向兜底，仍失败走多来源换源明示。
+ */
+internal fun normalizeStreamUrl(raw: String): String {
+    val url = raw.trim()
+    return when {
+        url.startsWith("//") -> "https:$url"
+        url.startsWith("http://", ignoreCase = true) ->
+            "https://" + url.substring(7)
+        else -> url
+    }
+}
+
+/**
  * 封面 URL 归一（fix44）：协议相对 // 与 http 统一 https（无
  * cleartext 权限时 http 会被系统拦截）；{size} 模板替换 400；
  * 已知小图尺寸参数升大图去模糊——网易 param=140y140→800y800
@@ -561,8 +579,7 @@ class MusicFreeAdapter(
             ?: throw PluginEmptyResultException("${manifest.name} 取链无 url")
         val maxAge = if (root.has("maxAge") && !root.isNull("maxAge"))
             root.optLong("maxAge") else null
-        val playUrl = if (url.startsWith("http://"))
-            "https://" + url.removePrefix("http://") else url
+        val playUrl = normalizeStreamUrl(url)
         return PlayUrlResult(
             // http 直链会被系统 cleartext 策略拦截（ExoPlayer 直接
             // 报错、界面只剩「所有来源均不可用」）；主流 CDN 均支持
@@ -680,7 +697,11 @@ class MusicFreeAdapter(
     }
 
     override suspend fun mvUrl(candidate: MvCandidate, quality: String?): MvUrlResult? {
-        val cacheKey = candidate.platformMvId + "|" +
+        // fix273 缓存键加插件 id：聚合走酷我源 mvId 与
+        // 直连酷我同值，旧键跨源串链（换源兜底会咬人）
+        val cacheKey = manifest.id + "|" +
+            candidate.platformMvId + "|" +
+            candidate.rawJson.hashCode() + "|" +
             (quality ?: "720p")
         mvUrlCache[cacheKey]?.let { (at, cached) ->
             if (System.currentTimeMillis() - at < 5 * 60_000L) {
@@ -708,7 +729,28 @@ class MusicFreeAdapter(
                   const r = qq === null
                     ? await fn.call(p, cand)
                     : await fn.call(p, cand, qq);
-                  if (r && r.url) return r;
+                  if (r && r.url) {
+                    // fix273 画质检测：返回带 qualities 时
+                    // 按请求档挑档并回填 quality/宽高，
+                    // 旧口径原样返回、Kotlin 只认 quality
+                    // 字段，qq 等只给 qualities 时胶囊无档
+                    if (Array.isArray(r.qualities)) {
+                      const pick = r.qualities.find((x) =>
+                        x && x.url && qq &&
+                        String(x.quality || x.label || x.name || "")
+                          .toLowerCase() ===
+                          String(qq).toLowerCase()) ||
+                        r.qualities.find((x) => x && x.url);
+                      if (pick) return Object.assign({}, r, {
+                        url: pick.url || r.url,
+                        quality: pick.quality || pick.label ||
+                          pick.name || r.quality,
+                        width: pick.width || pick.videoWidth ||
+                          r.width, height: pick.height ||
+                          pick.videoHeight || r.height });
+                    }
+                    return r;
+                  }
                   if (typeof r === "string" && r) return { url: r };
                   __err = "插件返回空";
                 } catch (e) { __err = String(e && e.message || e); }
@@ -733,7 +775,12 @@ class MusicFreeAdapter(
             }
             if (Array.isArray(cand.qualities)) {
               for (const q of cand.qualities) {
-                if (q && q.url) return { url: q.url, headers: cand.headers };
+                if (q && q.url) return { url: q.url,
+                  headers: cand.headers,
+                  quality: q.quality || q.label || q.name,
+                  width: q.width || q.videoWidth,
+                  height: q.height || q.videoHeight,
+                  qualities: cand.qualities };
               }
             }
             // 兜底：部分插件 getMediaSource 接受 mv/video 质量档，
@@ -758,13 +805,56 @@ class MusicFreeAdapter(
         )
         if (json == "null") return null
         val o = JSONObject(json)
-        val url = o.optStringOrNull("url") ?: return null
+        val rawUrl = o.optStringOrNull("url") ?: return null
+        // fix273 MV 直链出口统一升 https（旧原样返回，
+        // 酷我 http 直链被 cleartext 拦截 Source error）
+        val url = normalizeStreamUrl(rawUrl)
+        // fix273 画质检测：quality 别名 + qualities 档表
+        // + 实际宽高全解析，胶囊/下拉/来源行同口径
+        val qArr = o.optJSONArray("qualities")
+            ?: o.optJSONArray("qualityList")
+            ?: o.optJSONArray("resolutions")
+        val qLabels = mutableMapOf<String, String>()
+        val qList = mutableListOf<String>()
+        if (qArr != null) {
+            for (i in 0 until qArr.length()) {
+                val q = qArr.optJSONObject(i)
+                val raw = q?.let {
+                    it.optStringOrNull("quality")
+                        ?: it.optStringOrNull("label")
+                        ?: it.optStringOrNull("name")
+                } ?: qArr.optString(i).ifBlank { null }
+                    ?: continue
+                if (raw !in qList) qList += raw
+                if (q != null) {
+                    val w = listOf("width", "videoWidth", "w")
+                        .firstNotNullOfOrNull { k ->
+                            q.optInt(k).takeIf { it > 0 } }
+                    val h = listOf("height", "videoHeight", "h")
+                        .firstNotNullOfOrNull { k ->
+                            q.optInt(k).takeIf { it > 0 } }
+                    qLabels[raw] = mvQualityDisplayLabel(
+                        q.optStringOrNull("resolution") ?: raw,
+                        w, h)
+                }
+            }
+        }
+        fun dimOf(vararg keys: String): Int? =
+            keys.firstNotNullOfOrNull { k ->
+                o.optInt(k).takeIf { it > 0 } }
         val result = MvUrlResult(
             url = url,
             headers = withCdnHeaders(
                 url, parseHeaders(o.optJSONObject("headers"))),
             quality = o.optStringOrNull("quality")
-                ?: o.optStringOrNull("qualityLabel"),
+                ?: o.optStringOrNull("qualityLabel")
+                ?: o.optStringOrNull("label")
+                ?: o.optStringOrNull("resolution")
+                ?: o.optStringOrNull("definition"),
+            qualities = qList,
+            qualityLabels = qLabels,
+            width = dimOf("width", "videoWidth", "w"),
+            height = dimOf("height", "videoHeight", "h"),
             hasAudioTrack = if (o.has("hasAudioTrack")) o.optBoolean("hasAudioTrack")
                 else candidate.hasAudioTrack,
             offsetMs = if (o.has("offsetMs")) o.optLong("offsetMs") else candidate.offsetMs,
@@ -913,12 +1003,15 @@ class MusicFreeAdapter(
             ?: vocalObj?.optStringOrNull("url")
         val maxAge = if (o.has("maxAge") && !o.isNull("maxAge"))
             o.optLong("maxAge") else null
+        // fix273 伴奏/人声直链同升 https（与 MV 同病）
+        val playUrl = normalizeStreamUrl(url)
+        val playVocalUrl = vocalUrl?.let { normalizeStreamUrl(it) }
         return AccompanimentUrlResult(
-            url = url,
+            url = playUrl,
             headers = withCdnHeaders(
-                url, parseHeaders(o.optJSONObject("headers"))),
-            vocalUrl = vocalUrl,
-            vocalHeaders = vocalUrl?.let {
+                playUrl, parseHeaders(o.optJSONObject("headers"))),
+            vocalUrl = playVocalUrl,
+            vocalHeaders = playVocalUrl?.let {
                 withCdnHeaders(it, parseHeaders(
                     o.optJSONObject("vocalHeaders")
                         ?: vocalObj?.optJSONObject("headers")))
@@ -943,7 +1036,7 @@ class MusicFreeAdapter(
                 !o.isNull("matchConfidence"))
                 o.optDouble("matchConfidence").coerceIn(0.0, 1.0)
             else candidate.matchConfidence,
-            hasVocalTrack = vocalUrl != null,
+            hasVocalTrack = playVocalUrl != null,
         )
     }
 
@@ -1613,8 +1706,7 @@ class LxAdapter(
         val url = runCatching { JSONObject(json).optStringOrNull("url") }.getOrNull()
             ?: json.trim().removeSurrounding("\"").ifBlank { null }
             ?: throw PluginEmptyResultException("${manifest.name} 取链返回空")
-        val playUrl = if (url.startsWith("http://"))
-            "https://" + url.removePrefix("http://") else url
+        val playUrl = normalizeStreamUrl(url)
         // LX musicUrl 无 headers 通道，CDN 防盗链头全靠宿主补（fix62）
         return PlayUrlResult(
             url = playUrl,

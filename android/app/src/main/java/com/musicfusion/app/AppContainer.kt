@@ -494,6 +494,10 @@ class AppContainer(context: Context) {
             if (::playerViewModel.isInitialized)
                 playerViewModel.onMvPlayerError(message)
         },
+        onVideoSize = { w, h ->
+            if (::playerViewModel.isInitialized)
+                playerViewModel.onMvVideoSize(w, h)
+        },
         onEnded = {
             if (::playerViewModel.isInitialized)
                 playerViewModel.onMvEnded()

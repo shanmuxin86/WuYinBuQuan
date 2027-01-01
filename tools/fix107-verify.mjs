@@ -15,7 +15,7 @@ let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.5.92"') && gradle.includes("?: 592000"),
+ok(gradle.includes('?: "0.5.93"') && gradle.includes("?: 593000"),
   "version 0.5.6/548000");
 
 const priority = read(base + "settings/SearchPriority.kt");
@@ -68,7 +68,7 @@ ok(screen.includes("更多在线音乐平台榜单") &&
   screen.includes("收起更多在线音乐平台榜单") &&
   screen.includes("chartsExpanded"),
   "更多按钮展开/收起（文案定版）");
-ok(screen.includes("take(state.chartFavoriteCount)"),
+ok(screen.includes("fullPoolBatchCommon(") && screen.includes("window = chartWindow"),
   "默认只露常用数，不足6按实际");
 ok(vm.includes("extraSources") && vm.includes("favSources"),
   "常用在前其余展开，未导入常用跳过不占位");

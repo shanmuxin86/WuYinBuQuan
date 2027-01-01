@@ -144,6 +144,11 @@ data class MvUrlResult(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     val quality: String? = null,
+    /** fix273 取链返回的全部画质档/标注/实际宽高（插件给了才有）。 */
+    val qualities: List<String> = emptyList(),
+    val qualityLabels: Map<String, String> = emptyMap(),
+    val width: Int? = null,
+    val height: Int? = null,
     val hasAudioTrack: Boolean? = null,
     val offsetMs: Long? = null,
     val alignConfidence: Double? = null,

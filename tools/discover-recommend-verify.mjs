@@ -87,8 +87,8 @@ check("继续听一行四小卡横滑（fix40）", discover.includes('"继续听
   discover.includes("SourceStampCard(entry.pill)") &&
   discover.includes("entry.icon"));
 check("榜单只留卡片墙不展开", discover.includes('title = "榜单"') &&
-  discover.includes("visibleChartIndexed.chunked(") &&
-  discover.includes("chartColumnCount") &&
+  discover.includes("fix273 榜单横滑全池") &&
+  discover.includes("discover-charts-row|") &&
   !discover.includes("ChartCell") &&
   !discover.includes("state.chartTracks"));
 check("集合详情页共用模板", detail.includes("播放全部") &&
@@ -191,7 +191,7 @@ check("三标题下拉同步过滤", (discover.match(/OnlineSectionHeader\(/g) |
   discover.includes("onSelectOnlinePlugin"));
 check("在线音乐小字灰色紧跟标题", discover.includes('"在线音乐", fontSize = tokens.captionSize'));
 check("全部每插件一个代表榜", discoverVm.includes("cs.firstOrNull()"));
-check("单平台六个封顶加查看全部", discover.includes("rotatedCharts.take(6)") &&
+check("单平台六个封顶加查看全部", discover.includes("fullPoolBatchCommon(") && !discover.includes("rotatedCharts.take(6)") &&
   discover.includes("查看全部榜单") && discover.includes("AllChartsPage("));
 check("搜索一页三态结果区加分页", discover.includes("SearchResultsContent(") &&
   discover.includes("加载更多结果") && discoverVm.includes("onLoadMoreSearch"));

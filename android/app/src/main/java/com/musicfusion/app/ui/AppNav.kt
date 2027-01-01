@@ -3205,9 +3205,19 @@ private fun AppNavContent(
                             } else {
                                 val (mvPlugin, candidate, result) = resolved
                                 // fix247 发现 MV推荐以该序入队
+                                // fix273 审查I7：深扫上屏会
+                                // 重排，按选中候选反查下标
+                                val mvQueue = container
+                                    .discoverViewModel
+                                    .mvQueueSources()
                                 container.playerViewModel.setMvQueue(
-                                    container.discoverViewModel
-                                        .mvQueueSources(), index)
+                                    mvQueue,
+                                    mvQueue.indexOfFirst {
+                                        it.first.manifest.id ==
+                                            mvPlugin.manifest.id &&
+                                            it.second.platformMvId ==
+                                            candidate.platformMvId
+                                    }.takeIf { it >= 0 } ?: index)
                                 container.playerViewModel.playMvDirect(
                                     title = candidate.title,
                                     artistText = candidate.artists
@@ -3226,10 +3236,16 @@ private fun AppNavContent(
                                                 candidate.publishDate,
                                             description =
                                                 candidate.description,
-                                            qualities = candidate.qualities,
+                                            qualities = candidate.qualities
+                                                .ifEmpty {
+                                                    result.qualities
+                                                },
+                                            qualityLabels =
+                                                candidate.qualityLabels +
+                                                    result.qualityLabels,
                                             currentQuality = result.quality
-                                                ?: candidate.qualities
-                                                    .firstOrNull(),
+                                                ?: result.height
+                                                    ?.let { "${it}p" },
                                             format = candidate.format,
                                             coverUrl = candidate.coverUrl,
                                             // fix141 带插件候选进详情：
@@ -3279,9 +3295,17 @@ private fun AppNavContent(
                                     .failMvDetailLoading(msg)
                             } else {
                                 val (mvPlugin, candidate, result) = resolved
+                                val mvQueue = container
+                                    .discoverViewModel
+                                    .searchMvQueueSources()
                                 container.playerViewModel.setMvQueue(
-                                    container.discoverViewModel
-                                        .searchMvQueueSources(), index)
+                                    mvQueue,
+                                    mvQueue.indexOfFirst {
+                                        it.first.manifest.id ==
+                                            mvPlugin.manifest.id &&
+                                            it.second.platformMvId ==
+                                            candidate.platformMvId
+                                    }.takeIf { it >= 0 } ?: index)
                                 container.playerViewModel.playMvDirect(
                                     title = candidate.title,
                                     artistText = candidate.artists
@@ -3300,10 +3324,16 @@ private fun AppNavContent(
                                                 candidate.publishDate,
                                             description =
                                                 candidate.description,
-                                            qualities = candidate.qualities,
+                                            qualities = candidate.qualities
+                                                .ifEmpty {
+                                                    result.qualities
+                                                },
+                                            qualityLabels =
+                                                candidate.qualityLabels +
+                                                    result.qualityLabels,
                                             currentQuality = result.quality
-                                                ?: candidate.qualities
-                                                    .firstOrNull(),
+                                                ?: result.height
+                                                    ?.let { "${it}p" },
                                             format = candidate.format,
                                             coverUrl = candidate.coverUrl,
                                             plugin = mvPlugin,
@@ -4037,9 +4067,11 @@ private fun AppNavContent(
                             }
                         ) playerExpanded = true
                     },
-                    onPlayCandidate = { candidate, queueList ->
+                    onPlayCandidate = { candidate, queueList,
+                            sameSongGroup ->
                         playMvCandidate(
                             container, candidate, queueList,
+                            sameSongGroup,
                             onMessage = {
                                 container.mvChannelViewModel.showMessage(it)
                             },
@@ -5883,6 +5915,7 @@ private fun playMvCandidate(
     container: AppContainer,
     candidateUi: MvCandidateUi,
     queueList: List<MvCandidateUi> = listOf(candidateUi),
+    sameSongGroup: Boolean = false,
     onMessage: (String) -> Unit,
     onStarted: () -> Unit = {},
 ) {
@@ -5895,36 +5928,80 @@ private fun playMvCandidate(
         return
     }
     container.appScope.launch {
-        val resolved = runCatching { plugin.mvUrl(candidate) }.getOrNull()
-        container.mvChannelViewModel.endResolve()
-        if (resolved == null) {
-            onMessage("MV 取链失败：${candidateUi.title}")
-            return@launch
-        }
-        // fix247 MV 页搜索/推荐以所在列表序入队
+        // fix273 取链空试同卡下一来源（合并卡 sources
+        // 同歌多平台），全源失败逐源明示不静默
         val queueEntries = queueList.mapNotNull {
             container.mvChannelViewModel.candidateOf(it)
         }
+        val startAt = queueEntries.indexOfFirst {
+            it.first.manifest.id + ":" +
+                it.second.platformMvId == candidateUi.key
+        }.coerceAtLeast(0)
+        // fix273 审查B2：同歌组由合并卡入口显式传入
+        val attempts = if (sameSongGroup)
+            queueEntries.drop(startAt) + queueEntries.take(startAt)
+        else listOf(plugin to candidate)
+        var chosen: Pair<com.musicfusion.app.plugin.LoadedPlugin,
+            com.musicfusion.app.plugin.MvCandidate>? = null
+        var resolved: com.musicfusion.app.plugin.MvUrlResult? = null
+        val failReasons = mutableListOf<String>()
+        for ((pl, cand) in attempts) {
+            val r = runCatching { pl.mvUrl(cand) }.getOrNull()
+            if (r != null) {
+                chosen = pl to cand
+                resolved = r
+                break
+            }
+            failReasons += "${pl.manifest.name} 取链失败"
+        }
+        container.mvChannelViewModel.endResolve()
+        val (playPlugin, playCandidate) = chosen ?: run {
+            onMessage("MV 取链失败：${candidateUi.title}" +
+                if (failReasons.size > 1)
+                    "（${failReasons.joinToString("；")}）" else "")
+            return@launch
+        }
+        val result = resolved!!
+        // fix247 MV 页搜索/推荐以所在列表序入队；
+        // fix273 合并卡同歌来源组标记，播完不连播同歌
         container.playerViewModel.setMvQueue(
             queueEntries,
             queueEntries.indexOfFirst {
                 it.first.manifest.id + ":" +
-                    it.second.platformMvId == candidateUi.key
+                    it.second.platformMvId ==
+                    playPlugin.manifest.id + ":" +
+                    playCandidate.platformMvId
+            },
+            sameSongGroup = sameSongGroup,
+            initialFailReasons = failReasons,
+            initialTriedKeys = attempts.take(
+                attempts.indexOfFirst {
+                    it.first.manifest.id == playPlugin.manifest.id &&
+                        it.second.platformMvId ==
+                        playCandidate.platformMvId
+                }.coerceAtLeast(0),
+            ).map {
+                it.first.manifest.id + ":" + it.second.platformMvId
             },
         )
         container.playerViewModel.playMvDirect(
             title = candidateUi.title,
             artistText = candidateUi.artistText,
-            url = resolved.url,
-            headers = resolved.headers,
-            offsetMs = resolved.offsetMs ?: candidate.offsetMs ?: 0,
-            hasAudioTrack = resolved.hasAudioTrack ?: candidate.hasAudioTrack,
-            alignConfidence = resolved.alignConfidence ?: candidate.alignConfidence,
-            sourceKey = candidateUi.key,
+            url = result.url,
+            headers = result.headers,
+            offsetMs = result.offsetMs ?: playCandidate.offsetMs ?: 0,
+            hasAudioTrack = result.hasAudioTrack ?: playCandidate.hasAudioTrack,
+            alignConfidence = result.alignConfidence ?: playCandidate.alignConfidence,
+            sourceKey = playPlugin.manifest.id + ":" +
+                playCandidate.platformMvId,
             seed = com.musicfusion.app.ui.viewmodel.MvDetailSeed(
-                currentQuality = resolved.quality
-                    ?: candidate.qualities.firstOrNull(),
-                plugin = plugin, candidate = candidate,
+                qualities = playCandidate.qualities
+                    .ifEmpty { result.qualities },
+                qualityLabels = playCandidate.qualityLabels +
+                    result.qualityLabels,
+                currentQuality = result.quality
+                    ?: result.height?.let { "${it}p" },
+                plugin = playPlugin, candidate = playCandidate,
             ),
             keepMvQueue = true,
         )

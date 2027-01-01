@@ -475,7 +475,7 @@ class DiscoverViewModel(
                 fun arr(items: List<JSONObject>): JSONArray =
                     JSONArray().apply { items.forEach { put(it) } }
                 val root = JSONObject()
-                    .put("v", 2)
+                    .put("v", 3)
                     .put("savedAt", System.currentTimeMillis())
                     .put("sig", sig)
                     .put("chartFavoriteCount", favCount)
@@ -530,7 +530,7 @@ class DiscoverViewModel(
      */
     private fun tryApplyDiskCache(plugins: List<LoadedPlugin>): Boolean {
         val root = diskCacheRoot ?: return false
-        if (root.optInt("v") != 2) return false
+        if (root.optInt("v") != 3) return false
         val savedAt = root.optLong("savedAt")
         if (savedAt <= 0 ||
             System.currentTimeMillis() - savedAt > ONLINE_CACHE_TTL_MS)
@@ -673,6 +673,9 @@ class DiscoverViewModel(
     private var diskCacheRoot: JSONObject? = null
 
     private fun onlineSignature(plugins: List<LoadedPlugin>): String =
+        // fix273 签名升级：旧缓存 MV 只有网易云，深扫上线
+        // 须失效重拉，否则时效内套用旧缓存看不到多平台卡
+        "fix273-mv-deep-v3|" +
         plugins.map { it.manifest.id }.sorted().joinToString(",") + "|" +
             com.musicfusion.app.settings.SectionPriority
                 .signature(sourceSettings)
@@ -752,6 +755,8 @@ class DiscoverViewModel(
         var chartsAt = 0L
         var tagsAt = 0L
         var mvsAt = 0L
+        /** fix273 该缓存是否已深扫合成过（浅扫空不挡深扫）。 */
+        var mvsDeep = false
         val playlistsAt = mutableMapOf<String, Long>()
     }
 
@@ -1485,69 +1490,104 @@ st.chartCommonNames.indexOf(it.pluginName)
                             List<com.musicfusion.app.plugin.MvCandidate>>>()
                         val arrival = mutableListOf<String>()
                         val lock = kotlinx.coroutines.sync.Mutex()
+                        // fix273 深扫单独低并发闸门：深扫单
+                        // 插件最长 75s，占用 onlineGate(3)
+                        // 会饿死歌单/榜单段；首屏先发原生
+                        // 列表+缓存卡，深扫后台逐插件上屏
+                        val mvDeepGate = Semaphore(2)
+                        var deepPending = 0
+                        suspend fun publishMv(
+                            plugin: LoadedPlugin,
+                            mvs: List<com.musicfusion.app
+                                .plugin.MvCandidate>,
+                        ) {
+                            lock.withLock {
+                                acc[plugin.manifest.id] =
+                                    plugin to mvs
+                                if (plugin.manifest.id !in arrival)
+                                    arrival += plugin.manifest.id
+                                if (onlineKey != key)
+                                    return@withLock
+                                // fix263 MV保旧卡：未到/返回空
+                                // 的插件保留旧MV卡，常用首卡
+                                // 固定排前不被后面顶替
+                                val mergedMvAcc =
+                                    acc.toMutableMap()
+                                for ((_, oldList) in
+                                    oldMvSources.groupBy {
+                                        it.first.manifest.name
+                                    }) {
+                                    val pl = oldList.first().first
+                                    val cur = mergedMvAcc[
+                                        pl.manifest.id]
+                                    if (cur == null ||
+                                        cur.second.isEmpty()) {
+                                        mergedMvAcc[pl.manifest.id] =
+                                            pl to oldList.map {
+                                                it.second
+                                            }
+                                    }
+                                }
+                                mvSources = orderMvSources(
+                                    mergedMvAcc,
+                                    arrival + mergedMvAcc.keys
+                                        .filter { it !in arrival },
+                                    mvOrdered)
+                                val fresh = mvSources
+                                    .mapIndexed { i, (pl, m) ->
+                                        mvCardUi(i, pl, m)
+                                    }
+                                _state.update {
+                                    it.copy(
+                                        mvRecommendations =
+                                            fresh.ifEmpty {
+                                                it.mvRecommendations
+                                            },
+                                        mvsLoading =
+                                            acc.size < plugins.size ||
+                                                deepPending > 0,
+                                    )
+                                }
+                            }
+                        }
                         coroutineScope {
                             mvPriorityPlugins.forEach { plugin ->
                                 launch {
+                                    // fix273 第一阶段：原生推荐
+                                    // 列表快发（网易云等），不
+                                    // 等深扫；合成条件不再限
+                                    // 常用梯队，hasMvUrl 全接
                                     val mvs = onlineGate.withPermit {
                                         fetchMvs(plugin,
-                                            synthesize =
-                                                plugin.manifest.name in
-                                                    mvTier1)
+                                            synthesize = false)
                                     }
-                                    lock.withLock {
-                                        acc[plugin.manifest.id] =
-                                            plugin to mvs
-                                        arrival += plugin.manifest.id
-                                        if (onlineKey != key)
-                                            return@withLock
-                                        // fix263 MV保旧卡：未到/
-                                        // 返回空的插件保留旧
-                                        // MV卡，常用首卡固定
-                                        // 排前不被后面顶替
-                                        val mergedMvAcc =
-                                            acc.toMutableMap()
-                                        for ((_, oldList) in
-                                            oldMvSources.groupBy {
-                                                it.first.manifest
-                                                    .name
-                                            }) {
-                                            val pl =
-                                                oldList.first().first
-                                            val cur = mergedMvAcc[
-                                                pl.manifest.id]
-                                            if (cur == null ||
-                                                cur.second
-                                                    .isEmpty()) {
-                                                mergedMvAcc[
-                                                    pl.manifest.id] =
-                                                    pl to oldList.map {
-                                                        it.second
-                                                    }
+                                    val willDeep = mvs.isEmpty() &&
+                                        plugin.manifest.hasMvUrl
+                                    // fix273 审查I2：publish 前
+                                    // 预增 deepPending 防
+                                    // mvsLoading 假熄灭落盘
+                                    if (willDeep) lock.withLock {
+                                        deepPending++
+                                    }
+                                    publishMv(plugin, mvs)
+                                    if (willDeep) {
+                                        // 第二阶段：后台深扫合成
+                                        // （常用/非常用同口径），
+                                        // 到达即 publish 上屏，
+                                        // 窗口放开后滑得到
+                                        val deepMvs =
+                                            mvDeepGate.withPermit {
+                                                fetchMvs(plugin,
+                                                    synthesize = true,
+                                                    deep = true,
+                                                    synthesisOnly =
+                                                        true)
                                             }
+                                        lock.withLock {
+                                            deepPending--
                                         }
-                                        mvSources = orderMvSources(
-                                            mergedMvAcc,
-                                            arrival +
-                                                mergedMvAcc.keys
-                                                    .filter {
-                                                        it !in arrival
-                                                    },
-                                            mvOrdered)
-                                        val fresh = mvSources
-                                            .mapIndexed { i, (pl, m) ->
-                                                mvCardUi(i, pl, m)
-                                            }
-                                        _state.update {
-                                            it.copy(
-                                                mvRecommendations =
-                                                    fresh.ifEmpty {
-                                                        it.mvRecommendations
-                                                    },
-                                                mvsLoading =
-                                                    acc.size <
-                                                        plugins.size,
-                                            )
-                                        }
+                                        publishMv(plugin,
+                                            deepMvs.ifEmpty { mvs })
                                     }
                                 }
                             }
@@ -1597,7 +1637,7 @@ st.chartCommonNames.indexOf(it.pluginName)
                         }
                     }
                     launch {
-                        val mvs = fetchMvs(selected, synthesize = true)
+                        val mvs = fetchMvs(selected, synthesize = true, deep = true)
                         if (onlineKey != key) return@launch
                         mvSources = mvs.map { selected to it }
                         _state.update {
@@ -1732,15 +1772,25 @@ st.chartCommonNames.indexOf(it.pluginName)
     private suspend fun fetchMvs(
         plugin: LoadedPlugin,
         synthesize: Boolean = false,
+        // fix273 深扫合成（多榜/热门词/getMusicInfo，
+        // 与 MV 底部页同口径）；synthesisOnly 跳过原生
+        // 推荐列表直走合成（发现页第二阶段后台深扫）
+        deep: Boolean = false,
+        synthesisOnly: Boolean = false,
     ): List<com.musicfusion.app.plugin.MvCandidate> {
         val cache = cacheOf(plugin)
         cache.mvs?.let {
-            if (it.isNotEmpty() ||
+            // fix273 浅扫空结果负缓存不挡深扫；深扫过
+            // 的空结果照常负缓存防反复深扫
+            val deepBlocked = deep && it.isEmpty() &&
+                !cache.mvsDeep
+            if (!deepBlocked && (it.isNotEmpty() ||
                 System.currentTimeMillis() - cache.mvsAt <
-                NEGATIVE_CACHE_TTL_MS) return it
+                NEGATIVE_CACHE_TTL_MS)) return it
         }
         // fix89 内层 eval 30s，外层须更宽否则慢插件未回先取消
-        var mvs = withTimeoutOrNull(35_000) {
+        var mvs = if (synthesisOnly) emptyList()
+        else withTimeoutOrNull(35_000) {
             runCatching { plugin.recommendedMvs() }.getOrNull()
         }.orEmpty()
         // fix234 无 MV 推荐列表但有 MV 取链通道的常用平台
@@ -1748,16 +1798,19 @@ st.chartCommonNames.indexOf(it.pluginName)
         // MV 卡，只出有取链通道+mvId 的可播卡，不假卡；
         // 合成失败/无 mvId 如实为空，该平台前排不占位。
         // fix270 合成抽为与 MV 底部页共用一份实现
-        // （MvRecommendSynthesis）；发现页走 deep=false
-        // 旧口径（首榜整批、同卡集），仅 rawJson 改保留
-        // 原始全字段修聚合取链丢源标识，发现页语义不变。
+        // （MvRecommendSynthesis）。fix273 发现页接深扫：
+        // 旧 deep=false 只扫首榜，酷狗/QQ/汽水首榜无
+        // mvId 即空、非常用酷我又被梯队挡在门外，
+        // 发现页 MV 只剩网易云。深扫外层 90s 对齐
+        // MV 页（内限 75s）。
         if (mvs.isEmpty() && synthesize &&
             plugin.manifest.hasMvUrl) {
-            mvs = withTimeoutOrNull(25_000) {
+            mvs = withTimeoutOrNull(
+                if (deep) 90_000 else 25_000) {
                 try {
                     com.musicfusion.app.plugin
                         .synthesizeMvCandidates(
-                            plugin, deep = false).candidates
+                            plugin, deep = deep).candidates
                 } catch (e: kotlinx.coroutines
                         .CancellationException) {
                     throw e
@@ -1767,8 +1820,11 @@ st.chartCommonNames.indexOf(it.pluginName)
             }.orEmpty()
         }
         // 空结果负缓存60s（fix55 不永久隐藏 + fix66 不反复排队）
+        // fix273 深扫结果回写缓存（含空+已深扫标记），
+        // 防负缓存挡下一轮、也防反复深扫同一插件
         cache.mvs = mvs
         cache.mvsAt = System.currentTimeMillis()
+        cache.mvsDeep = deep
         return mvs
     }
 
