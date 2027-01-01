@@ -86,4 +86,27 @@ class SourceStampColorsTest {
             .topInsetDp("拾光·酷我音乐（夏·立夏）"))
         assertEquals(8, SourceStampColors.topInsetDp("B站"))
     }
+
+    @Test fun splitLabelsLongestFirstAndChartShort() {
+        // fix268 拆分逐行最长上最短下
+        assertEquals(
+            listOf("网易云音乐", "酷狗音乐", "QQ音乐"),
+            SourceStampColors.splitLabels(
+                "QQ音乐·网易云音乐·酷狗音乐"))
+        assertEquals(
+            SourceStampColors.reserveDp("网易云音乐"),
+            SourceStampColors.reserveDpSplit(
+                "QQ音乐·网易云音乐"))
+        // 榜单水平并排去「音乐」后缀
+        assertEquals("网易云",
+            SourceStampColors.chartShortLabel("网易云音乐"))
+        assertEquals("QQ",
+            SourceStampColors.chartShortLabel("QQ音乐"))
+        assertEquals("酷狗",
+            SourceStampColors.chartShortLabel("酷狗音乐"))
+        assertEquals("汽水",
+            SourceStampColors.chartShortLabel("汽水音乐"))
+        assertEquals("B站",
+            SourceStampColors.chartShortLabel("B站"))
+    }
 }

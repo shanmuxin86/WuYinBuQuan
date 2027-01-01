@@ -86,7 +86,10 @@ object ChartPriority {
      * 常用 6 个、与榜单下拉全部有效子分类独立设置；
      * 其余平台可在设置勾选加入卡片显示，数量无上限、
      * 拖放自定义顺序。 */
-    val DEFAULT_CHART_KEYS = listOf("汽水", "网易云", "QQ", "酷狗")
+    // fix268 与全局常用序对齐：网易云/酷狗/QQ/汽水
+    // （已自定义名单不覆盖，见 effectiveFavorites）
+    val DEFAULT_CHART_KEYS =
+        listOf("网易云", "酷狗", "QQ", "汽水")
 
     /** 未自定义时按默认词从已装插件名里挑（保持默认序）。 */
     fun defaultFavorites(names: List<String>): List<String> =

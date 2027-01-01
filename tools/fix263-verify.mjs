@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
-ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix263');
+ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.88');
+ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server fix263');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -21,7 +21,7 @@ const adapters = r('android/app/src/main/java/com/musicfusion/app/plugin/Adapter
 const batchTest = r('android/app/src/test/java/com/musicfusion/app/ui/DiscoverBatchTest.kt');
 
 // 1 专题封面与歌名行：交错取数+占位清理+同曲封面回填+每日推荐第二行只歌手
-const topicFn = dvm.slice(dvm.indexOf('fun onOpenTopic('),
+const topicFn = dvm.slice(dvm.indexOf('fun buildTopicTracks('),
   dvm.indexOf('fun onOpenChart('));
 ok(topicFn.includes('val byPlugin = mutableMapOf') &&
   topicFn.includes('val interleaved = interleave(') &&

@@ -328,6 +328,14 @@ fun KaraokeScreen(
                     Box(Modifier.width(56.dp))
                 }
             } else {
+            // fix268 K歌底部页分区：选歌（底部进入
+            // 清空带入、只点歌，返回来源口径不变）
+            Text(
+                "选歌",
+                fontSize = tokens.sectionTitleSize,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.onBackground,
+            )
             PageSearchBar(
                 searchPlaceholder = "搜索歌曲点歌",
                 searchValue = state.songSearchKeyword,
@@ -418,6 +426,110 @@ fun KaraokeScreen(
                     }
                 }
             }
+            }
+            // fix268 开麦链路（底部页）：选歌→伴奏
+            // 候选→开麦→开唱四步状态一卡看清，
+            // 状态全取现有 state 不另造；开唱进
+            // 全屏详情（返回来源口径不变）
+            if (!fullscreen) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = cardShape, colors = cardColors,
+                    border = androidx.compose.foundation
+                        .BorderStroke(
+                            1.dp, tokens.songCardBorderColor),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .padding(tokens.cardPadding),
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                    ) {
+                        Text(
+                            "开麦链路",
+                            fontSize =
+                                tokens.sectionTitleSize,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.onBackground,
+                        )
+                        val chainSteps = listOf(
+                            "① 选歌" to when {
+                                state.queue.isNotEmpty() ->
+                                    "已点 ${state.queue.size} 首"
+                                state.title.isNotBlank() ->
+                                    "已选《${state.title}》"
+                                else -> "先搜歌点歌"
+                            },
+                            "② 伴奏候选" to when {
+                                state
+                                    .isSearchingAccompaniment ->
+                                    "搜索中…"
+                                state
+                                    .selectedAccompanimentKey !=
+                                    null ->
+                                    "已选首选（共 " +
+                                        "${state.accompanimentCandidates.size} 个候选）"
+                                state
+                                    .accompanimentCandidates
+                                    .isNotEmpty() ->
+                                    "${state.accompanimentCandidates.size} 个候选待选"
+                                else -> "点歌后自动搜伴奏"
+                            },
+                            "③ 开麦" to when {
+                                state.isMicOn ->
+                                    "已开麦" +
+                                        (state.micLabel
+                                            ?.let { "（$it）" }
+                                            ?: "")
+                                state
+                                    .wirelessMicConnectedCount >
+                                    0 ->
+                                    "无线麦已连 " +
+                                        "${state.wirelessMicConnectedCount} 路"
+                                else ->
+                                    "进全屏开唱后开麦" +
+                                        "（USB 麦优先/手机无线麦）"
+                            },
+                            "④ 开唱" to when {
+                                state
+                                    .isPlayingAccompaniment ->
+                                    "伴奏播放中"
+                                state.queue.isNotEmpty() ||
+                                    state.title
+                                        .isNotBlank() ->
+                                    "可进全屏开唱"
+                                else -> "选歌后开唱"
+                            },
+                        )
+                        chainSteps.forEach { (step, status) ->
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+                                horizontalArrangement =
+                                    Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    step,
+                                    fontSize = tokens.bodySize,
+                                    fontWeight =
+                                        FontWeight.Medium,
+                                    color = tokens.onSurface,
+                                )
+                                Text(
+                                    status,
+                                    fontSize =
+                                        tokens.captionSize,
+                                    color =
+                                        tokens.onSurfaceMuted,
+                                    maxLines = 1,
+                                    overflow =
+                                        TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
             }
             // 歌名 + 分数占位；fix255 底部点歌页不显带入
             // 歌名行（入口清空，只点歌），全屏详情才显

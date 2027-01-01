@@ -291,9 +291,23 @@ data class HostResponse(
 )
 
 /** 单个已加载插件的统一接口（两格式适配器实现）。 */
+/** fix268 歌手类型搜索结果（热门歌手人物照通道）。 */
+data class PluginArtist(
+    val name: String,
+    val avatarUrl: String? = null,
+)
+
 interface LoadedPlugin {
     val manifest: PluginManifest
     suspend fun search(keyword: String, page: Int = 1): SearchPage
+    /**
+     * fix268 歌手类型搜索：MusicFree 插件 search
+     * type="artist"；未实现/LX 无此通道默认空，
+     * 宿主回落代表曲封面/首字，不编造人物照。
+     */
+    suspend fun searchArtists(
+        keyword: String,
+    ): List<PluginArtist> = emptyList()
     /**
      * 单档取链；timeoutMs 为本档预算（fix89 回退链按剩余
      * 总预算下发，适配器据此设 eval 超时，默认 30s 旧口径）。

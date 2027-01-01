@@ -191,6 +191,10 @@ fun MvDetailScreen(
             .LyricCalibrationIconStyle =
         com.musicfusion.app.settings
             .LyricCalibrationIconStyle.B,
+    /** fix268 校准图标选项在 MV 详情独立设置。 */
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     /** fix247 MV 队列上一支/下一支（进度控制行播放键两侧）。 */
     onPlayPreviousMv: () -> Unit = {},
     onPlayNextMv: () -> Unit = {},
@@ -307,7 +311,8 @@ fun MvDetailScreen(
                 )
                 // fix267 邀请一起看纯图标（分享旁，点按3秒提示）
                 InviteTogetherButton(
-                    watch = true, tint = tokens.onSurface)
+                    watch = true, tint = tokens.onSurface,
+                    buttonSize = 44.dp)
                 // fix251 右上分享图标（印戳移来源行，
                 // 不与来源行重复）
                 val shareContext = LocalContext.current
@@ -1109,6 +1114,9 @@ private fun MvDetailActionRow(
     if (calibrationOpen) {
         MvLyricCalibrationPanel(
             offsetMs = state.lyricOffsetMs,
+            lyricCalibrationIcon = lyricCalibrationIcon,
+            onLyricCalibrationIconChange =
+                onLyricCalibrationIconChange,
             onAdjust = onMvLyricOffsetAdjust,
             onReset = onMvLyricOffsetReset,
             onClose = { calibrationOpen = false },
@@ -1127,6 +1135,14 @@ private fun MvDetailActionRow(
 @Composable
 private fun MvLyricCalibrationPanel(
     offsetMs: Long,
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     onAdjust: (Long) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
@@ -1264,6 +1280,11 @@ private fun MvLyricCalibrationPanel(
                 )
             }
         }
+        // fix268 校准图标选项（MV详情独立设置）
+        LyricCalibrationIconPicker(
+            selected = lyricCalibrationIcon,
+            onChange = onLyricCalibrationIconChange,
+        )
         // fix267 保存口径小字：MV 按这支保存、点按即存
         Text(
             "按这支 MV 保存 · 点按即保存",

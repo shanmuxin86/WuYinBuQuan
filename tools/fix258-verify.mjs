@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
-ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix261');
+ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.88');
+ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server fix261');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107');
@@ -27,7 +27,7 @@ ok(ds.includes('共 $currentCount 条'), 'count in status line');
 ok(ds.includes('搜索中不拿旧数冒充总数'), 'searching no stale count');
 // 4 界面与导航默认全收起
 const mine = r('android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt');
-for (const k of ['fix267-expandThemeCard', 'fix267-expandAppearanceCard',
+for (const k of ['fix267-expandThemeCard',
   'fix267-expandDiscoverPage', 'fix267-expandMvPage',
   'fix267-expandKaraokePage', 'fix267-expandPerformancePage',
   'fix267-expandWriteSongPage', 'fix267-expandRadioPage'])
@@ -38,7 +38,7 @@ const tb = r('android/app/src/main/java/com/musicfusion/app/settings/ThemeBundle
 ok(tb.includes('THEME_BUNDLE_PRESETS') && tb.includes('ThemeApplyScope'), 'theme bundle presets + scope');
 ok(tb.includes('withMigratedBinding'), 'binding migration');
 ok(tb.includes('已自定义'), 'customized status label');
-ok(mine.includes('"播放页外观", expandAppearanceCard'), 'appearance card merged');
+ok(!mine.includes('"播放页外观", expandAppearanceCard') && mine.includes('打开可视化窗口'), 'appearance card deleted fix268');
 ok(!mine.includes('"播放可视化", expandVisualizerCard'), 'viz card merged away');
 ok(!mine.includes('绑定到主题（切主题自动切换已绑定项）'), 'binding editor removed');
 ok(!mine.includes('一键组合（主题+封面+可视化+进度条成套切换）'), 'combo editor removed');
@@ -54,7 +54,7 @@ ok(editor.includes('可视化柱数') && editor.includes('显示时间标签') &
   editor.includes('控件点击文字提示'), 'editor full item set');
 const player = r('android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt');
 ok(player.includes('PlayerAppearanceEditor('), 'detail panel uses shared editor');
-ok(mine.includes('PlayerAppearanceEditor('), 'settings uses shared editor');
+ok(!mine.includes('PlayerAppearanceEditor(') && mine.includes('打开可视化窗口'), 'settings appearance card deleted fix268');
 ok(mine.includes('不反向改这里的默认'), 'quality default vs queue wording');
 ok(mine.includes('本次设定'), 'sleep timer this-time wording');
 // 7 K歌点歌相关性过滤

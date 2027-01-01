@@ -135,11 +135,46 @@ object SourceStampColors {
      * 8+印戳高约 30+10=48 < 紧凑行约 54dp，完整落在卡内。
      */
     fun topInsetDp(label: String): Int = 8
+
+    /**
+     * fix268 合并印戳拆分：多来源标签按「·」拆开，
+     * 名称最长在上、最短在下（同长按名称序稳定）；
+     * 单来源原样一条。纯逻辑单测覆盖。
+     */
+    fun splitLabels(label: String): List<String> =
+        label.split('·').map { it.trim() }
+            .filter { it.isNotEmpty() }.distinct()
+            .sortedWith(
+                compareByDescending<String> { it.length }
+                    .thenBy { it })
+
+    /** fix268 拆分模式标题右距：按最长一条预留。 */
+    fun reserveDpSplit(label: String): Int =
+        splitLabels(label).maxOfOrNull { reserveDp(it) }
+            ?: 0
+
+    /**
+     * fix268 榜单水平并排印戳短名：去「音乐」后缀
+     * （网易云音乐→网易云、QQ音乐→QQ、酷狗音乐→
+     * 酷狗、汽水音乐→汽水）；去后为空或本无后缀
+     * 原样。上下垂直模式用全称不走此函数。
+     */
+    fun chartShortLabel(label: String): String {
+        val name = label.trim()
+        return if (name.length > 2 &&
+            name.endsWith("音乐")) {
+            name.removeSuffix("音乐")
+        } else name
+    }
 }
 
 /** 标题避让印戳的右距（无印戳为 0）。 */
 fun sourceStampReserve(label: String): Dp =
     SourceStampColors.reserveDp(label).dp
+
+/** fix268 拆分印戳标题避让右距（按最长一条）。 */
+fun sourceStampReserveSplit(label: String): Dp =
+    SourceStampColors.reserveDpSplit(label).dp
 
 @Composable
 private fun stampColor(label: String): Color =
@@ -213,8 +248,53 @@ fun SourceStampCard(
 fun BoxScope.SourceStampRowWatermark(
     label: String,
     subLabel: String? = null,
+    // fix268 拆分逐行：多来源各独立印戳倾斜平行
+    // 逐行（最长上最短下）；默认合并一条不变
+    splitMerged: Boolean = false,
 ) {
     if (label.isBlank()) return
+    val split = if (splitMerged) {
+        SourceStampColors.splitLabels(label)
+    } else emptyList()
+    if (split.size > 1) {
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement =
+                androidx.compose.foundation.layout
+                    .Arrangement.spacedBy(2.dp),
+            modifier = Modifier.align(Alignment.TopEnd)
+                .padding(
+                    end = 12.dp,
+                    top = SourceStampColors
+                        .topInsetDp(label).dp,
+                )
+                .zIndex(1f)
+                .graphicsLayer {
+                    rotationZ = -10f
+                    transformOrigin =
+                        TransformOrigin(1f, 0f)
+                },
+        ) {
+            split.forEach { one ->
+                StampRing(
+                    label = one,
+                    subLabel = null,
+                    fontSp = SourceStampColors
+                        .fontSp(one),
+                )
+            }
+            // 音质第二行拆分模式下作小字跟在印戳列下
+            subLabel?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it, fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = stampColor(split.first()),
+                    maxLines = 1, softWrap = false,
+                )
+            }
+        }
+        return
+    }
     StampRing(
         label = label,
         subLabel = subLabel,

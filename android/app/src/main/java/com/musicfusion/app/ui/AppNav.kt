@@ -2437,6 +2437,9 @@ private fun AppNavContent(
             onToggleDesktopLyric = toggleDesktopLyric,
             lyricCalibrationIcon =
                 navSettings.lyricCalibrationIcon,
+            onLyricCalibrationIconChange =
+                container.navSettingsStore
+                    ::setLyricCalibrationIcon,
             onPlayPreviousMv =
                 container.playerViewModel::playPreviousMv,
             onPlayNextMv = container.playerViewModel::playNextMv,
@@ -3093,6 +3096,12 @@ private fun AppNavContent(
                     chartStampPosition =
                         discoverSourceSettings
                             .chartStampPosition,
+                    chartLayoutMode =
+                        discoverSourceSettings
+                            .chartLayoutMode,
+                    mergedStampMode =
+                        discoverSourceSettings
+                            .mergedStampMode,
                     topicUploadedCoverPath =
                         discoverSourceSettings
                             .topicUploadedCoverPath,
@@ -3797,13 +3806,36 @@ private fun AppNavContent(
                                             "本地数据不变"
                                 }
                             },
-                            onRepairSyncRecords = { dedupeIds ->
+                            onRepairSyncRecords = {
+                                    dedupeIds,
+                                    removeLocalFavorites,
+                                    removeLocalDownloads,
+                                    removeServerFavorites,
+                                    removeServerDownloads ->
                                 scope.launch {
                                     libraryMessage =
                                         "正在按本地为准修复记录…"
                                     libraryMessage = container
                                         .syncManager
-                                        .repairSyncRecords(dedupeIds)
+                                        .repairSyncRecords(
+                                            dedupeIds,
+                                            removeLocalFavorites,
+                                            removeLocalDownloads,
+                                            removeServerFavorites,
+                                            removeServerDownloads)
+                                }
+                            },
+                            onRejectMatchQueueItems = { ids ->
+                                scope.launch {
+                                    var done = 0
+                                    ids.forEach { id ->
+                                        if (container.syncManager
+                                                .rejectMatchQueueItem(
+                                                    id)) done++
+                                    }
+                                    libraryMessage =
+                                        "已保留勾选 $done 条为" +
+                                            "不同歌曲，本地数据不变"
                                 }
                             },
                             onPauseAllDownloads = {
@@ -4438,9 +4470,6 @@ private fun AppNavContent(
                                 navSettings.capsuleBadgeVisible,
                             capsuleEnabled =
                                 navSettings.capsuleEnabled,
-                            lyricCalibrationIcon =
-                                navSettings
-                                    .lyricCalibrationIcon,
                             deviceConnection = deviceConnection,
                             pluginSubscription = pluginSubscription,
                             qualitySettings = qualitySettings,
@@ -5188,9 +5217,6 @@ private fun AppNavContent(
                         onCapsuleEnabledChange =
                             container.navSettingsStore
                                 ::setCapsuleEnabled,
-                        onLyricCalibrationIconChange =
-                            container.navSettingsStore
-                                ::setLyricCalibrationIcon,
                         onOpenMyLibrary = { current = Tab.LIBRARY },
                         onDeviceConnectionChange =
                             container.deviceConnectionSettingsStore::set,

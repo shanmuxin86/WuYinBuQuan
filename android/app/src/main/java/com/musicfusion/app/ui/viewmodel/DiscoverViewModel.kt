@@ -785,6 +785,23 @@ class DiscoverViewModel(
     private var detailPlugin: LoadedPlugin? = null
     private var detailPage: Int = 1
     private var detailGeneration: Int = 0
+
+    /**
+     * fix268 六专题预加载缓存：过滤去重后列表
+     * （tracks+歌手分组），后台预加载/打开完成
+     * 后写入；打开先显缓存即滑，后台刷新替换。
+     * 进程内缓存（插件/常用序变化时签名失效重拉）。
+     */
+    private data class TopicCacheEntry(
+        val tracks: List<MergedTrackUi>,
+        val artistGroups:
+            List<com.musicfusion.app.ui.TopicArtistGroupUi>,
+        val atMs: Long,
+    )
+    private val topicCache =
+        mutableMapOf<String, TopicCacheEntry>()
+    private var topicPreloadSignature: String? = null
+    private var topicPreloadJob: Job? = null
     /** fix106 详情歌曲缓存（来源|标题 -> 行），先显示再刷新。 */
     private val detailCache =
         mutableMapOf<String, List<MergedTrackUi>>()
@@ -1052,6 +1069,9 @@ st.chartCommonNames.indexOf(it.pluginName)
         // fix151 插件尚未恢复完（init 时名单为空）不先跑一轮
         // 空加载，恢复完成后 refreshSources 再进来判定缓存/刷新
         if (plugins.isEmpty() && !pluginManager.pluginsRestored) return
+        // fix268 六专题后台预加载（延迟低优先，
+        // 打开专题即滑；签名不变不重复拉）
+        preloadSixTopics()
         // fix151 缓存时效内且签名未变：直接套用，不重跑全部插件
         if (!forceRefresh && selected == null &&
             tryApplyDiskCache(plugins)) {
@@ -2076,6 +2096,175 @@ st.chartCommonNames.indexOf(it.pluginName)
     }
 
     /**
+     * fix268 专题列表构建（打开详情与后台预加载
+     * 共用同一管线）：交错合并→占位/冒充/营销/
+     * 歌单式标题过滤→歌手行清理+账号名过滤→
+     * 六专题去重合并→汽水降权限量→封面回填→
+     * 热门歌手分组（人物照优先、回落避综艺）。
+     * 缓存存过滤去重后列表，打开即滑。
+     */
+    private fun buildTopicTracks(
+        banner: com.musicfusion.app.ui.DiscoverBanner,
+        plugins: List<LoadedPlugin>,
+        byPlugin: Map<String,
+            List<Pair<LoadedPlugin, PluginTrack>>>,
+    ): Pair<List<MergedTrackUi>,
+        List<com.musicfusion.app.ui.TopicArtistGroupUi>> {
+            val logic = com.musicfusion.app.ui
+                .DiscoverBannerLogic
+            val interleaved = interleave(
+                plugins.mapNotNull {
+                    byPlugin[it.manifest.id]
+                })
+            var tracks = merge(interleaved)
+                // fix263 清专题词占位：歌手/专辑等
+                // 于专题标题或搜索词的是插件塞的
+                // 占位（如每日推荐第二行），清掉；
+                // 歌名即专题词且无歌手的是歌单条
+                // 目冒充歌曲，剔除
+                .filterNot { track ->
+                    logic.isTopicPlaceholder(
+                        track.title, banner.word,
+                        banner.searchKeyword) &&
+                        track.artists.all {
+                            logic.isTopicPlaceholder(
+                                it, banner.word,
+                                banner.searchKeyword)
+                        }
+                }
+                .map { track ->
+                    track.copy(
+                        artists = track.artists.filterNot {
+                            logic.isTopicPlaceholder(
+                                it, banner.word,
+                                banner.searchKeyword)
+                        },
+                        album = track.album?.takeUnless {
+                            logic.isTopicPlaceholder(
+                                it, banner.word,
+                                banner.searchKeyword)
+                        },
+                    )
+                }
+            // fix264 专题匹配过滤：热门/抖音/热门
+            // 歌手剔主题名冒充歌名，歌手名冒充先清
+            // 名、热门歌手清后无歌手整首剔；其余专题
+            // 不误杀（规则见 DiscoverBannerLogic）
+            tracks = tracks
+                .filterNot { track ->
+                    logic.isTopicTitleMismatch(
+                        track.title, banner.id,
+                        track.durationMs)
+                }
+                .map { track ->
+                    track.copy(
+                        artists = track.artists.filterNot {
+                            logic.isTopicArtistMismatch(
+                                it, banner.id)
+                        })
+                }
+                .filterNot { track ->
+                    banner.kind ==
+                        com.musicfusion.app.ui
+                            .DiscoverTopicKind.ARTISTS &&
+                        track.artists.isEmpty()
+                }
+            // fix267 六专题质量门+去重合并（搜索页
+            // 分条不动，NAS 自定义不生效）：营销
+            // 标题整首剔；歌手行只留姓名（剥·歌名/
+            // 专辑/时长尾巴）；清理后无歌手整首剔
+            // （《精卫》「30年前，50年后」真名保留）；
+            // 同歌名+歌手合并一首、来源挂 sources
+            // 供播放页换源。热门歌手同口径，歌手卡
+            // 优先宣传照、内列表封面保持
+            if (banner.id in logic.SIX_TOPIC_IDS) {
+                tracks = logic.demoteQishuiOnly(
+                    logic.dedupeTopicTracks(
+                    tracks
+                        .filterNot { track ->
+                            logic.isMarketingTopicTitle(
+                                track.title) ||
+                                // fix268 汽水歌单式
+                                // 标题整首剔
+                                logic
+                                    .isPlaylistStyleTopicTitle(
+                                        track.title)
+                        }
+                        .map { track ->
+                            track.copy(
+                                artists = track.artists
+                                    .map { artist ->
+                                        logic
+                                            .cleanTopicArtistName(
+                                                artist,
+                                                track.title,
+                                                track.album)
+                                    }
+                                    .filter {
+                                        it.isNotBlank() &&
+                                            // fix268
+                                            // 歌手账号名
+                                            // 过滤
+                                            !logic
+                                                .isAccountStyleArtist(
+                                                    it)
+                                    }
+                                    .distinct())
+                        }
+                        .filter { track ->
+                            track.artists.isNotEmpty()
+                        }))
+            }
+            // fix263 每首显自己封面：同曲任一来源
+            // 有封面即回填，真无封面才首字占位
+            tracks = logic.backfillCovers(
+                tracks,
+                titleOf = { it.title },
+                // fix266 传全部歌手拼接分词匹配
+                // （合作歌手拆名/合名格式互通）
+                artistOf = {
+                    it.artists.joinToString("/")
+                },
+                coverOf = { it.coverUrl },
+                withCover = { track, cover ->
+                    track.copy(coverUrl = cover)
+                },
+            )
+            val isArtists = banner.kind ==
+                com.musicfusion.app.ui
+                    .DiscoverTopicKind.ARTISTS
+            if (isArtists) {
+                tracks = logic.groupByArtist(tracks) {
+                    it.artists.firstOrNull().orEmpty()
+                }
+            }
+            // fix263 热门歌手两级：一级歌手列表
+            // （名+头像+首数），点歌手进二级热门歌
+            val artistGroups = if (isArtists) {
+                logic.artistGroups(
+                    tracks,
+                    artistOf = {
+                        it.artists.firstOrNull()
+                            .orEmpty()
+                    },
+                    // fix267 歌手卡优先宣传照，
+                    // 无则代表曲封面（现状回落）
+                    coverOf = {
+                        // fix268 人物照优先；
+                        // 回落代表曲封面避综艺
+                        // 节目图（全综艺则首字）
+                        it.artistCoverUrl
+                            ?: it.coverUrl?.takeUnless { _ ->
+                                logic.isVarietyCover(
+                                    it.album, it.title)
+                            }
+                    },
+                )
+            } else emptyList()
+        return tracks to artistGroups
+    }
+
+    /**
      * fix262 专题详情页：点 banner 进详情（封面+文案+
      * 歌曲列表），不进搜索结果。六模板与 NAS 自定义
      * 专题同结构：常用插件并发按专题关键词取歌渐进
@@ -2106,8 +2295,18 @@ st.chartCommonNames.indexOf(it.pluginName)
                                 .DiscoverTopicKind.ARTISTS)
                             "点歌手看其热门歌"
                         else null,
-                        tracks = emptyList(),
-                        loading = true, collectable = true,
+                        // fix268 预加载缓存命中先显
+                        // 过滤去重后列表（打开即滑），
+                        // 后台刷新完成再替换
+                        tracks = topicCache[banner.id]
+                            ?.tracks ?: emptyList(),
+                        artistGroups =
+                            topicCache[banner.id]
+                                ?.artistGroups
+                                ?: emptyList(),
+                        loading = topicCache[banner.id]
+                            == null,
+                        collectable = true,
                         // fix263 每日推荐卡第一行歌名、
                         // 第二行只歌手
                         // fix267 六专题歌手行只留姓名
@@ -2154,137 +2353,9 @@ st.chartCommonNames.indexOf(it.pluginName)
             var remaining = plugins.size
             fun publish() {
                 if (generation != detailGeneration) return
-                val logic = com.musicfusion.app.ui
-                    .DiscoverBannerLogic
-                val interleaved = interleave(
-                    plugins.mapNotNull {
-                        byPlugin[it.manifest.id]
-                    })
-                var tracks = merge(interleaved)
-                    // fix263 清专题词占位：歌手/专辑等
-                    // 于专题标题或搜索词的是插件塞的
-                    // 占位（如每日推荐第二行），清掉；
-                    // 歌名即专题词且无歌手的是歌单条
-                    // 目冒充歌曲，剔除
-                    .filterNot { track ->
-                        logic.isTopicPlaceholder(
-                            track.title, banner.word,
-                            banner.searchKeyword) &&
-                            track.artists.all {
-                                logic.isTopicPlaceholder(
-                                    it, banner.word,
-                                    banner.searchKeyword)
-                            }
-                    }
-                    .map { track ->
-                        track.copy(
-                            artists = track.artists.filterNot {
-                                logic.isTopicPlaceholder(
-                                    it, banner.word,
-                                    banner.searchKeyword)
-                            },
-                            album = track.album?.takeUnless {
-                                logic.isTopicPlaceholder(
-                                    it, banner.word,
-                                    banner.searchKeyword)
-                            },
-                        )
-                    }
-                // fix264 专题匹配过滤：热门/抖音/热门
-                // 歌手剔主题名冒充歌名，歌手名冒充先清
-                // 名、热门歌手清后无歌手整首剔；其余专题
-                // 不误杀（规则见 DiscoverBannerLogic）
-                tracks = tracks
-                    .filterNot { track ->
-                        logic.isTopicTitleMismatch(
-                            track.title, banner.id,
-                            track.durationMs)
-                    }
-                    .map { track ->
-                        track.copy(
-                            artists = track.artists.filterNot {
-                                logic.isTopicArtistMismatch(
-                                    it, banner.id)
-                            })
-                    }
-                    .filterNot { track ->
-                        banner.kind ==
-                            com.musicfusion.app.ui
-                                .DiscoverTopicKind.ARTISTS &&
-                            track.artists.isEmpty()
-                    }
-                // fix267 六专题质量门+去重合并（搜索页
-                // 分条不动，NAS 自定义不生效）：营销
-                // 标题整首剔；歌手行只留姓名（剥·歌名/
-                // 专辑/时长尾巴）；清理后无歌手整首剔
-                // （《精卫》「30年前，50年后」真名保留）；
-                // 同歌名+歌手合并一首、来源挂 sources
-                // 供播放页换源。热门歌手同口径，歌手卡
-                // 优先宣传照、内列表封面保持
-                if (banner.id in logic.SIX_TOPIC_IDS) {
-                    tracks = logic.dedupeTopicTracks(
-                        tracks
-                            .filterNot { track ->
-                                logic.isMarketingTopicTitle(
-                                    track.title)
-                            }
-                            .map { track ->
-                                track.copy(
-                                    artists = track.artists
-                                        .map { artist ->
-                                            logic
-                                                .cleanTopicArtistName(
-                                                    artist,
-                                                    track.title,
-                                                    track.album)
-                                        }
-                                        .filter {
-                                            it.isNotBlank() }
-                                        .distinct())
-                            }
-                            .filter { track ->
-                                track.artists.isNotEmpty()
-                            })
-                }
-                // fix263 每首显自己封面：同曲任一来源
-                // 有封面即回填，真无封面才首字占位
-                tracks = logic.backfillCovers(
-                    tracks,
-                    titleOf = { it.title },
-                    // fix266 传全部歌手拼接分词匹配
-                    // （合作歌手拆名/合名格式互通）
-                    artistOf = {
-                        it.artists.joinToString("/")
-                    },
-                    coverOf = { it.coverUrl },
-                    withCover = { track, cover ->
-                        track.copy(coverUrl = cover)
-                    },
-                )
-                val isArtists = banner.kind ==
-                    com.musicfusion.app.ui
-                        .DiscoverTopicKind.ARTISTS
-                if (isArtists) {
-                    tracks = logic.groupByArtist(tracks) {
-                        it.artists.firstOrNull().orEmpty()
-                    }
-                }
-                // fix263 热门歌手两级：一级歌手列表
-                // （名+头像+首数），点歌手进二级热门歌
-                val artistGroups = if (isArtists) {
-                    logic.artistGroups(
-                        tracks,
-                        artistOf = {
-                            it.artists.firstOrNull()
-                                .orEmpty()
-                        },
-                        // fix267 歌手卡优先宣传照，
-                        // 无则代表曲封面（现状回落）
-                        coverOf = {
-                            it.artistCoverUrl ?: it.coverUrl
-                        },
-                    )
-                } else emptyList()
+                val (tracks, artistGroups) =
+                    buildTopicTracks(
+                        banner, plugins, byPlugin)
                 val done = remaining == 0
                 // fix264 缓存首曲封面供横幅「第一首歌
                 // 封面」来源；审查建议3 只在全部到齐
@@ -2299,6 +2370,16 @@ st.chartCommonNames.indexOf(it.pluginName)
                     rememberTopicCoverPool(
                         banner.id,
                         tracks.mapNotNull { it.coverUrl })
+                    // fix268 六专题完成写预加载缓存
+                    if (banner.id in com.musicfusion
+                            .app.ui.DiscoverBannerLogic
+                            .SIX_TOPIC_IDS &&
+                        tracks.isNotEmpty()) {
+                        topicCache[banner.id] =
+                            TopicCacheEntry(
+                                tracks, artistGroups,
+                                System.currentTimeMillis())
+                    }
                 }
                 _state.update { state ->
                     val d = state.detail ?: return@update state
@@ -2346,6 +2427,181 @@ st.chartCommonNames.indexOf(it.pluginName)
             }
             // fix265 缺封面卡异步兜底（不阻塞列表上屏）
             backfillTopicCoversAsync(generation, banner, plugins)
+            // fix268 热门歌手人物照：歌手类型搜索
+            // 跨插件补人物照覆盖代表曲封面
+            if (banner.kind ==
+                com.musicfusion.app.ui
+                    .DiscoverTopicKind.ARTISTS) {
+                fetchArtistPhotos(generation, banner, plugins)
+            }
+        }
+    }
+
+    /**
+     * fix268 热门歌手人物照：对一级歌手列表逐名
+     * 走歌手类型搜索（searchArtists，跨常用插件
+     * 并行、名归一全等才采纳），人物照覆盖代表
+     * 曲封面（跨歌优先）；取不到保留回落（避综艺
+     * 代表曲/首字）。结果同步回预加载缓存。
+     */
+    private suspend fun fetchArtistPhotos(
+        generation: Int,
+        banner: com.musicfusion.app.ui.DiscoverBanner,
+        plugins: List<LoadedPlugin>,
+    ) {
+        val logic = com.musicfusion.app.ui
+            .DiscoverBannerLogic
+        val groups = _state.value.detail
+            ?.takeIf { it.topicId == banner.id }
+            ?.artistGroups.orEmpty()
+        if (groups.isEmpty() || plugins.isEmpty()) return
+        val gate = Semaphore(3)
+        val photos = mutableMapOf<String, String>()
+        coroutineScope {
+            groups.take(24).map { group ->
+                async {
+                    gate.withPermit {
+                        if (generation !=
+                            detailGeneration) {
+                            return@withPermit
+                        }
+                        val hit = coroutineScope {
+                            plugins.take(6).map { plugin ->
+                                async {
+                                    withTimeoutOrNull(
+                                        10_000) {
+                                        runCatching {
+                                            plugin
+                                                .searchArtists(
+                                                    group.name)
+                                        }.getOrNull()
+                                    }.orEmpty()
+                                        .firstOrNull { artist ->
+                                            !artist
+                                                .avatarUrl
+                                                .isNullOrBlank() &&
+                                                logic
+                                                    .coverNormText(
+                                                        artist.name) ==
+                                                logic
+                                                    .coverNormText(
+                                                        group.name)
+                                        }?.avatarUrl
+                                }
+                            }.awaitAll()
+                                .firstOrNull {
+                                    !it.isNullOrBlank()
+                                }
+                        }
+                        if (!hit.isNullOrBlank()) {
+                            synchronized(photos) {
+                                photos[group.name] = hit
+                            }
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        if (photos.isEmpty() ||
+            generation != detailGeneration) return
+        _state.update { state ->
+            val d = state.detail ?: return@update state
+            if (d.topicId != banner.id) {
+                return@update state
+            }
+            val nextGroups = d.artistGroups.map { group ->
+                photos[group.name]?.let { photo ->
+                    group.copy(coverUrl = photo)
+                } ?: group
+            }
+            topicCache[banner.id]?.let { entry ->
+                topicCache[banner.id] = entry.copy(
+                    artistGroups = nextGroups)
+            }
+            state.copy(
+                detail = d.copy(
+                    artistGroups = nextGroups))
+        }
+    }
+
+    /**
+     * fix268 六专题后台预加载：发现页在线段启动
+     * 后延迟低优先逐专题拉取（同打开管线过滤
+     * 去重后入缓存），打开即滑不等；签名（插件
+     * 名单+常用序）变化才重拉，详情打开中不抢
+     * （同专题打开完成已写缓存则跳过）。
+     */
+    fun preloadSixTopics() {
+        if (!pluginManager.pluginsRestored) return
+        val searchable = pluginManager.searchPlugins()
+        if (searchable.isEmpty()) return
+        val order = sectionOrdered(
+            com.musicfusion.app.settings
+                .DiscoverSection.SEARCH, searchable)
+        val plugins = searchable
+            .sortedBy { order.indexOf(it.manifest.name) }
+            .take(8)
+        val signature = plugins.joinToString(",") {
+            it.manifest.id
+        } + "|" + order.joinToString(",")
+        if (signature == topicPreloadSignature &&
+            topicPreloadJob?.isActive == true) return
+        if (signature != topicPreloadSignature) {
+            topicCache.clear()
+            topicPreloadSignature = signature
+        }
+        topicPreloadJob?.cancel()
+        topicPreloadJob = viewModelScope.launch {
+            // 让发现首屏/播放先行，预加载低优先
+            kotlinx.coroutines.delay(3_000)
+            for (banner in com.musicfusion.app.ui
+                .DiscoverBannerLogic.DEFAULT_BANNERS) {
+                if (topicCache.containsKey(banner.id)) {
+                    continue
+                }
+                val byPlugin = mutableMapOf<String,
+                    List<Pair<LoadedPlugin,
+                        PluginTrack>>>()
+                val gate = Semaphore(3)
+                coroutineScope {
+                    plugins.map { plugin ->
+                        async {
+                            gate.withPermit {
+                                val page =
+                                    withTimeoutOrNull(
+                                        15_000) {
+                                        runCatching {
+                                            plugin.search(
+                                                banner
+                                                    .searchKeyword)
+                                        }.getOrNull()
+                                    }
+                                byPlugin[plugin
+                                    .manifest.id] =
+                                    page?.tracks.orEmpty()
+                                        .map { plugin to it }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val (tracks, groups) =
+                    buildTopicTracks(
+                        banner, plugins, byPlugin)
+                if (tracks.isNotEmpty()) {
+                    topicCache[banner.id] =
+                        TopicCacheEntry(
+                            tracks, groups,
+                            System.currentTimeMillis())
+                    rememberTopicFirstCover(
+                        banner.id,
+                        tracks.firstOrNull {
+                            !it.coverUrl.isNullOrBlank()
+                        }?.coverUrl)
+                    rememberTopicCoverPool(
+                        banner.id,
+                        tracks.mapNotNull { it.coverUrl })
+                }
+            }
         }
     }
 
@@ -2451,7 +2707,14 @@ st.chartCommonNames.indexOf(it.pluginName)
                                 .orEmpty()
                         },
                         coverOf = {
-                            it.artistCoverUrl ?: it.coverUrl
+                            // fix268 人物照优先；
+                            // 回落代表曲封面避综艺
+                            // 节目图（全综艺则首字）
+                            it.artistCoverUrl
+                                ?: it.coverUrl?.takeUnless { _ ->
+                                    logic.isVarietyCover(
+                                        it.album, it.title)
+                                }
                         },
                     )
                 }

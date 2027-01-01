@@ -49,7 +49,10 @@ data class SyncRepairReport(
             favoriteExtraOnServer.isNotEmpty() ||
             downloadMissingOnServer.isNotEmpty() ||
             downloadTaskMissingOnServer.isNotEmpty() ||
-            downloadExtraOnServer.isNotEmpty()
+            downloadExtraOnServer.isNotEmpty() ||
+            // fix268 重复收藏也算不一致（旧口径不计，
+            // 没勾选去重只修下载后仍不一致却报一致）
+            duplicateFavorites.isNotEmpty()
 
     /** 差异签名：同一差异只自动弹一次确认。 */
     val signature: String
@@ -129,6 +132,20 @@ object SyncRepairLogic {
         missingFavoriteIds.filter {
             it in localFavoriteIds && it !in dedupeIds
         }.toSet()
+
+    /**
+     * fix268 修复后仍不一致条数：五类差异+重复
+     * 收藏组（未勾选去重的组仍不一致，须明示
+     * 不能报已一致）。
+     */
+    fun remainingInconsistent(
+        report: SyncRepairReport,
+    ): Int = report.favoriteMissingOnServer.size +
+        report.favoriteExtraOnServer.size +
+        report.downloadMissingOnServer.size +
+        report.downloadTaskMissingOnServer.size +
+        report.downloadExtraOnServer.size +
+        report.duplicateFavorites.size
 
     /** 重复收藏成员区分文案：来源/时长/收藏时刻。 */
     fun memberDetailText(item: SyncDiffItem): String {

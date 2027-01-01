@@ -42,8 +42,8 @@ check("MV预览开关+持久化", mine.includes('"MV预览"') &&
 check("发现页 MV推荐受开关控制", discover.includes("mvPreviewEnabled &&"));
 check("搜索来源编辑保留", mine.includes("DiscoverSourceEditor("));
 // fix258 主题成套+播放页外观合并
-check("主题/播放页外观保留", mine.includes("RecommendedThemes(") &&
-  mine.includes("PlayerAppearanceEditor("));
+check("主题保留/外观卡删 fix268", mine.includes("RecommendedThemes(") &&
+  !mine.includes('"播放页外观", expandAppearanceCard'));
 check("插件/备份/NAS/存储/播放设置保留", mine.includes("onImportPluginFile") &&
   mine.includes("onExportPluginBackup") && mine.includes('"NAS服务器"') &&
   mine.includes('"存储管理"') && mine.includes("DataSaverChips(") &&

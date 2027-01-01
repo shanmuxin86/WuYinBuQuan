@@ -468,6 +468,52 @@ class MusicFreeAdapter(
         return SearchPage(tracks, page, hasMore = !root.optBoolean("isEnd", true))
     }
 
+    /**
+     * fix268 歌手类型搜索（MusicFree search 第三参
+     * type="artist"）：解析歌手名+头像别名字段
+     * （name/artist/singer + avatar/picUrl/img1v1Url/
+     * cover/artwork 等，含嵌套 artist 对象）；插件
+     * 不支持该类型抛错/返回空由宿主回落。
+     */
+    override suspend fun searchArtists(
+        keyword: String,
+    ): List<com.musicfusion.app.plugin.PluginArtist> {
+        if (PluginCapability.SEARCH !in
+            manifest.capabilities) return emptyList()
+        val kw = JSONObject.quote(keyword)
+        val json = runtime.evalJson(
+            "return await globalThis.__mfPlugin" +
+                ".search($kw, 1, \"artist\");",
+            timeoutMs = 12_000,
+            priority = EvalPriority.USER,
+        )
+        if (json == "null") return emptyList()
+        val root = JSONObject(json)
+        val data = root.optJSONArray("data")
+            ?: JSONArray()
+        return (0 until data.length()).mapNotNull { i ->
+            val obj = data.optJSONObject(i)
+                ?: return@mapNotNull null
+            val name = listOf(
+                "name", "artist", "singer",
+                "artistName", "title",
+            ).firstNotNullOfOrNull {
+                obj.optStringOrNull(it)
+            } ?: return@mapNotNull null
+            val avatar = listOf(
+                "avatar", "picUrl", "img1v1Url",
+                "cover", "artwork", "img", "image",
+                "pic", "headImg", "portrait",
+            ).firstNotNullOfOrNull {
+                obj.optStringOrNull(it)
+            } ?: obj.artistCoverUrlOrNull()
+            com.musicfusion.app.plugin.PluginArtist(
+                name = name,
+                avatarUrl = normalizeCoverUrl(avatar),
+            )
+        }
+    }
+
     override suspend fun playUrl(
         track: PluginTrack,
         quality: QualityTier,

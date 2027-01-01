@@ -92,6 +92,11 @@ fun CollectionDetailScreen(
             .CUSTOM_ART,
     /** fix267 专题上传封面本地路径。 */
     topicUploadedCoverPath: String = "",
+    /** fix268 合并卡印戳拆分逐行（默认合并）。 */
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
 ) {
     val tokens = LocalMusicFusionTokens.current
     // fix263 热门歌手两级：先列歌手，点歌手进其
@@ -197,7 +202,7 @@ fun CollectionDetailScreen(
                         Arrangement.spacedBy(tokens.itemSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // fix264 专题详情封面三选：自制固定图
+                    // fix264 专题详情封面三选：专题固定图
                     // （默认，不借首曲）/第一首歌封面首见
                     // 锁定不变/随机动态（fix265 每次打开
                     // 从列表随机同步一首歌封面，避开上次
@@ -532,6 +537,7 @@ fun CollectionDetailScreen(
                     DetailTrackRow(
                         rank = rankIndex + 1,
                         track = track,
+                        mergedStampMode = mergedStampMode,
                         isFavorite =
                             track.isFavoriteIn(favoriteIds),
                         serverConnected = serverConnected,
@@ -580,6 +586,10 @@ fun CollectionDetailScreen(
 private fun DetailTrackRow(
     rank: Int,
     track: MergedTrackUi,
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     isFavorite: Boolean = false,
     /** fix263 每日推荐第二行只显歌手。 */
     artistOnlySubtitle: Boolean = false,
@@ -615,6 +625,9 @@ private fun DetailTrackRow(
                     .joinToString("·"),
                 subLabel = track.sources
                     .firstNotNullOfOrNull { it.bestQuality },
+                splitMerged = mergedStampMode ==
+                    com.musicfusion.app.settings
+                        .MergedStampMode.SPLIT,
             )
         Column {
         Row(
@@ -638,7 +651,14 @@ private fun DetailTrackRow(
                 modifier = Modifier.weight(1f)
                     .padding(start = tokens.itemSpacing)
                     // fix101 标题截断避让右上角印戳（⋮ 按钮宽一并预留）
-                    .padding(end = sourceStampReserve(
+                    .padding(end = if (mergedStampMode ==
+                        com.musicfusion.app.settings
+                            .MergedStampMode.SPLIT)
+                        sourceStampReserveSplit(
+                            track.sources.map { it.label }
+                                .distinct()
+                                .joinToString("·"))
+                    else sourceStampReserve(
                         track.sources.map { it.label }.distinct()
                             .joinToString("·"))),
             ) {

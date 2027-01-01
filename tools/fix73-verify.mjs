@@ -18,7 +18,7 @@ ok((player.match(/PlayerVisualizerOverlay\(/g)||[]).length>=3,"viz strip detail+
 ok(player.indexOf("PlayerVisualizerOverlay(")<player.indexOf("PlayerControls(\n            state"),"viz above controls");
 ok(!player.includes("舞台页封面下方频谱条"),"old viz position gone");
 ok(!player.includes("ControlBarStyle"),"fix74 no control bar skin");
-ok(mine.includes("PlayerAppearanceEditor(")&&mine.includes("播放页外观"),"settings editor fix258");
+ok(mine.includes("打开可视化窗口")&&!mine.includes("\"播放页外观\", expandAppearanceCard"),"appearance card deleted fix268");
 ok(nav.includes("applyThemeBundle"),"nav wiring fix258");
 ok(/0\.[2-9]\./.test(gradle),"version >=0.2");
 console.log(`fix73 verify ${n} checks ok`);

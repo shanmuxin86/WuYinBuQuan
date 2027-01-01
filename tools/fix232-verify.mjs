@@ -14,8 +14,8 @@ ok(pq.includes('fix232 带预算受限标记')&&pq.includes('shared.budgetLimite
 ok(pq.includes('全预算重试一次再判主源失败'),'foreground full-budget retry');
 ok(pq.includes('catch (e: kotlinx.coroutines.CancellationException) {\n                throw e'),'cancellation propagates');
 ok(t.includes('fastSuccessDoesNotClassifyPerTierNull')&&t.includes('internalChainBehaviorSurvivesFastSuccess'),'unit tests');
-ok(b.includes('?: "0.5.87"')&&b.includes('?: 587000'),'version');
-ok(s.includes('"0.5.87"')&&s.includes('"fix267"'),'server version');
+ok(b.includes('?: "0.5.88"')&&b.includes('?: 588000'),'version');
+ok(s.includes('"0.5.88"')&&s.includes('"fix268"'),'server version');
 
 const vh=r('android/app/src/main/java/com/musicfusion/app/ui/VisualizerHost.kt');
 const va=r('android/app/src/main/java/com/musicfusion/app/player/VisualizerAudioSource.kt');
@@ -29,7 +29,7 @@ const pe=r('android/app/src/main/java/com/musicfusion/app/plugin/PluginEngine.kt
 ok(pe.includes('hasCharts')&&pe.includes('hasPlaylists'),'capability flags charts/playlists');
 ok(vm.includes('三处下拉列全部有效子分类'),'dropdowns capability based');
 ok(vm.includes('hasMvRecommend')&&vm.includes('hasMvUrl'),'mv dropdown not data-only');
-ok(sp.includes('DEFAULT_CHART_KEYS = listOf("汽水", "网易云", "QQ", "酷狗")'),'chart default four');
+ok(sp.includes('listOf("网易云", "酷狗", "QQ", "汽水")'),'chart default four');
 ok(vm.includes('卡片数=勾选常用')&&vm.includes('val favCount = favSources.size'),'chart cards no cap no backfill');
 
 const pvm=r('android/app/src/main/java/com/musicfusion/app/ui/viewmodel/PlayerViewModel.kt');

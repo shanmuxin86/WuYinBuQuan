@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
-ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix264');
+ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.88');
+ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server fix264');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -26,7 +26,7 @@ const priorityTest = r('android/app/src/test/java/com/musicfusion/app/settings/S
 
 // 1 专题封面自定义：三选+横幅来源/展示+自制图六母题+持久化
 ok(dss.includes('enum class TopicDetailCoverMode') &&
-  dss.includes('CUSTOM_ART("自制固定图")') &&
+  dss.includes('CUSTOM_ART("专题固定图")') &&
   dss.includes('enum class TopicBannerCoverSource') &&
   dss.includes('enum class TopicBannerCoverDisplay') &&
   dss.includes('KEY_TOPIC_DETAIL_COVER') &&

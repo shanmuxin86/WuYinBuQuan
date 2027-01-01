@@ -118,4 +118,19 @@ class SyncRepairLogicTest {
             .first().reason.contains("《天地龙鳞》"))
         assertTrue(report.inconsistent)
     }
+
+    @Test
+    fun `重复收藏计入不一致与剩余条数`() {
+        // fix268 没勾选去重只修下载仍不一致：
+        // 重复组计入 inconsistent 与 remaining
+        val report = SyncRepairReport(
+            duplicateFavorites = listOf(
+                DuplicateFavoriteGroup(
+                    title = "晴天",
+                    artists = listOf("周杰伦"),
+                    recordingIds = listOf("a", "b"))))
+        assertTrue(report.inconsistent)
+        assertEquals(1, SyncRepairLogic
+            .remainingInconsistent(report))
+    }
 }

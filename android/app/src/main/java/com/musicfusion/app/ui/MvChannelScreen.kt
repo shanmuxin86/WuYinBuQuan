@@ -147,6 +147,92 @@ data class MvChannelUiState(
         } ?: nasRecordings
 }
 
+/**
+ * fix268 MV 底部页深化纯逻辑：推荐合成卡（同
+ * 歌名+歌手多平台合并一卡、来源全列）、分类
+ * 过滤、榜单（播放量降序，无播放量不冒充）。
+ * 只做页内组织，不动模式切换/返回路线。
+ */
+data class MvMergedCardUi(
+    val primary: MvCandidateUi,
+    val sources: List<MvCandidateUi>,
+) {
+    val platformNames: List<String>
+        get() = sources.map { it.pluginName }
+            .distinct()
+}
+
+object MvChannelLogic {
+    val CATEGORIES = listOf(
+        "全部", "华语", "欧美", "日韩", "现场", "官方")
+
+    private fun norm(value: String): String =
+        value.lowercase()
+            .replace(Regex("[\\s\\p{Punct}·・]+"), "")
+
+    /** 同歌名+主歌手合并，首现为默认播放源。 */
+    fun mergeRecommended(
+        candidates: List<MvCandidateUi>,
+    ): List<MvMergedCardUi> {
+        val groups = LinkedHashMap<String,
+            MutableList<MvCandidateUi>>()
+        for (candidate in candidates) {
+            val key = norm(candidate.title) + "|" +
+                norm(candidate.artists.firstOrNull()
+                    .orEmpty())
+            if (norm(candidate.title).isEmpty()) {
+                groups[candidate.key] =
+                    mutableListOf(candidate)
+            } else {
+                groups.getOrPut(key) {
+                    mutableListOf()
+                } += candidate
+            }
+        }
+        return groups.values.map { sources ->
+            MvMergedCardUi(sources.first(), sources)
+        }
+    }
+
+    /** 分类按标题/歌手关键词粗分（明示为筛选）。 */
+    fun inCategory(
+        candidate: MvCandidateUi, category: String,
+    ): Boolean {
+        if (category == "全部") return true
+        val text = candidate.title + " " +
+            candidate.artistText
+        return when (category) {
+            "现场" -> listOf(
+                "live", "现场", "演唱会", "音乐节")
+                .any { it in text.lowercase() }
+            "官方" -> listOf(
+                "official", "官方", "mv版", "完整版")
+                .any { it in text.lowercase() }
+            "欧美" -> text.any {
+                it in 'a'..'z' || it in 'A'..'Z'
+            } && text.none {
+                it in '\u4e00'..'\u9fff'
+            }
+            "日韩" -> text.any {
+                it in '\u3040'..'\u30ff' ||
+                    it in '\uac00'..'\ud7af'
+            }
+            "华语" -> text.any {
+                it in '\u4e00'..'\u9fff'
+            } && !inCategory(candidate, "日韩")
+            else -> true
+        }
+    }
+
+    /** 榜单：有播放量者降序前 N，无数据不编榜。 */
+    fun chartTop(
+        candidates: List<MvCandidateUi>, limit: Int = 10,
+    ): List<MvCandidateUi> = candidates
+        .filter { (it.playCount ?: 0L) > 0L }
+        .sortedByDescending { it.playCount }
+        .take(limit)
+}
+
 @Composable
 fun MvChannelScreen(
     state: MvChannelUiState,
@@ -165,6 +251,8 @@ fun MvChannelScreen(
     onPlayLocal: (LocalMvUi) -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
+    // fix268 MV 分类筛选（页内状态，不动模式/返回）
+    var mvCategory by remember { mutableStateOf("全部") }
 
     Column(modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding)) {
         // 六页统一页眉（fix37）：问候+NAS三态+标题+搜MV；
@@ -245,21 +333,138 @@ fun MvChannelScreen(
                 }
             }
 
-            // ---- MV推荐（fix141 原型区块，进页自动加载） ----
+            // ---- MV推荐合成卡（fix141 区块，fix268
+            // 同歌多平台合并一卡+分类筛选+榜单） ----
             if (state.recommended.isNotEmpty()) {
-                item { SectionTitle("MV推荐（${state.recommended.size}）") }
-                items(state.recommended, key = { "rec:" + it.key }) { candidate ->
-                    MvCandidateCard(
-                        candidate,
-                        serverConnected = state.serverConnected,
-                        downloading = candidate.key in state.downloadingKeys,
-                        onPlay = { onPlayCandidate(candidate, state.recommended) },
-                        onDownloadLocal = { onDownloadLocal(candidate) },
-                        onDownloadNas = { onDownloadNas(candidate) },
+                val mergedAll = MvChannelLogic
+                    .mergeRecommended(state.recommended)
+                val mergedVisible = mergedAll.filter {
+                    MvChannelLogic.inCategory(
+                        it.primary, mvCategory)
+                }
+                item {
+                    SectionTitle(
+                        "MV推荐（${mergedAll.size} 支 · " +
+                            "${state.recommended.size} 个来源）")
+                }
+                item {
+                    LazyRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                    ) {
+                        items(
+                            MvChannelLogic.CATEGORIES,
+                            key = { it }) { category ->
+                            FilterChip(
+                                selected =
+                                    mvCategory == category,
+                                onClick = {
+                                    mvCategory = category
+                                },
+                                label = {
+                                    Text(
+                                        category,
+                                        fontSize =
+                                            tokens.bodySize)
+                                },
+                            )
+                        }
+                    }
+                }
+                if (mergedVisible.isEmpty()) {
+                    item {
+                        Text(
+                            "「$mvCategory」分类暂无推荐，" +
+                                "切回全部看看。",
+                            fontSize = tokens.bodySize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                }
+                items(
+                    mergedVisible,
+                    key = { "rec:" + it.primary.key },
+                ) { merged ->
+                    MvMergedCard(
+                        merged = merged,
+                        serverConnected =
+                            state.serverConnected,
+                        downloadingKeys =
+                            state.downloadingKeys,
+                        onPlaySource = { source ->
+                            onPlayCandidate(
+                                source, merged.sources)
+                        },
+                        onDownloadLocal = onDownloadLocal,
+                        onDownloadNas = onDownloadNas,
                     )
+                }
+                // fix268 MV 榜单：播放量降序（插件
+                // 给了播放量才上榜，无数据整段隐藏）
+                val chart = MvChannelLogic.chartTop(
+                    state.recommended)
+                if (chart.isNotEmpty()) {
+                    item { SectionTitle("MV榜单（播放量）") }
+                    items(
+                        chart.withIndex().toList(),
+                        key = { "chart:" + it.value.key },
+                    ) { (index, candidate) ->
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(
+                                    tokens.chipSpacing),
+                        ) {
+                            Text(
+                                "${index + 1}",
+                                fontSize =
+                                    tokens.sectionTitleSize,
+                                fontWeight = FontWeight.Bold,
+                                color = if (index < 3)
+                                    tokens.primary
+                                else tokens.onSurfaceMuted,
+                            )
+                            Box(
+                                modifier =
+                                    Modifier.weight(1f)) {
+                                MvCandidateCard(
+                                    candidate,
+                                    serverConnected =
+                                        state
+                                            .serverConnected,
+                                    downloading =
+                                        candidate.key in
+                                            state
+                                                .downloadingKeys,
+                                    onPlay = {
+                                        onPlayCandidate(
+                                            candidate, chart)
+                                    },
+                                    onDownloadLocal = {
+                                        onDownloadLocal(
+                                            candidate)
+                                    },
+                                    onDownloadNas = {
+                                        onDownloadNas(
+                                            candidate)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             } else if (state.recommendedLoading) {
                 item { LoadingRow("正在加载各平台 MV推荐…") }
+            }
+            // fix268 继续看：本机已下载+NAS 已入库
+            // （无观看进度数据，明示为已入库续看）
+            if (visibleLocalMvs.isNotEmpty() ||
+                visibleNasMvs.isNotEmpty()) {
+                item {
+                    SectionTitle("继续看（本机/NAS已入库）")
+                }
             }
             // ---- 歌手 MV ----
             if (state.artists.isNotEmpty()) {
@@ -514,6 +719,72 @@ private fun MvCandidateCard(
                             },
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * fix268 MV 推荐合成卡：同歌多平台合并一卡，
+ * 主卡播首选来源，下方来源行列全部平台印戳名，
+ * 点平台名播该来源（队列=本卡全部来源）。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MvMergedCard(
+    merged: MvMergedCardUi,
+    serverConnected: Boolean,
+    downloadingKeys: Set<String>,
+    onPlaySource: (MvCandidateUi) -> Unit,
+    onDownloadLocal: (MvCandidateUi) -> Unit,
+    onDownloadNas: (MvCandidateUi) -> Unit,
+) {
+    val tokens = LocalMusicFusionTokens.current
+    Column(
+        verticalArrangement =
+            Arrangement.spacedBy(tokens.chipSpacing),
+    ) {
+        MvCandidateCard(
+            merged.primary,
+            serverConnected = serverConnected,
+            downloading =
+                merged.primary.key in downloadingKeys,
+            onPlay = { onPlaySource(merged.primary) },
+            onDownloadLocal = {
+                onDownloadLocal(merged.primary)
+            },
+            onDownloadNas = {
+                onDownloadNas(merged.primary)
+            },
+        )
+        if (merged.sources.size > 1) {
+            FlowRow(
+                horizontalArrangement =
+                    Arrangement.spacedBy(tokens.chipSpacing),
+                verticalArrangement =
+                    Arrangement.spacedBy(tokens.chipSpacing),
+                modifier = Modifier.padding(
+                    horizontal = tokens.cardPadding),
+            ) {
+                Text(
+                    "${merged.sources.size} 个平台来源：",
+                    fontSize = tokens.captionSize,
+                    color = tokens.onSurfaceMuted,
+                )
+                merged.sources.forEach { source ->
+                    FilterChip(
+                        selected =
+                            source.key == merged.primary.key,
+                        onClick = { onPlaySource(source) },
+                        label = {
+                            Text(
+                                if (source.isNas) "NAS曲库"
+                                else source.pluginName,
+                                fontSize = tokens.captionSize,
+                            )
+                        },
+                    )
                 }
             }
         }

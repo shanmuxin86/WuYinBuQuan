@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
-ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix261');
+ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.88');
+ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),

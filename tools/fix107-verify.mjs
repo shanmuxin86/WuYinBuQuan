@@ -15,7 +15,7 @@ let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.5.87"') && gradle.includes("?: 587000"),
+ok(gradle.includes('?: "0.5.88"') && gradle.includes("?: 588000"),
   "version 0.5.6/548000");
 
 const priority = read(base + "settings/SearchPriority.kt");
@@ -25,7 +25,7 @@ ok(priority.includes(
   "默认六平台用户指定顺序");
 ok(!priority.split("object ChartPriority")[1].includes('"B站"'),
   "榜单默认无 B站（与搜索常用区分）");
-ok(priority.includes('DEFAULT_CHART_KEYS = listOf("汽水", "网易云", "QQ", "酷狗")'), "fix232榜单默认4卡");
+ok(priority.includes('listOf("网易云", "酷狗", "QQ", "汽水")'), "fix232榜单默认4卡");
 ok(priority.includes('"网易云", "酷狗", "QQ", "汽水"'),
   "fix106 搜索常用默认序未被混改");
 

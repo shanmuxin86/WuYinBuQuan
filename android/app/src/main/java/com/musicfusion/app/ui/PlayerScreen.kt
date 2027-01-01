@@ -361,6 +361,10 @@ fun PlayerScreen(
             .LyricCalibrationIconStyle =
         com.musicfusion.app.settings
             .LyricCalibrationIconStyle.B,
+    /** fix268 校准图标选项在详情独立设置（校准面板）。 */
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     /** fix247 MV 队列上一支/下一支。 */
     onPlayPreviousMv: () -> Unit = {},
     onPlayNextMv: () -> Unit = {},
@@ -510,6 +514,8 @@ fun PlayerScreen(
                     onToggleDesktopLyric = onToggleDesktopLyric,
                     lyricCalibrationIcon =
                         lyricCalibrationIcon,
+                    onLyricCalibrationIconChange =
+                        onLyricCalibrationIconChange,
                     onPlayPreviousMv = onPlayPreviousMv,
                     onPlayNextMv = onPlayNextMv,
                     sleepTimerRemainingMinutes =
@@ -597,6 +603,8 @@ fun PlayerScreen(
                     onLyricOffsetSave = onLyricOffsetSave,
                     lyricCalibrationIcon =
                         lyricCalibrationIcon,
+                    onLyricCalibrationIconChange =
+                        onLyricCalibrationIconChange,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
                     playbackSpeed = playbackSpeed,
@@ -1192,8 +1200,10 @@ private fun PlayerTitleBlock(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // fix267 右侧邀请+分享双图标，左侧等宽占位保歌名居中
-        Spacer(Modifier.size(96.dp))
+        // fix268 邀请左端、分享右端分两端（删 96dp
+        // 占位，歌名歌手间距恢复；两端同为 48dp 等宽
+        // 等高，歌名仍居中、长歌名中间省略不挤压）
+        InviteTogetherButton(watch = false, tint = muted)
         Text(
             state.title,
             fontSize = titleSize, lineHeight = titleSize,
@@ -1204,8 +1214,6 @@ private fun PlayerTitleBlock(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        // fix267 邀请一起听纯图标（分享旁，点按3秒提示）
-        InviteTogetherButton(watch = false, tint = muted)
         val shareContext = LocalContext.current
         IconButton(
             onClick = {
@@ -1575,6 +1583,10 @@ private fun FullscreenLyricPlayer(
                 ) {
                     LyricOffsetPanel(
                         state, tokens,
+                        lyricCalibrationIcon =
+                            lyricCalibrationIcon,
+                        onLyricCalibrationIconChange =
+                            onLyricCalibrationIconChange,
                         onAdjust = onLyricOffsetAdjust,
                         onReset = onLyricOffsetReset,
                         onSave = onLyricOffsetSave,
@@ -1671,6 +1683,14 @@ private fun FullscreenLyricPlayer(
 private fun LyricOffsetPanel(
     state: PlayerUiState,
     tokens: MusicFusionTokens,
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     onAdjust: (Long) -> Unit,
     onReset: () -> Unit,
     onSave: () -> Unit,
@@ -1870,6 +1890,11 @@ private fun LyricOffsetPanel(
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Decimal),
             modifier = Modifier.width(104.dp),
+        )
+        // fix268 校准图标选项（详情独立设置）
+        LyricCalibrationIconPicker(
+            selected = lyricCalibrationIcon,
+            onChange = onLyricCalibrationIconChange,
         )
         // fix267 保存口径小字：听歌按这首歌保存
         Text(

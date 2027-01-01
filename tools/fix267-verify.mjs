@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
-ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix267');
+ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.88');
+ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server fix268');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -96,8 +96,9 @@ ok(navStore.includes('LyricCalibrationIconStyle') &&
   navStore.includes('nav.lyric_calibration_icon'),
   'calibration icon style persisted');
 ok(calibIcon.includes('LyricCalibrationIcon') &&
-  mine.includes('歌词校准图标'),
-  'calibration icon component + settings picker');
+  calibIcon.includes('LyricCalibrationIconPicker') &&
+  !mine.includes('"歌词校准图标"'),
+  'calibration icon picker in detail panels fix268');
 ok(player.includes('按这首歌保存') &&
   mv.includes('按这支 MV 保存'),
   'calibration save-scope captions');
@@ -165,7 +166,7 @@ const nasCard = lib.slice(lib.indexOf('private fun NasHintCard'),
 ok(!nasCard.includes('SyncRepairDialog(') &&
   !nasCard.includes('showRepairDialog') &&
   nasCard.includes('onRepairClick') &&
-  nasCard.includes('"修复记录"'),
+  nasCard.includes('查看不一致报告 / 修复记录'),
   'B3 NasHintCard keeps compare/pending/repair entry only');
 // 复核小项：上传封面时间戳文件名+删旧防 Coil 旧图；
 // B2 枚举断言同步五项

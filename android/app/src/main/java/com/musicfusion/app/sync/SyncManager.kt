@@ -356,6 +356,17 @@ class SyncManager(
      */
     suspend fun repairSyncRecords(
         dedupeFavoriteIds: List<String> = emptyList(),
+        // fix268 逐条移除（用户明示勾选才删）：
+        // 本地收藏/下载记录删除，服务器多出走
+        // 墓碑上行删除；默认空=全保留按本地修复
+        removeLocalFavoriteIds: List<String> =
+            emptyList(),
+        removeLocalDownloadIds: List<String> =
+            emptyList(),
+        removeServerFavoriteIds: List<String> =
+            emptyList(),
+        removeServerDownloadIds: List<String> =
+            emptyList(),
     ): String {
         if (client() == null) return "未连接 NAS 服务器"
         refreshRepairReport()
@@ -368,7 +379,8 @@ class SyncManager(
             val preRevive = SyncRepairLogic.reviveIdsForRepair(
                 missingFavoriteIds = report
                     .favoriteMissingOnServer.map { it.id },
-                dedupeIds = dedupeFavoriteIds,
+                dedupeIds = dedupeFavoriteIds +
+                    removeLocalFavoriteIds,
                 localFavoriteIds = database.favorites()
                     .listAll().map { it.recordingId }.toSet(),
             )
@@ -378,6 +390,39 @@ class SyncManager(
                 saveIdSet(KEY_FAVORITE_REVIVE, revive)
             }
         }
+        // fix268 用户勾选移除：本地收藏取消、
+        // 本地下载记录删行（不删文件）、服务器
+        // 多出记入 known 差集由 collectPush 生成
+        // 墓碑上行删除（收藏墓碑 map/下载墓碑集）
+        var removedLocal = 0
+        removeLocalFavoriteIds.forEach { recordingId ->
+            database.favorites()
+                .remove("local", recordingId)
+            removedLocal++
+        }
+        if (removeLocalDownloadIds.isNotEmpty()) {
+            val removeSet =
+                removeLocalDownloadIds.toSet()
+            database.downloadTasks().listAll()
+                .filter { row ->
+                    DownloadSyncLogic.knownRecordId(
+                        row.id, row.target) in removeSet
+                }.forEach { row ->
+                    database.downloadTasks()
+                        .delete(row.id)
+                    removedLocal++
+                }
+        }
+        if (removeServerFavoriteIds.isNotEmpty()) {
+            val known = loadIdSet(KEY_FAVORITE_KNOWN)
+            known += removeServerFavoriteIds
+            saveIdSet(KEY_FAVORITE_KNOWN, known)
+        }
+        if (removeServerDownloadIds.isNotEmpty()) {
+            val known = loadIdSet(KEY_DOWNLOAD_KNOWN)
+            known += removeServerDownloadIds
+            saveIdSet(KEY_DOWNLOAD_KNOWN, known)
+        }
         var deduped = 0
         dedupeFavoriteIds.forEach { recordingId ->
             database.favorites().remove("local", recordingId)
@@ -386,7 +431,8 @@ class SyncManager(
         val taskMissingIds = (
             report?.downloadMissingOnServer.orEmpty() +
                 report?.downloadTaskMissingOnServer.orEmpty()
-            ).map { it.id }.toSet()
+            ).map { it.id }.toSet() -
+            removeLocalDownloadIds.toSet()
         var resubmitted = 0
         var duplicateOnServer = 0
         val failedTitles = mutableListOf<String>()
@@ -453,13 +499,12 @@ class SyncManager(
         }
         refreshServerCounts()
         val after = _repairReport.value
+        // fix268 仍不一致含未勾选去重的重复收藏组
         val remaining = after?.let {
-            it.favoriteMissingOnServer.size +
-                it.favoriteExtraOnServer.size +
-                it.downloadMissingOnServer.size +
-                it.downloadTaskMissingOnServer.size +
-                it.downloadExtraOnServer.size
+            SyncRepairLogic.remainingInconsistent(it)
         } ?: -1
+        val remainingDuplicates =
+            after?.duplicateFavorites?.size ?: 0
         return buildString {
             append("修复完成：")
             if (resubmitted > 0) {
@@ -469,6 +514,9 @@ class SyncManager(
                 append("服务器已有 $duplicateOnServer 首不重复下载；")
             }
             if (deduped > 0) append("去重收藏 $deduped 首；")
+            if (removedLocal > 0) {
+                append("按勾选移除 $removedLocal 条；")
+            }
             append("收藏/下载记录已按本地为准上行。")
             if (failedTitles.isNotEmpty()) {
                 append("未能自动下载：" +
@@ -481,8 +529,15 @@ class SyncManager(
                 remaining == 0 ->
                     append("两端收藏/下载记录已一致。")
                 remaining > 0 ->
-                    append("仍有 $remaining 条不一致，" +
-                        "明细见 NAS 卡修复报告。")
+                    append("仍有 $remaining 条不一致" +
+                        if (remainingDuplicates > 0) {
+                            "（含未勾选去重的重复收藏 " +
+                                "$remainingDuplicates 组，" +
+                                "勾选后修复才对齐）"
+                        } else {
+                            ""
+                        } +
+                        "，明细见同步设置不一致报告。")
             }
         }
     }

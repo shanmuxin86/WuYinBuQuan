@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.71');
-ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix261');
+ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.71');
+ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -98,7 +98,7 @@ for (const t of ['client_download_records', 'localListCount',
   ok(idx.includes(t), 'server ' + t);
 }
 const mine = r('android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt');
-ok(mine.includes('立即同步全部') && mine.includes('PlayerAppearanceEditor('),
+ok(mine.includes('立即同步全部') && mine.includes('打开可视化窗口'),
    'mine sync label + cover editors');
 const nav = r('android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt');
 ok(nav.includes('同步全部完成') && nav.includes('breakdown.playlists'),

@@ -205,12 +205,8 @@ data class MineUiState(
     val capsuleBadgeVisible: Boolean = true,
     /** fix267 播放胶囊总开关（默认开）。 */
     val capsuleEnabled: Boolean = true,
-    /** fix267 歌词校准图标样式（默认 B）。 */
-    val lyricCalibrationIcon:
-        com.musicfusion.app.settings
-            .LyricCalibrationIconStyle =
-        com.musicfusion.app.settings
-            .LyricCalibrationIconStyle.B,
+    // fix268 歌词校准图标选项已挪听歌/MV详情
+    // 独立设置，设置主界面不再持有/重复
     /** fix80 设备连接开关（车载蓝牙四开关 + DLNA）。 */
     val deviceConnection: DeviceConnectionSettings =
         DeviceConnectionSettings(),
@@ -346,9 +342,6 @@ fun MineScreen(
     onCapsuleTwoLineChange: (Boolean) -> Unit = {},
     onCapsuleBadgeVisibleChange: (Boolean) -> Unit = {},
     onCapsuleEnabledChange: (Boolean) -> Unit = {},
-    onLyricCalibrationIconChange:
-        (com.musicfusion.app.settings
-            .LyricCalibrationIconStyle) -> Unit = {},
     onNavOrderChange: (List<Tab>) -> Unit = {},
     /** 设置顶部「我的曲库」快捷入口（底部我的关闭后仍可达）。 */
     onOpenMyLibrary: () -> Unit = {},
@@ -419,7 +412,6 @@ fun MineScreen(
     // 目标项自动展开是用户显式动作，不在此列）
     var expandDiscoverPage by rememberPersistedExpand("fix267-expandDiscoverPage")
     var expandThemeCard by rememberPersistedExpand("fix267-expandThemeCard")
-    var expandAppearanceCard by rememberPersistedExpand("fix267-expandAppearanceCard")
     var expandCapsuleCard by rememberPersistedExpand("fix267-expandCapsuleCard")
     var expandMvPage by rememberPersistedExpand("fix267-expandMvPage")
     var expandKaraokePage by rememberPersistedExpand("fix267-expandKaraokePage")
@@ -586,8 +578,10 @@ fun MineScreen(
     }
     androidx.compose.runtime.LaunchedEffect(highlightVisualizerNonce) {
         if (highlightVisualizerNonce > 0) {
-            settingsPage = SettingsPage.UI_NAV
-            expandAppearanceCard = true
+            // fix268 播放页外观卡已删（详情里改），
+            // 可视化指路改落播放设置卡的打开窗口入口
+            settingsPage = SettingsPage.PLAYBACK
+            expandPlaybackSettingsCard = true
             highlightItem(sectionBase + 3)
             onHighlightNonceConsumed()
         }
@@ -638,22 +632,25 @@ fun MineScreen(
             SettingsPage.BACKUP, sectionBase + 1),
         SettingsEntry("发现页", "设置 › 界面与导航 › 底部功能菜单",
             "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 专题封面 平台下拉排序 榜单卡印戳位置",
-            SettingsPage.UI_NAV, sectionBase + 6),
+            SettingsPage.UI_NAV, sectionBase + 5),
         SettingsEntry("播放胶囊", "设置 › 界面与导航 › 通用",
-            "播放胶囊 胶囊 歌名歌手 两行 一行 模式标注 竖向标注 关闭胶囊 歌词校准 图标",
-            SettingsPage.UI_NAV, sectionBase + 4),
+            "播放胶囊 胶囊 歌名歌手 两行 一行 模式标注 竖向标注 关闭胶囊",
+            SettingsPage.UI_NAV, sectionBase + 3),
         SettingsEntry("主题", "设置 › 界面与导航 › 通用",
             "主题 风格 颜色 白天 黑夜 强调色 封面跟随 全局 播放页 预设 成套搭配 只换颜色 我的主题 全自动搭配",
             SettingsPage.UI_NAV, sectionBase + 2),
-        SettingsEntry("播放页外观", "设置 › 界面与导航 › 通用",
-            "播放页外观 可视化 音频可视化 特效 封面样式 封面特效 歌词特效 动态背景 进度条 滑块 时间标签 控件提示 频谱柱 波形",
-            SettingsPage.UI_NAV, sectionBase + 3),
+        // fix268 播放页外观卡删除（与详情面板重复，
+        // 外观在听歌/MV详情里改）；打开可视化窗口
+        // 安置在设置 › 播放 › 播放设置
+        SettingsEntry("打开可视化窗口", "设置 › 播放 › 播放设置",
+            "可视化窗口 音频可视化 频谱柱 波形 打开可视化",
+            SettingsPage.PLAYBACK, sectionBase + 3),
         SettingsEntry("常用优先", "设置 › 界面与导航 › 发现页",
             "常用插件 搜索优先 优先顺序 推荐歌单 MV推荐 榜单 常用优先排序 加载成功先后 发现页显示",
-            SettingsPage.UI_NAV, sectionBase + 6),
+            SettingsPage.UI_NAV, sectionBase + 5),
         SettingsEntry("榜单常用优先", "设置 › 界面与导航 › 发现页 › 榜单",
             "榜单常用平台 榜单墙 发现页显示 优先顺序",
-            SettingsPage.UI_NAV, sectionBase + 6),
+            SettingsPage.UI_NAV, sectionBase + 5),
         SettingsEntry("应用模块", "设置 › 插件与音源 › 应用模块",
             "应用模块 底部菜单 手动开关 排序 拖放 我的 发现 MV K歌 演奏 写歌 电台 模块 安装 停用 场景模式 入口开关 导航 设置固定",
             SettingsPage.PLUGINS, sectionBase + 1),
@@ -788,8 +785,9 @@ fun MineScreen(
                                 // fix258 搜设置定位到的项自动展开
                                 when (entry.label) {
                                     "主题" -> expandThemeCard = true
-                                    "播放页外观" ->
-                                        expandAppearanceCard = true
+                                    "打开可视化窗口" ->
+                                        expandPlaybackSettingsCard =
+                                            true
                                     "播放胶囊" ->
                                         expandCapsuleCard = true
                                     "发现页", "常用优先",
@@ -1209,187 +1207,12 @@ fun MineScreen(
             }
         }
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 3)),
-                shape = cardShape, colors = cardColors,
-                    border = cardBorder,
-            ) {
-                Column(
-                    modifier = Modifier.padding(tokens.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
-                ) {
-                    // fix258 播放可视化+播放控制合并为一张
-                    // 「播放页外观」，与详情面板同一套编辑器；
-                    // 收起摘要明示当前封面/可视化选择
-                    CollapsibleTitle(
-                        "播放页外观", expandAppearanceCard,
-                        summary = state.appearance.coverStyle.label +
-                            " · " + if (state.visualizerSettings.enabled)
-                            state.visualizerSettings.params.effect.label
-                        else "可视化关",
-                    ) { expandAppearanceCard = !expandAppearanceCard }
-                    if (expandAppearanceCard) {
-                    Text(
-                        "与播放详情页可视化特效自定义面板同一套，" +
-                            "改动即时保存；改单项后当前主题显示为已自定义",
-                        fontSize = tokens.captionSize,
-                        color = tokens.onSurfaceMuted,
-                    )
-                    // fix260 控制项（进度/计时/±10s）详情与
-                    // 歌词全屏各自保存：先选编辑对象
-                    var lyricControlTarget by remember {
-                        mutableStateOf(false)
-                    }
-                    Row(
-                        horizontalArrangement =
-                            Arrangement.spacedBy(tokens.chipSpacing),
-                        verticalAlignment =
-                            androidx.compose.ui.Alignment
-                                .CenterVertically,
-                    ) {
-                        Text("编辑对象",
-                            fontSize = tokens.bodySize,
-                            color = tokens.onSurfaceMuted)
-                        FilterChip(
-                            selected = !lyricControlTarget,
-                            onClick = { lyricControlTarget = false },
-                            label = { Text("播放详情") },
-                        )
-                        FilterChip(
-                            selected = lyricControlTarget,
-                            onClick = { lyricControlTarget = true },
-                            label = { Text("歌词全屏") },
-                        )
-                    }
-                    // fix261 编辑对象=歌词全屏时整套换歌词
-                    // 独立份（外观/可视化/控制/背景），顺序
-                    // 同歌词全屏设置；详情份不受影响
-                    PlayerAppearanceEditor(
-                        tokens = tokens,
-                        appearance = if (lyricControlTarget)
-                            state.lyricAppearance
-                        else state.appearance,
-                        visualizerSettings =
-                            if (lyricControlTarget)
-                                state.lyricVisualizerSettings
-                            else state.visualizerSettings,
-                        controlSettings =
-                            if (lyricControlTarget)
-                                state.lyricControlSettings
-                            else state.playerControlSettings,
-                        onCoverStyleChange = { style ->
-                            if (lyricControlTarget)
-                                onLyricAppearanceChange(
-                                    state.lyricAppearance.copy(
-                                        coverStyle = style))
-                            else onCoverStyleChange(style)
-                        },
-                        onCoverFxChange = { fx ->
-                            if (lyricControlTarget)
-                                onLyricAppearanceChange(
-                                    state.lyricAppearance.copy(
-                                        coverFx = fx))
-                            else onCoverFxChange(fx)
-                        },
-                        onLyricEffectChange = { effect ->
-                            if (lyricControlTarget)
-                                onLyricAppearanceChange(
-                                    state.lyricAppearance.copy(
-                                        lyricEffect = effect))
-                            else onLyricEffectChange(effect)
-                        },
-                        onVisualizerSettingsChange = { next ->
-                            if (lyricControlTarget)
-                                onLyricVisualizerSettingsChange(next)
-                            else onVisualizerSettingsChange(next)
-                        },
-                        onPlayerControlSettingsChange =
-                            if (lyricControlTarget)
-                                onLyricControlSettingsChange
-                            else onPlayerControlSettingsChange,
-                        dynamicBackgroundEnabled =
-                            if (lyricControlTarget)
-                                state.lyricAppearance
-                                    .lyricDynamicBackground
-                            else state.dynamicBackground,
-                        dynamicAvailable = true,
-                        onDynamicBackgroundChange = { enabled ->
-                            if (lyricControlTarget)
-                                onLyricAppearanceChange(
-                                    state.lyricAppearance.copy(
-                                        lyricDynamicBackground =
-                                            enabled))
-                            else onDynamicBackgroundChange(enabled)
-                        },
-                        coverFollowGlobal = state.coverFollowGlobal,
-                        coverFollowPlayer =
-                            if (lyricControlTarget)
-                                state.lyricAppearance.lyricCoverFollow
-                            else state.coverFollowPlayer,
-                        onCoverFollowGlobalChange =
-                            onCoverFollowGlobalChange,
-                        onCoverFollowPlayerChange = { enabled ->
-                            if (lyricControlTarget)
-                                onLyricAppearanceChange(
-                                    state.lyricAppearance.copy(
-                                        lyricCoverFollow = enabled))
-                            else onCoverFollowPlayerChange(enabled)
-                        },
-                        onSettingIconFxEnabledChange = { enabled ->
-                            if (lyricControlTarget)
-                                onLyricAppearanceChange(
-                                    state.lyricAppearance.copy(
-                                        settingIconFxEnabled =
-                                            enabled))
-                            else onSettingIconFxEnabledChange(enabled)
-                        },
-                        onSettingIconFxChange = { fx ->
-                            if (lyricControlTarget)
-                                onLyricAppearanceChange(
-                                    state.lyricAppearance.copy(
-                                        settingIconFx = fx))
-                            else onSettingIconFxChange(fx)
-                        },
-                        onSettingIconSyncCoverImageChange =
-                            { enabled ->
-                                if (lyricControlTarget)
-                                    onLyricAppearanceChange(
-                                        state.lyricAppearance.copy(
-                                            settingIconSyncCoverImage =
-                                                enabled))
-                                else
-                                    onSettingIconSyncCoverImageChange(
-                                        enabled)
-                            },
-                        onLyricFullscreenVisualizerChange =
-                            onLyricFullscreenVisualizerChange,
-                        lyricMode = lyricControlTarget,
-                        onShowLyricSleepButtonChange = { show ->
-                            onLyricAppearanceChange(
-                                state.lyricAppearance.copy(
-                                    showLyricSleepButton = show))
-                        },
-                        onShowLyricPaceButtonChange = { show ->
-                            onLyricAppearanceChange(
-                                state.lyricAppearance.copy(
-                                    showLyricPaceButton = show))
-                        },
-                    )
-                    TextButton(onClick = onOpenVisualizer) {
-                        Text("打开可视化窗口", color = tokens.primary)
-                    }                    }
-
-                }
-            }
-        }
-        item {
             // fix264 播放胶囊自定义（通用区）：歌名歌手
             // 两行/一行默认两行，左侧竖向模式标注
             // 显示/隐藏默认显示，胶囊高度不变
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 4)),
+                    .then(highlightModifier(sectionBase + 3)),
                 shape = cardShape, colors = cardColors,
                     border = cardBorder,
             ) {
@@ -1505,56 +1328,6 @@ fun MineScreen(
                                 onCapsuleEnabledChange,
                         )
                     }
-                    // fix267 歌词校准图标四选项（默认 B），
-                    // 听歌全屏与 MV 详情两处入口同受控
-                    Text(
-                        "歌词校准图标",
-                        fontSize = tokens.bodySize,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    FlowRow(
-                        horizontalArrangement =
-                            Arrangement.spacedBy(
-                                tokens.chipSpacing),
-                        verticalArrangement =
-                            Arrangement.spacedBy(
-                                tokens.chipSpacing),
-                    ) {
-                        com.musicfusion.app.settings
-                            .LyricCalibrationIconStyle
-                            .entries.forEach { style ->
-                                FilterChip(
-                                    selected =
-                                        state
-                                            .lyricCalibrationIcon ==
-                                            style,
-                                    onClick = {
-                                        onLyricCalibrationIconChange(
-                                            style)
-                                    },
-                                    label = {
-                                        Row(
-                                            verticalAlignment =
-                                                androidx.compose
-                                                    .ui.Alignment
-                                                    .CenterVertically,
-                                            horizontalArrangement =
-                                                Arrangement
-                                                    .spacedBy(
-                                                        6.dp),
-                                        ) {
-                                            LyricCalibrationIcon(
-                                                style = style,
-                                                tint = tokens
-                                                    .onSurface,
-                                                size = 24.dp,
-                                            )
-                                            Text(style.label)
-                                        }
-                                    },
-                                )
-                            }
-                    }
                     }
                 }
             }
@@ -1573,7 +1346,7 @@ fun MineScreen(
             // MV歌单/榜单/最近播放顺序排列，不再独立成卡
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 6)),
+                    .then(highlightModifier(sectionBase + 5)),
                 shape = cardShape, colors = cardColors,
                     border = cardBorder,
             ) {
@@ -1647,15 +1420,15 @@ fun MineScreen(
                     // fix264 专题封面自定义：详情三选/
                     // 横幅来源（fix265 补随机动态，
                     // fix266 补首字封面四选且为默认）/
-                    // 横幅展示，默认自制固定图+首字封面+
-                    // 方块缩略图；详情与横幅独立设置
+                    // 横幅展示位置，默认专题固定图+首字封面+
+                    // 封面方块；详情与横幅独立设置
                     Text(
                         "专题封面",
                         fontSize = tokens.bodySize,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        "详情页标题封面默认每专题自制固定图" +
+                        "详情页标题封面默认每专题固定图" +
                             "（不借第一首歌封面）；横幅封面" +
                             "默认专题标题首字，专题图/第一" +
                             "首歌/随机动态可换；随机动态" +
@@ -1756,12 +1529,16 @@ fun MineScreen(
                             color = tokens.onSurfaceMuted,
                         )
                     }
+                    // fix268 顺序：横幅展示位置→横幅
+                    // 封面→详情封面（横幅展示改名横幅
+                    // 展示位置，方块缩略图改名封面方块，
+                    // 自制固定图/专题封面图统一专题固定图）
                     listOf(
-                        Triple("详情封面",
+                        Triple("横幅展示位置",
                             state.discoverSourceSettings
-                                .topicDetailCoverMode.label,
+                                .topicBannerCoverDisplay.label,
                             com.musicfusion.app.settings
-                                .TopicDetailCoverMode.entries
+                                .TopicBannerCoverDisplay.entries
                                 .map { it.label }),
                         Triple("横幅封面",
                             state.discoverSourceSettings
@@ -1769,11 +1546,11 @@ fun MineScreen(
                             com.musicfusion.app.settings
                                 .TopicBannerCoverSource.entries
                                 .map { it.label }),
-                        Triple("横幅展示",
+                        Triple("详情封面",
                             state.discoverSourceSettings
-                                .topicBannerCoverDisplay.label,
+                                .topicDetailCoverMode.label,
                             com.musicfusion.app.settings
-                                .TopicBannerCoverDisplay.entries
+                                .TopicDetailCoverMode.entries
                                 .map { it.label }),
                     ).forEach { (label, selectedLabel, labels) ->
                         // fix267 排版：默认项（首项）与行
@@ -2208,6 +1985,91 @@ fun MineScreen(
                                     },
                                     label = {
                                         Text(position.label)
+                                    },
+                                )
+                            }
+                    }
+                    // fix268 榜单排列两选：水平并排
+                    // （默认，印戳去「音乐」后缀、固定
+                    // 槽位居中、右距调小）/上下垂直
+                    // （榜名上、印戳全称下）
+                    Text(
+                        "榜单排列方式",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                    ) {
+                        com.musicfusion.app.settings
+                            .ChartLayoutMode.entries
+                            .forEach { mode ->
+                                FilterChip(
+                                    selected = state
+                                        .discoverSourceSettings
+                                        .chartLayoutMode ==
+                                        mode,
+                                    onClick = {
+                                        onDiscoverSourceSettingsChange(
+                                            state
+                                                .discoverSourceSettings
+                                                .copy(
+                                                    chartLayoutMode =
+                                                        mode))
+                                    },
+                                    label = {
+                                        Text(mode.label)
+                                    },
+                                )
+                            }
+                    }
+                    // fix268 多源合并卡印戳：合并显示
+                    // （默认现方式）/拆分逐行（倾斜
+                    // 平行逐行、最长上最短下）
+                    Text(
+                        "合并卡印戳",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        "同歌多来源合并一卡时：合并显示" +
+                            "拼一条印戳；拆分逐行各来源" +
+                            "独立印戳倾斜平行排列，名称" +
+                            "最长在上、最短在下。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                    ) {
+                        com.musicfusion.app.settings
+                            .MergedStampMode.entries
+                            .forEach { mode ->
+                                FilterChip(
+                                    selected = state
+                                        .discoverSourceSettings
+                                        .mergedStampMode ==
+                                        mode,
+                                    onClick = {
+                                        onDiscoverSourceSettingsChange(
+                                            state
+                                                .discoverSourceSettings
+                                                .copy(
+                                                    mergedStampMode =
+                                                        mode))
+                                    },
+                                    label = {
+                                        Text(mode.label)
                                     },
                                 )
                             }
@@ -4385,6 +4247,13 @@ fun MineScreen(
                         color = tokens.onSurfaceMuted,
                     )
                     SleepTimerChips(state.sleepTimer, onSleepTimer)
+                    // fix268 打开可视化窗口安置于此
+                    // （原播放页外观卡已删，外观编辑
+                    // 在听歌/MV详情面板里改）
+                    TextButton(onClick = onOpenVisualizer) {
+                        Text("打开可视化窗口",
+                            color = tokens.primary)
+                    }
                     }
 
                 }

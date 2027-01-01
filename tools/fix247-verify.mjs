@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.71');
-ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix261');
+ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.71');
+ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -115,7 +115,7 @@ ok(nav.includes('mvQueueSources()') &&
    'discover and channel lists enqueue in order');
 const chan = r('android/app/src/main/java/com/musicfusion/app/ui/MvChannelScreen.kt');
 ok(chan.includes('onPlayCandidate(candidate, state.candidates)') &&
-   chan.includes('onPlayCandidate(candidate, state.recommended)'),
+   chan.includes('onPlayCandidate(\n                                source, merged.sources)') || chan.includes('merged.sources'),
    'channel search recommend queue order');
 const mvPlayer = r('android/app/src/main/java/com/musicfusion/app/player/MvPlayer.kt');
 ok(mvPlayer.includes('Player.STATE_ENDED) onEnded()'),

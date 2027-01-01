@@ -202,7 +202,7 @@ class DiscoverBatchTest {
         val src = com.musicfusion.app.settings
             .TopicBannerCoverSource.entries
         assertEquals(
-            listOf("首字封面", "专题封面图",
+            listOf("首字封面", "专题固定图",
                 "第一首歌", "随机动态", "上传图片"),
             src.map { it.label })
         assertEquals(src[0], com.musicfusion.app.settings
@@ -212,7 +212,7 @@ class DiscoverBatchTest {
         assertEquals(5, com.musicfusion.app.settings
             .TopicDetailCoverMode.entries.size)
         assertEquals(
-            listOf("自制固定图", "首字封面",
+            listOf("专题固定图", "首字封面",
                 "第一首歌", "随机动态", "上传图片"),
             com.musicfusion.app.settings
                 .TopicDetailCoverMode.entries
@@ -758,5 +758,97 @@ class DiscoverBatchTest {
             topicTrack("歌", listOf("朴树"), "wy:1"),
             topicTrack("歌", listOf("朴"), "qq:2"),
         )).size)
+    }
+
+    @Test fun playlistStyleAndAccountArtistFiltered() {
+        val logic = DiscoverBannerLogic
+        // fix268 汽水歌单式标题
+        assertTrue(logic.isPlaylistStyleTopicTitle(
+            "抖音热歌500首"))
+        assertTrue(logic.isPlaylistStyleTopicTitle(
+            "经典老歌合集"))
+        assertTrue(logic.isPlaylistStyleTopicTitle(
+            "新歌榜最火新歌"))
+        assertTrue(logic.isPlaylistStyleTopicTitle(
+            "转推热门歌曲"))
+        // 真歌不误杀
+        assertFalse(logic.isPlaylistStyleTopicTitle("晴天"))
+        assertFalse(logic.isPlaylistStyleTopicTitle("500"))
+        assertFalse(logic.isPlaylistStyleTopicTitle(
+            "榜上有名"))
+        // 歌手账号名
+        assertTrue(logic.isAccountStyleArtist("XX音乐"))
+        assertTrue(logic.isAccountStyleArtist("热门官方"))
+        assertTrue(logic.isAccountStyleArtist("夜听电台"))
+        assertFalse(logic.isAccountStyleArtist("周杰伦"))
+        assertFalse(logic.isAccountStyleArtist("五月天"))
+        assertFalse(logic.isAccountStyleArtist("朴树"))
+        // 综艺封面判定
+        assertTrue(logic.isVarietyCover(
+            "我是歌手2024", "晴天"))
+        assertFalse(logic.isVarietyCover("叶惠美", "晴天"))
+    }
+
+    @Test fun qishuiOnlyDemotedAndLimited() {
+        fun track(title: String, label: String) =
+            com.musicfusion.app.data.MergedTrackUi(
+                title = title, artists = listOf("歌手"),
+                sources = listOf(
+                    com.musicfusion.app.data
+                        .SourceBadgeUi(
+                            kind = com.musicfusion.app
+                                .data.BadgeKind.ONLINE,
+                            label = label,
+                            locator = title)))
+        val input = listOf(
+            track("汽水1", "汽水音乐"),
+            track("网易1", "网易云音乐"),
+            track("汽水2", "汽水音乐"),
+            track("酷狗1", "酷狗音乐"),
+        ) + (3..15).map { track("汽水$it", "汽水音乐") }
+        val out = DiscoverBannerLogic
+            .demoteQishuiOnly(input, limit = 10)
+        // 非汽水在前保序，汽水单源降权且限量 10
+        assertEquals(
+            listOf("网易1", "酷狗1"),
+            out.take(2).map { it.title })
+        assertEquals(12, out.size)
+        assertEquals("汽水1", out[2].title)
+    }
+
+    @Test fun mvMergedCategoryChartLogic() {
+        fun cand(
+            key: String, title: String, artist: String,
+            plugin: String, plays: Long? = null,
+        ) = MvCandidateUi(
+            key = key, pluginId = plugin, pluginName = plugin,
+            title = title, artists = listOf(artist),
+            playCount = plays)
+        val merged = MvChannelLogic.mergeRecommended(
+            listOf(
+                cand("a", "晴天", "周杰伦", "网易云音乐"),
+                cand("b", "晴天", "周杰伦", "QQ音乐"),
+                cand("c", "阴天", "莫文蔚", "酷狗音乐"),
+            ))
+        assertEquals(2, merged.size)
+        assertEquals(
+            listOf("网易云音乐", "QQ音乐"),
+            merged[0].platformNames)
+        assertTrue(MvChannelLogic.inCategory(
+            cand("x", "晴天 Live", "周杰伦", "网易云"),
+            "现场"))
+        assertTrue(MvChannelLogic.inCategory(
+            cand("x", "晴天", "周杰伦", "网易云"),
+            "华语"))
+        assertFalse(MvChannelLogic.inCategory(
+            cand("x", "晴天", "周杰伦", "网易云"),
+            "欧美"))
+        val chart = MvChannelLogic.chartTop(listOf(
+            cand("a", "甲", "歌手", "网易云", 100),
+            cand("b", "乙", "歌手", "QQ", 300),
+            cand("c", "丙", "歌手", "酷狗", null),
+        ))
+        assertEquals(listOf("b", "a"),
+            chart.map { it.key })
     }
 }

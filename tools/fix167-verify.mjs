@@ -1,6 +1,6 @@
 import assert from "node:assert";import{readFileSync}from"node:fs";import{dirname,join}from"node:path";import{fileURLToPath}from"node:url";
 const r=join(dirname(fileURLToPath(import.meta.url)),"..");const read=p=>readFileSync(join(r,p),"utf8");let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log("ok -",m)};
-ok(read("android/app/build.gradle.kts").includes('?: "0.5.87"')&&read("android/app/build.gradle.kts").includes("?: 587000"),"version 0.5.6/548000");
+ok(read("android/app/build.gradle.kts").includes('?: "0.5.88"')&&read("android/app/build.gradle.kts").includes("?: 588000"),"version 0.5.6/548000");
 const ps=read("android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt");
 const fs=ps.slice(ps.indexOf("private fun FullscreenLyricPlayer"),ps.indexOf("private fun LyricOffsetPanel"));
 ok(fs.includes("titleLeading = {")&&fs.includes("ic_player_back"),"歌词全屏返回图标在歌名行左侧槽位");
@@ -9,7 +9,7 @@ ok(!fs.includes("Box(modifier = Modifier.weight(1f))"),"全屏不再整块标题
 ok(fs.includes("statusBarsPadding()"),"歌词全屏标题避状态栏保持 fix142");
 const tb=ps.slice(ps.indexOf("private fun PlayerTitleBlock"),ps.indexOf("private fun FullscreenLyricPlayer"));
 ok(tb.includes("titleLeading: (@Composable () -> Unit)? = null"),"标题块左右槽位默认空详情页不变");
-ok(tb.includes("Modifier.size(96.dp)")&&(tb.match(/Modifier\.size\(48\.dp\)/g)||[]).length>=1,"歌名行左侧96dp占位对齐右侧邀请+分享双图标 fix267");
+ok(!tb.includes("Spacer(Modifier.size(96.dp))")&&tb.includes("InviteTogetherButton(watch = false"),"歌名行邀请左端分享右端删96dp占位 fix268");
 ok(tb.includes("verticalAlignment = Alignment.CenterVertically"),"图标与歌名行垂直居中");
 ok(tb.includes("Modifier.weight(1f, fill = false)"),"来源名权重单行省略保音质胶囊");
 const qd=read("android/app/src/main/java/com/musicfusion/app/ui/QualityDropdown.kt");

@@ -1,6 +1,6 @@
 import assert from "node:assert";import{readFileSync}from"node:fs";import{dirname,join}from"node:path";import{fileURLToPath}from"node:url";
 const r=join(dirname(fileURLToPath(import.meta.url)),"..");const read=p=>readFileSync(join(r,p),"utf8");let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log("ok -",m)};
-ok(read("android/app/build.gradle.kts").includes('?: "0.5.87"')&&read("android/app/build.gradle.kts").includes("?: 587000"),"version 0.5.6/548000");
+ok(read("android/app/build.gradle.kts").includes('?: "0.5.88"')&&read("android/app/build.gradle.kts").includes("?: 588000"),"version 0.5.6/548000");
 const a=read("android/app/src/main/java/com/musicfusion/app/ui/TrackCardActions.kt");
 ok(a.includes("fun TrackMoreMenu")&&a.includes("R.drawable.ic_track_more")&&a.includes('contentDescription = "更多"'),"共用竖三点更多组件");
 ok(a.includes('if (hasMv) "MV" else "MV（无）"')&&a.includes('Text("K歌")')&&a.includes('Text("演奏")'),"下拉 MV/K歌/演奏");
@@ -23,5 +23,5 @@ ok(mvvm.includes("pluginManager.mvPlugins() +")&&mvvm.includes("pluginManager.se
 ok(mvvm.includes("searchDone")&&mvvm.includes("publish()")&&mvvm.includes("recommendedJob?.cancel()"),"MV搜索逐插件上屏报进度停推荐让位");
 ok(mvvm.includes("mvRelevance")&&mvvm.includes("searchedKeyword = keyword"),"MV搜索相关性排序记搜索词");
 const mvui=read("android/app/src/main/java/com/musicfusion/app/ui/MvChannelScreen.kt");
-ok(mvui.indexOf("搜索结果「")<mvui.indexOf("SectionTitle(\"MV推荐（")&&mvui.includes("已搜 ${state.searchDone}/${state.searchTotal}"),"MV搜索结果置顶推荐上方报进度");
+ok(mvui.indexOf("搜索结果「")<mvui.indexOf("\"MV推荐（${mergedAll")&&mvui.includes("已搜 ${state.searchDone}/${state.searchTotal}"),"MV搜索结果置顶推荐上方报进度");
 console.log(`fix163 verify ${n} checks passed`);

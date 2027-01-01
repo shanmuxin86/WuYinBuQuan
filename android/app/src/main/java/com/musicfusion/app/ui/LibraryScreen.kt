@@ -155,9 +155,22 @@ fun LibraryScreen(
     onSyncNow: () -> Unit = {},
     /** fix266子项8 待确认保留为不同歌曲（单条/全部）。 */
     onRejectMatchQueueItem: (String) -> Unit = {},
+    onRejectMatchQueueItems: (List<String>) -> Unit =
+        { ids -> ids.forEach(onRejectMatchQueueItem) },
     onRejectAllMatchQueue: () -> Unit = {},
-    /** fix266子项8定版 确认修复（参数=勾选去重的收藏 id）。 */
-    onRepairSyncRecords: (List<String>) -> Unit = {},
+    /**
+     * fix266子项8定版 确认修复（参数=勾选去重的
+     * 收藏 id）；fix268 逐条保留/移除：remove*
+     * 为用户明示移除的条目（默认全保留按本地
+     * 修复），不勾选移除绝不静默改本地/服务器。
+     */
+    onRepairSyncRecords: (
+        dedupeIds: List<String>,
+        removeLocalFavoriteIds: List<String>,
+        removeLocalDownloadIds: List<String>,
+        removeServerFavoriteIds: List<String>,
+        removeServerDownloadIds: List<String>,
+    ) -> Unit = { _, _, _, _, _ -> },
     /** fix243 下载全部暂停/继续/清理已完成记录。 */
     onPauseAllDownloads: () -> Unit = {},
     onResumeAllDownloads: () -> Unit = {},
@@ -294,14 +307,19 @@ fun LibraryScreen(
                     repairReport.signature
                 showRepairDialog = false
             },
-            onConfirm = { dedupeIds ->
+            onConfirm = { choice ->
                 dismissedSignature =
                     repairReport.signature
                 SyncRepairDismissStore
                     .dismissedSignature =
                     repairReport.signature
                 showRepairDialog = false
-                onRepairSyncRecords(dedupeIds)
+                onRepairSyncRecords(
+                    choice.dedupeIds,
+                    choice.removeLocalFavoriteIds,
+                    choice.removeLocalDownloadIds,
+                    choice.removeServerFavoriteIds,
+                    choice.removeServerDownloadIds)
             },
         )
     }
@@ -367,13 +385,12 @@ fun LibraryScreen(
                     Arrangement.spacedBy(
                         tokens.itemSpacing),
             ) {
+                // fix268 同步设置标题左侧返回去掉：
+                // 点页眉同步图标返回（同图标开关）
                 Row(
                     verticalAlignment =
                         Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = {
-                        syncSettingsOpen = false
-                    }) { Text("‹ 返回我的音乐") }
                     Text(
                         "同步设置",
                         fontSize = tokens.sectionTitleSize,
@@ -387,6 +404,8 @@ fun LibraryScreen(
                     onSyncNow = onSyncNow,
                     onRejectMatchQueueItem =
                         onRejectMatchQueueItem,
+                    onRejectMatchQueueItems =
+                        onRejectMatchQueueItems,
                     onRejectAllMatchQueue =
                         onRejectAllMatchQueue,
                     onRepairClick = {
@@ -1215,6 +1234,9 @@ private fun NasHintCard(
     onNasStatusClick: () -> Unit,
     onSyncNow: () -> Unit,
     onRejectMatchQueueItem: (String) -> Unit = {},
+    /** fix268 待确认勾选批量保留为不同歌曲。 */
+    onRejectMatchQueueItems: (List<String>) -> Unit =
+        { ids -> ids.forEach(onRejectMatchQueueItem) },
     onRejectAllMatchQueue: () -> Unit = {},
     // fix267复核 B3 修复弹窗在 LibraryScreen 顶层
     // 常驻，本卡只留对比表/待确认/「修复记录」入口
@@ -1287,10 +1309,17 @@ private fun NasHintCard(
                 // 疑似同曲低置信条目逐条明示，保留为
                 // 不同歌曲不合并删除本地数据（本地为准）
                 if (state.matchQueueItems.isNotEmpty()) {
+                    // fix268 待确认勾选：勾选后批量
+                    // 保留为不同歌曲，未勾选不处理
+                    var checkedMatchIds by remember(
+                        state.matchQueueItems.map { it.id }) {
+                        mutableStateOf<Set<String>>(
+                            emptySet())
+                    }
                     Text(
                         "待确认匹配 ${state.matchQueueItems.size} 条" +
                             "（疑似同曲，本地数据为准，" +
-                            "保留不删歌）",
+                            "保留不删歌；勾选后批量处理）",
                         fontSize = tokens.bodySize,
                         fontWeight = FontWeight.Medium,
                     )
@@ -1299,6 +1328,20 @@ private fun NasHintCard(
                             verticalAlignment = androidx.compose
                                 .ui.Alignment.CenterVertically,
                         ) {
+                            Checkbox(
+                                checked = item.id in
+                                    checkedMatchIds,
+                                onCheckedChange = { checked ->
+                                    checkedMatchIds =
+                                        if (checked) {
+                                            checkedMatchIds +
+                                                item.id
+                                        } else {
+                                            checkedMatchIds -
+                                                item.id
+                                        }
+                                },
+                            )
                             Text(
                                 item.title +
                                     item.artists.takeIf {
@@ -1327,13 +1370,61 @@ private fun NasHintCard(
                             color = tokens.onSurfaceMuted,
                         )
                     }
-                    TextButton(onClick = onRejectAllMatchQueue) {
-                        Text("全部保留为不同歌曲")
+                    Row {
+                        TextButton(
+                            onClick = {
+                                onRejectMatchQueueItems(
+                                    checkedMatchIds.toList())
+                                checkedMatchIds = emptySet()
+                            },
+                            enabled =
+                                checkedMatchIds.isNotEmpty(),
+                        ) {
+                            Text(
+                                "保留勾选为不同歌曲" +
+                                    if (checkedMatchIds
+                                            .isNotEmpty())
+                                        "（${checkedMatchIds.size}）"
+                                    else "")
+                        }
+                        TextButton(
+                            onClick = onRejectAllMatchQueue) {
+                            Text("全部保留为不同歌曲")
+                        }
                     }
                 }
-                if (repairReport?.inconsistent == true) {
-                    TextButton(onClick = onRepairClick) {
-                        Text("修复记录")
+                // fix268 查看结果显示不一致内容报告：
+                // 汇总逐类计数常驻，点开逐条报告弹窗
+                // （含逐条保留/移除勾选）
+                if (repairReport != null) {
+                    val report = repairReport
+                    Text(
+                        if (report.inconsistent) {
+                            "不一致报告：收藏服务器缺失 " +
+                                "${report.favoriteMissingOnServer.size}" +
+                                " · 收藏服务器多出 " +
+                                "${report.favoriteExtraOnServer.size}" +
+                                " · 下载服务器缺失 " +
+                                "${report.downloadMissingOnServer.size + report.downloadTaskMissingOnServer.size}" +
+                                " · 下载服务器多出 " +
+                                "${report.downloadExtraOnServer.size}" +
+                                " · 重复收藏 " +
+                                "${report.duplicateFavorites.size} 组" +
+                                " · 待确认 " +
+                                "${report.matchQueuePending} 条"
+                        } else {
+                            "不一致报告：收藏/下载记录两端一致"
+                        },
+                        fontSize = tokens.captionSize,
+                        color = if (report.inconsistent)
+                            androidx.compose.ui.graphics
+                                .Color(0xFFD64545)
+                        else tokens.onSurfaceMuted,
+                    )
+                    if (report.inconsistent) {
+                        TextButton(onClick = onRepairClick) {
+                            Text("查看不一致报告 / 修复记录")
+                        }
                     }
                 }
             }
@@ -1358,15 +1449,62 @@ private fun NasHintCard(
  * 被跳过/模糊合并）与修复方式；重复收藏可勾选
  * 去重，不勾选保留两首。确定后按本地为准修复。
  */
+/** fix268 不一致逐条选择结果（默认全保留）。 */
+private data class SyncRepairChoice(
+    val dedupeIds: List<String>,
+    val removeLocalFavoriteIds: List<String>,
+    val removeLocalDownloadIds: List<String>,
+    val removeServerFavoriteIds: List<String>,
+    val removeServerDownloadIds: List<String>,
+)
+
 @Composable
 private fun SyncRepairDialog(
     report: com.musicfusion.app.sync.SyncRepairReport,
     onDismiss: () -> Unit,
-    onConfirm: (List<String>) -> Unit,
+    onConfirm: (SyncRepairChoice) -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
     var dedupeGroups by remember(report.signature) {
         mutableStateOf<Set<String>>(emptySet())
+    }
+    // fix268 逐条移除勾选集（key=类别:id），
+    // 未勾选=保留（按本地为准修复/合并）
+    var removeKeys by remember(report.signature) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    @Composable
+    fun KeepRemoveRow(
+        category: String,
+        item: com.musicfusion.app.sync.SyncDiffItem,
+        text: String,
+        removeLabel: String,
+    ) {
+        val key = category + ":" + item.id
+        val remove = key in removeKeys
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = remove,
+                onCheckedChange = { checked ->
+                    removeKeys = if (checked) {
+                        removeKeys + key
+                    } else {
+                        removeKeys - key
+                    }
+                },
+            )
+            Text(
+                text + if (remove) {
+                    "；已勾选：$removeLabel"
+                } else {
+                    "；保留（按本地为准修复）"
+                },
+                fontSize = tokens.captionSize,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
     fun label(item: com.musicfusion.app.sync.SyncDiffItem) =
         "《" + item.title.ifBlank { "未命名歌曲" } + "》" +
@@ -1384,35 +1522,58 @@ private fun SyncRepairDialog(
                     Arrangement.spacedBy(tokens.chipSpacing),
             ) {
                 Text(
-                    "本地与服务器记录不一致。按本地为准" +
-                        "修复到一致，不会静默合并或改本地：",
+                    "本地与服务器记录不一致。默认逐条保留" +
+                        "并按本地为准修复到一致；勾选" +
+                        "「移除」才删除对应条目，不会" +
+                        "静默合并或改本地：",
                     fontSize = tokens.bodySize,
                 )
                 (report.downloadMissingOnServer +
                     report.downloadTaskMissingOnServer)
                     .forEach { item ->
-                        Text(
-                            "下载：" + label(item) + "——" +
-                                item.reason + "；修复：" +
+                        KeepRemoveRow(
+                            category = "localDownload",
+                            item = item,
+                            text = "下载：" + label(item) +
+                                "——" + item.reason +
+                                "；修复：" +
                                 item.repairAction,
-                            fontSize = tokens.captionSize,
+                            removeLabel =
+                                "移除本地下载记录",
                         )
                     }
                 report.favoriteMissingOnServer.forEach { item ->
-                    Text(
-                        "收藏：" + label(item) + "——" +
-                            item.reason + "；修复：" +
-                            item.repairAction,
-                        fontSize = tokens.captionSize,
+                    KeepRemoveRow(
+                        category = "localFavorite",
+                        item = item,
+                        text = "收藏：" + label(item) +
+                            "——" + item.reason +
+                            "；修复：" + item.repairAction,
+                        removeLabel = "移除本地收藏",
                     )
                 }
-                (report.favoriteExtraOnServer +
-                    report.downloadExtraOnServer)
+                report.favoriteExtraOnServer
                     .forEach { item ->
-                        Text(
-                            "服务器多出：" + label(item) + "——" +
+                        KeepRemoveRow(
+                            category = "serverFavorite",
+                            item = item,
+                            text = "服务器多出收藏：" +
+                                label(item) + "——" +
                                 item.repairAction,
-                            fontSize = tokens.captionSize,
+                            removeLabel =
+                                "移除服务器收藏记录",
+                        )
+                    }
+                report.downloadExtraOnServer
+                    .forEach { item ->
+                        KeepRemoveRow(
+                            category = "serverDownload",
+                            item = item,
+                            text = "服务器多出下载：" +
+                                label(item) + "——" +
+                                item.repairAction,
+                            removeLabel =
+                                "移除服务器下载记录",
                         )
                     }
                 report.duplicateFavorites.forEach { group ->
@@ -1489,7 +1650,22 @@ private fun SyncRepairDialog(
                         it.recordingIds.joinToString(",") in
                             dedupeGroups
                     }.flatMap { it.recordingIds.drop(1) }
-                onConfirm(dedupeIds)
+                fun removed(category: String) =
+                    removeKeys.filter {
+                        it.startsWith(category + ":")
+                    }.map { it.removePrefix(category + ":") }
+                onConfirm(
+                    SyncRepairChoice(
+                        dedupeIds = dedupeIds,
+                        removeLocalFavoriteIds =
+                            removed("localFavorite"),
+                        removeLocalDownloadIds =
+                            removed("localDownload"),
+                        removeServerFavoriteIds =
+                            removed("serverFavorite"),
+                        removeServerDownloadIds =
+                            removed("serverDownload"),
+                    ))
             }) { Text("确定修复") }
         },
         dismissButton = {

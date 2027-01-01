@@ -15,10 +15,10 @@ ok(nav.includes('fix225 trackKey 只用歌名歌手')&&!nav.includes('playerStat
 ok(view.includes('fix225 PCM 为空'),'envelope fallback');
 ok(player.includes('fix225 图标边缘加圆形唱片')&&player.includes('唱片标记点'),'vinyl ring button');
 ok(player.includes('开启音频可视化')&&player.includes('import androidx.compose.material3.Switch'),'panel switch');
-ok(mine.includes('播放页外观')&&mine.includes('coverStyle.label'),'settings summary keywords');
+ok(mine.includes('打开可视化窗口')&&!mine.includes('"播放页外观", expandAppearanceCard'),'appearance card deleted fix268');
 ok(queue.includes('val currentStreamUrl'),'stream url');
 ok(player.includes('播放链接：$it')&&mv.includes('播放链接：$it'),'share link text');
 ok(vm.includes('shareUrl = queue.currentStreamUrl')&&vm.includes('shareUrl = result.url')&&vm.includes('shareUrl = url'),'share url wiring');
-ok(b.includes('?: "0.5.87"')&&b.includes('?: 587000'),'version');
-ok(s.includes('"0.5.87"')&&s.includes('"fix267"'),'server version');
+ok(b.includes('?: "0.5.88"')&&b.includes('?: 588000'),'version');
+ok(s.includes('"0.5.88"')&&s.includes('"fix268"'),'server version');
 console.log('fix225-verify',n,'ok');

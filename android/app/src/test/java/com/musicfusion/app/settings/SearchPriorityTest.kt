@@ -33,13 +33,14 @@ class SearchPriorityTest {
     }
 
     @Test fun chartDefaultFourInUserOrder() {
-        // fix232 默认卡片 4 个：汽水、网易云、QQ、酷狗
+        // fix268 默认卡片 4 个与全局常用序对齐：
+        // 网易云、酷狗、QQ、汽水（已自定义不覆盖）
         val all = listOf(
             "猫耳FM", "拾光·咪咕音乐（夏·立夏）", "哔哩音乐", "B站", "酷狗音乐",
             "QQ音乐", "汽水音乐", "网易云音乐", "清风DJ",
         )
         assertEquals(
-            listOf("汽水音乐", "网易云音乐", "QQ音乐", "酷狗音乐"),
+            listOf("网易云音乐", "酷狗音乐", "QQ音乐", "汽水音乐"),
             ChartPriority.defaultFavorites(all),
         )
     }

@@ -19,6 +19,8 @@ import com.musicfusion.app.R
 internal fun InviteTogetherButton(
     watch: Boolean,
     tint: androidx.compose.ui.graphics.Color,
+    // fix268 与同行分享按钮等高（听歌 48dp/MV 44dp）
+    buttonSize: androidx.compose.ui.unit.Dp = 48.dp,
 ) {
     var open by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(false)
@@ -29,7 +31,7 @@ internal fun InviteTogetherButton(
         description = label,
         onClick = { open = true },
         tint = tint,
-        buttonSize = 48.dp,
+        buttonSize = buttonSize,
         iconSize = 24.dp,
     )
     if (open) {

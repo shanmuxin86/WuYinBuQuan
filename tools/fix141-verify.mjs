@@ -8,7 +8,7 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.5.87"') && gradle.includes("?: 587000"), "version 0.5.6/548000");
+ok(gradle.includes('?: "0.5.88"') && gradle.includes("?: 588000"), "version 0.5.6/548000");
 ok(gradle.includes('archivesName.set("wuyinbuquan-v$appVersionName")'), "APK名带v wuyinbuquan-v0.5.6-debug.apk");
 const nav = read("android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt");
 ok(nav.includes("fix141 向导完成/跳过落「设置」页") && nav.includes("current = Tab.MINE"), "向导完成落设置看导入进度");
@@ -26,7 +26,7 @@ ok(queue.includes("delay(700)"), "下一首预取延后700ms(fix203随机连续�
 const mvvm = read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/MvChannelViewModel.kt");
 ok(mvvm.includes("fun loadRecommended()") && mvvm.includes("recommendedMvs()"), "MV页自动加载推荐");
 const mvui = read("android/app/src/main/java/com/musicfusion/app/ui/MvChannelScreen.kt");
-ok(mvui.includes("MV推荐（${state.recommended.size}）"), "MV推荐区块上屏");
+ok(mvui.includes("MV推荐（") && mvui.includes("mergeRecommended"), "MV推荐合成卡区块上屏 fix268");
 const player = read("android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt");
 ok(player.includes('contentDescription = "换源"') && !player.includes('Text("队列", fontSize') && player.includes('showControlHint("playlist", "添加到歌单")'), "播放行图标去文字3秒提示+换源图标在音源名前(fix176)");
 ok(player.includes("详情页歌词加载成功不显示搜索行"), "歌词胶囊纠正见fix142");

@@ -984,6 +984,108 @@ object DiscoverBannerLogic {
      * 分隔符内）。尾巴与本曲歌名/专辑相同必剥，
      * ·/| 后任意尾巴按非姓名信息剥。
      */
+    /**
+     * fix268 汽水等短视频源歌单式标题判定：专题词
+     * 搜索把歌单/合集条目冒充歌曲（「抖音热歌
+     * 500首」「经典老歌合集」「新歌榜最火新歌」
+     * 「转推」类）。强规则：数字+首、歌单/合集/
+     * 排行榜/榜单后缀短语、转推/必听精选类推广词；
+     * 真歌名不误杀（《500》、含「榜」单字歌名保留，
+     * 只认完整歌单式短语）。六专题整首剔。
+     */
+    private val PLAYLIST_STYLE_PHRASES = listOf(
+        "抖音热歌", "经典老歌", "新歌榜", "最火新歌",
+        "热门歌单", "热歌榜", "歌曲合集", "音乐合集",
+        "精选歌单", "歌单精选", "必听歌单", "转推",
+        "歌曲排行榜", "音乐排行榜", "热门排行榜",
+        "新歌速递榜", "抖音神曲合集",
+    )
+    private val PLAYLIST_COUNT = Regex(
+        "\\d+\\s*首")
+
+    fun isPlaylistStyleTopicTitle(title: String): Boolean {
+        val norm = normalizeTopicText(title)
+        if (norm.isEmpty()) return false
+        if (PLAYLIST_COUNT.containsMatchIn(title)) {
+            return true
+        }
+        // 歌单式短语须占标题主体（短语+通用后缀或
+        // 标题以短语开头），真歌名中间含词不误杀
+        return PLAYLIST_STYLE_PHRASES.any { phrase ->
+            norm == phrase ||
+                (norm.startsWith(phrase) &&
+                    (norm.length - phrase.length <= 8 ||
+                        TOPIC_GENERIC_SUFFIX.matches(
+                            norm.removePrefix(phrase))))
+        }
+    }
+
+    /**
+     * fix268 歌手账号名判定：短视频/歌单账号冒充
+     * 歌手（「XX音乐」「XX官方」「XX电台/频道/
+     * 工作室/传媒/唱片/娱乐/BGM」）。只认账号式
+     * 后缀/整名，真歌手不误杀（五月天、乐队名、
+     * 带「音乐」在中间的组合名保留须后缀命中）。
+     */
+    private val ACCOUNT_ARTIST_SUFFIXES = listOf(
+        "音乐", "官方", "电台", "频道", "工作室",
+        "传媒", "唱片", "娱乐", "精选", "推荐",
+        "歌单", "抖音", "快手", "bgm", "背景音乐",
+        "纯音乐", "音乐馆", "音乐库",
+    )
+
+    fun isAccountStyleArtist(name: String): Boolean {
+        val a = normalizeTopicText(name)
+        if (a.length < 3) return false
+        if (a in setOf("纯音乐", "背景音乐", "轻音乐")) {
+            return true
+        }
+        return ACCOUNT_ARTIST_SUFFIXES.any { suffix ->
+            a.length > suffix.length &&
+                a.endsWith(suffix)
+        }
+    }
+
+    /**
+     * fix268 汽水降权限量（用户拍板不整源排除）：
+     * 仅汽水单来源的条目排到其他来源之后（保
+     * 相对序），且最多保留 [limit] 条；含其他
+     * 来源的合并条目不受影响。纯逻辑单测覆盖。
+     */
+    fun demoteQishuiOnly(
+        tracks: List<MergedTrackUi>,
+        limit: Int = 10,
+    ): List<MergedTrackUi> {
+        fun qishuiOnly(track: MergedTrackUi): Boolean =
+            track.sources.isNotEmpty() &&
+                track.sources.all { "汽水" in it.label }
+        val others = tracks.filterNot { qishuiOnly(it) }
+        val qishui = tracks.filter { qishuiOnly(it) }
+            .take(limit)
+        return others + qishui
+    }
+
+    /**
+     * fix268 热门歌手回落封面避综艺：专辑/歌名带
+     * 综艺节目标记的封面多为节目宣传图，不作
+     * 歌手代表图（宁可首字）；人物照通道优先，
+     * 此判定只管回落代表曲封面。
+     */
+    private val VARIETY_MARKERS = listOf(
+        "综艺", "节目", "真人秀", "选秀", "晚会",
+        "演唱会实况", "音乐现场秀", "我是歌手",
+        "中国好声音", "歌手202", "乘风破浪",
+        "披荆斩棘", "天赐的声音", "我们的歌",
+        "时光音乐会", "声生不息",
+    )
+
+    fun isVarietyCover(
+        album: String?, title: String,
+    ): Boolean {
+        val text = (album.orEmpty() + title)
+        return VARIETY_MARKERS.any { it in text }
+    }
+
     fun cleanTopicArtistName(
         raw: String, title: String = "",
         album: String? = null,
@@ -1558,9 +1660,9 @@ private fun DiscoverTopicBanner(
             val gradient = gradients[page % gradients.size]
             // fix266 横幅封面默认首字封面（专题标题首字，
             // 复用歌曲卡 CoverImage 首字占位同风格）；
-            // fix264 其余来源=专题封面图（自制图）或
+            // fix264 其余来源=专题固定图或
             // 第一首歌封面（上次打开专题缓存，无缓存
-            // 回落专题图不空白）；展示=方块缩略图（默认）
+            // 回落专题图不空白）；展示=封面方块（默认）
             // 或整幅背景图+暗罩，首字来源两种展示同规则
             // fix265 随机动态：横幅分页轮到该专题时从
             // 缓存封面池随机同步列表一首歌封面（避开
@@ -1843,6 +1945,10 @@ private fun SearchPage(
         com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
     /** fix267 专题上传封面本地路径。 */
     topicUploadedCoverPath: String = "",
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
 ) {
     val tokens = LocalMusicFusionTokens.current
     androidx.activity.compose.BackHandler { onBack() }
@@ -1941,6 +2047,7 @@ private fun SearchPage(
                 onAddToPlaylist = onAddToPlaylist,
                 miniPlayerVisible = miniPlayerVisible,
                 chartStampPosition = chartStampPosition,
+                mergedStampMode = mergedStampMode,
             )
         } else {
             SearchHistoryContent(
@@ -2660,6 +2767,16 @@ fun DiscoverScreen(
         com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
     /** fix267 专题上传封面本地路径。 */
     topicUploadedCoverPath: String = "",
+    /** fix268 榜单排列（水平并排默认/上下垂直）。 */
+    chartLayoutMode: com.musicfusion.app.settings
+        .ChartLayoutMode =
+        com.musicfusion.app.settings.ChartLayoutMode
+            .HORIZONTAL,
+    /** fix268 合并卡印戳（合并默认/拆分逐行）。 */
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     /** 页眉 NAS 三态点按：跳设置账号登录配置位置并高亮。 */
     onNasStatusClick: () -> Unit = {},
     /** 行内 MV 快捷：播放该曲并进 MV（无 MV 音源时按钮置灰不触发）。 */
@@ -3737,6 +3854,8 @@ state.mvCommonNames.indexOf(it.pluginName)
                                     widthMode = cardWidthChart,
                                     stampPosition =
                                         chartStampPosition,
+                                    layoutMode =
+                                        chartLayoutMode,
                                     onClick = {
                                         onOpenChart(iv.index)
                                     },
@@ -3901,6 +4020,7 @@ state.mvCommonNames.indexOf(it.pluginName)
             pluginName = state.selectedOnlinePlugin.orEmpty(),
             cards = state.chartCards,
             stampPosition = chartStampPosition,
+            layoutMode = chartLayoutMode,
             onBack = onCloseAllCharts,
             onOpenChart = onOpenChart,
             miniPlayerVisible = miniPlayerVisible,
@@ -3933,6 +4053,7 @@ state.mvCommonNames.indexOf(it.pluginName)
             topicDetailCoverMode = topicDetailCoverMode,
             topicUploadedCoverPath =
                 topicUploadedCoverPath,
+            mergedStampMode = mergedStampMode,
         )
     }
     // fix258小修 搜索一页三态覆盖层：详情打开时让位，
@@ -3975,6 +4096,7 @@ state.mvCommonNames.indexOf(it.pluginName)
             onAddToPlaylist = onTrackAddToPlaylist,
             miniPlayerVisible = miniPlayerVisible,
             chartStampPosition = chartStampPosition,
+                mergedStampMode = mergedStampMode,
         )
     }
     }
@@ -3991,6 +4113,10 @@ state.mvCommonNames.indexOf(it.pluginName)
 @Composable
 private fun DiscoverTrackCard(
     track: MergedTrackUi,
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     isFavorite: Boolean = false,
     serverConnected: Boolean,
     downloadingKeys: Set<String>,
@@ -4031,6 +4157,9 @@ private fun DiscoverTrackCard(
                 label = stampLabels.joinToString("·"),
                 subLabel = track.sources
                     .firstNotNullOfOrNull { it.bestQuality },
+                splitMerged = mergedStampMode ==
+                    com.musicfusion.app.settings
+                        .MergedStampMode.SPLIT,
             )
         Column(
             modifier = Modifier.padding(tokens.cardPadding),
@@ -4047,7 +4176,13 @@ private fun DiscoverTrackCard(
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         // fix101 标题截断避让右上角印戳
                         modifier = Modifier.padding(
-                            end = sourceStampReserve(
+                            end = if (mergedStampMode ==
+                                com.musicfusion.app.settings
+                                    .MergedStampMode.SPLIT)
+                                sourceStampReserveSplit(
+                                    stampLabels
+                                        .joinToString("·"))
+                            else sourceStampReserve(
                                 stampLabels.joinToString("·")),
                         ),
                     )
@@ -4540,6 +4675,9 @@ private fun ChartCard(
     widthMode: com.musicfusion.app.settings
         .DiscoverCardWidthMode =
         com.musicfusion.app.settings.DiscoverCardWidthMode.SQUARE,
+    // fix268 榜单排列：水平并排（默认）/上下垂直
+    layoutMode: com.musicfusion.app.settings.ChartLayoutMode =
+        com.musicfusion.app.settings.ChartLayoutMode.HORIZONTAL,
 ) {
     // fix267 榜单方形封面统一尺寸：各平台/各卡宽模式
     // 同为 56dp 方封面（卡宽模式只管列数/卡宽，
@@ -4561,8 +4699,21 @@ private fun ChartCard(
             1.dp, tokens.songCardBorderColor),
     ) {
         Box(Modifier.fillMaxWidth()) {
+            val verticalLayout = layoutMode ==
+                com.musicfusion.app.settings
+                    .ChartLayoutMode.VERTICAL
             Row(
-                modifier = Modifier.padding(tokens.cardPadding),
+                // fix268 水平并排右距调小约 6dp（印戳
+                // 槽位贴右）；垂直模式四边 cardPadding
+                modifier = if (verticalLayout) {
+                    Modifier.padding(tokens.cardPadding)
+                } else {
+                    Modifier.padding(
+                        start = tokens.cardPadding,
+                        top = tokens.cardPadding,
+                        end = 6.dp,
+                        bottom = tokens.cardPadding)
+                },
                 horizontalArrangement =
                     Arrangement.spacedBy(tokens.chipSpacing),
                 verticalAlignment = Alignment.CenterVertically,
@@ -4595,8 +4746,10 @@ private fun ChartCard(
                     modifier = Modifier.weight(1f)
                         // fix267 居中模式印戳入行占位，标题
                         // 只需避让右上角模式的悬浮印戳
+                        // （垂直模式印戳在榜名下，不避让）
                         .then(
-                            if (stampPosition ==
+                            if (!verticalLayout &&
+                                stampPosition ==
                                 com.musicfusion.app.settings
                                     .ChartStampPosition
                                     .TOP_END)
@@ -4604,6 +4757,8 @@ private fun ChartCard(
                                     end = sourceStampReserve(
                                         card.pluginName))
                             else Modifier),
+                    verticalArrangement =
+                        Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         card.chartTitle, fontSize = tokens.itemTitleSize,
@@ -4611,6 +4766,11 @@ private fun ChartCard(
                         color = tokens.onSurface,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
+                    // fix268 上下垂直：印戳全称在榜名
+                    // 下方（不去「音乐」后缀）
+                    if (verticalLayout) {
+                        SourceStampCard(card.pluginName)
+                    }
                 }
                 // fix267 印戳与封面居中（默认）：入行布局
                 // 参与占位，Row 居中对齐使印戳与方形
@@ -4618,16 +4778,28 @@ private fun ChartCard(
                 // 与封面左距等距；长印戳（网易云音乐）
                 // 挤压标题截断，绝不与封面/标题重叠，
                 // 标题-印戳间距 chipSpacing 全平台一致
-                if (stampPosition ==
+                if (!verticalLayout && stampPosition ==
                     com.musicfusion.app.settings
                         .ChartStampPosition
                         .CENTERED_WITH_COVER) {
-                    SourceStampCard(card.pluginName)
+                    // fix268 水平并排：印戳去「音乐」
+                    // 后缀，固定 64dp 宽度槽位居中，
+                    // 四家（网易云/酷狗/QQ/汽水）左右
+                    // 缘一致，右距 6dp
+                    Box(
+                        modifier = Modifier.width(64.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SourceStampCard(
+                            SourceStampColors
+                                .chartShortLabel(
+                                    card.pluginName))
+                    }
                 }
             }
             // fix266 印戳位置可自定义：右上角为旧悬浮
-            // 位置（标题按 reserve 避让）
-            if (stampPosition ==
+            // 位置（标题按 reserve 避让；垂直模式不用）
+            if (!verticalLayout && stampPosition ==
                 com.musicfusion.app.settings
                     .ChartStampPosition.TOP_END) {
                 SourceStampCard(
@@ -4932,6 +5104,8 @@ private fun AllChartsPage(
     cards: List<ChartCardUi>,
     stampPosition: com.musicfusion.app.settings.ChartStampPosition =
         com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
+    layoutMode: com.musicfusion.app.settings.ChartLayoutMode =
+        com.musicfusion.app.settings.ChartLayoutMode.HORIZONTAL,
     onBack: () -> Unit,
     onOpenChart: (Int) -> Unit,
     miniPlayerVisible: Boolean = false,
@@ -4971,6 +5145,7 @@ private fun AllChartsPage(
                         ChartCard(
                             card = card, selected = false,
                             stampPosition = stampPosition,
+                            layoutMode = layoutMode,
                             onClick = { onOpenChart(rowIndex * 2 + col) },
                             modifier = Modifier.weight(1f),
                         )
@@ -5008,6 +5183,10 @@ private fun SearchResultsContent(
     miniPlayerVisible: Boolean = false,
     chartStampPosition: com.musicfusion.app.settings.ChartStampPosition =
         com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
 ) {
     val tokens = LocalMusicFusionTokens.current
     DiscoverScopeChips(state, onScopeChange)
@@ -5190,6 +5369,7 @@ private fun SearchResultsContent(
                 items(visibleResults) { (index, track) ->
                     DiscoverTrackCard(
                         track = track,
+                        mergedStampMode = mergedStampMode,
                         isFavorite = track.isFavoriteIn(
                             state.favoriteIds),
                         serverConnected = state.serverConnected,

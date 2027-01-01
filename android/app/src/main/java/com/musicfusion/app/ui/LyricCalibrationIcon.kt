@@ -1,7 +1,15 @@
 package com.musicfusion.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -143,4 +151,71 @@ internal fun LyricCalibrationIcon(
             LyricCalibrationIconStyle.ARROWS -> Unit
         }
     }
+}
+
+/**
+ * fix268 歌词校准图标选项：只放听歌/MV 详情独立
+ * 设置（校准面板内），不归播放胶囊、设置主界面
+ * 不重复添加；两处入口同受控、默认 B 不变。
+ * 面板宽 148dp，四选项 2x2 图标格（图标+小字），
+ * 选中描边主色。
+ */
+@Composable
+internal fun LyricCalibrationIconPicker(
+    selected: LyricCalibrationIconStyle,
+    onChange: (LyricCalibrationIconStyle) -> Unit,
+) {
+    val tokens = com.musicfusion.app.ui.theme
+        .LocalMusicFusionTokens.current
+    Text(
+        "校准图标",
+        fontSize = tokens.captionSize,
+        color = tokens.onSurfaceMuted,
+        maxLines = 1, softWrap = false,
+    )
+    LyricCalibrationIconStyle.entries.chunked(2)
+        .forEach { rowStyles ->
+            Row(
+                horizontalArrangement =
+                    Arrangement.spacedBy(8.dp),
+            ) {
+                rowStyles.forEach { style ->
+                    val isSelected = style == selected
+                    Column(
+                        horizontalAlignment =
+                            Alignment.CenterHorizontally,
+                        modifier = Modifier.size(width = 52.dp,
+                            height = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isSelected)
+                                    tokens.primary.copy(
+                                        alpha = 0.16f)
+                                else tokens.card)
+                            .border(
+                                1.dp,
+                                if (isSelected) tokens.primary
+                                else tokens.outline,
+                                RoundedCornerShape(12.dp))
+                            .clickable { onChange(style) },
+                        verticalArrangement =
+                            Arrangement.Center,
+                    ) {
+                        LyricCalibrationIcon(
+                            style = style,
+                            tint = tokens.onSurface,
+                            size = 24.dp,
+                        )
+                        Text(
+                            // 窄格只显短名（纯箭头/A/B/C）
+                            style.label
+                                .substringBefore(' '),
+                            fontSize = 10.sp,
+                            color = tokens.onSurfaceMuted,
+                            maxLines = 1, softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
 }
