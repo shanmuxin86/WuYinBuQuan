@@ -298,8 +298,7 @@ fun RoundedCapsuleTabs(
                 )
                 subLabels?.getOrNull(index)?.let { sub ->
                     val highlighted =
-                        subLabelHighlighted.getOrNull(index)
-                            == true
+                        subLabelHighlighted.getOrNull(index) == true
                     Text(
                         sub, fontSize = tokens.captionSize,
                         fontWeight = if (highlighted)
