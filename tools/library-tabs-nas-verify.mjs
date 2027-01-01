@@ -36,7 +36,7 @@ const check = (name, cond) => {
 // 1) 我的页选项卡：五项顺序（fix44）/角标/横滑/独立滚动空态
 check("选项卡五项顺序", library.includes(
   'PLAYLISTS("歌单"), FAVORITES("收藏"), LOCAL("本地"), NAS("NAS"), DOWNLOADS("下载")'));
-check("TabRow+HorizontalPager 横滑", library.includes("TabRow(") &&
+check("圆角胶囊页签+HorizontalPager 横滑 fix271", library.includes("RoundedCapsuleTabs(") &&
   library.includes("HorizontalPager(") &&
   library.includes("rememberPagerState"));
 check("下载角标=进行中任务数", library.includes(
@@ -156,8 +156,8 @@ check("NAS镜像落nas_file本地表", sync.includes("refreshNasLibrary()") &&
 check("同步与下载完成刷NAS镜像", (sync.match(/refreshNasLibrary\(\)/g) || []).length >= 3);
 check("进NAS选项卡拉曲库", library.includes("onNasTabShown") &&
   nav.includes("refreshNasLibrary()"));
-check("五选项卡统计数文字下方", library.includes("统计数放文字") &&
-  library.includes("Column(horizontalAlignment = Alignment.CenterHorizontally)"));
+check("五选项卡统计数文字下方 fix271胶囊第二行", library.includes("统计数仍放名称") &&
+  library.includes("subLabels = badges.map"));
 
 check("网易无param补大图", adapters.includes("music.126.net") &&
   adapters.includes("param=800y800"));

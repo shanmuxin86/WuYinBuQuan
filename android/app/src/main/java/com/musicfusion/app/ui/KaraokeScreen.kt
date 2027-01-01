@@ -233,6 +233,11 @@ fun KaraokeScreen(
     onEnterFullscreen: () -> Unit = {},
     /** fix255 K歌详情三切换：听歌/MV/K歌（K歌选中）。 */
     onSwitchPlayMode: (PlayMode) -> Unit = {},
+    /** fix271 合并卡印戳全局设置（默认合并显示）。 */
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
 ) {
     val tokens = LocalMusicFusionTokens.current
     val cardShape = RoundedCornerShape(tokens.cardRadius)
@@ -389,7 +394,11 @@ fun KaraokeScreen(
             border = androidx.compose.foundation.BorderStroke(1.dp, tokens.songCardBorderColor)) {
                     Box(Modifier.fillMaxWidth()) {
                         // 歌曲列表行印戳水印（fix37）：-12° 最底层
-                        SourceStampRowWatermark(result.pluginName)
+                        SourceStampRowWatermark(
+                            result.pluginName,
+                            splitMerged = mergedStampMode ==
+                                com.musicfusion.app.settings
+                                    .MergedStampMode.SPLIT)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -398,7 +407,15 @@ fun KaraokeScreen(
                             Column(
                                 modifier = Modifier.weight(1f)
                                     // fix101 标题避让印戳（点歌按钮宽一并预留）
-                                    .padding(end = sourceStampReserve(
+                                    .padding(end = if (
+                                        mergedStampMode ==
+                                        com.musicfusion.app
+                                            .settings
+                                            .MergedStampMode
+                                            .SPLIT)
+                                        sourceStampReserveSplit(
+                                            result.pluginName)
+                                    else sourceStampReserve(
                                         result.pluginName)),
                             ) {
                                 Text(
@@ -530,6 +547,17 @@ fun KaraokeScreen(
                         }
                     }
                 }
+            }
+            // fix271 伴奏候选区常显空态：底部页开麦
+            // 链路卡下常显，未点歌明示暂无候选/点歌
+            // 后自动搜伴奏（与详情区共用组件一份）
+            if (!fullscreen) {
+                AccompanimentCandidatesSection(
+                    state = state,
+                    alwaysShow = true,
+                    onSelectAccompaniment =
+                        onSelectAccompaniment,
+                )
             }
             // 歌名 + 分数占位；fix255 底部点歌页不显带入
             // 歌名行（入口清空，只点歌），全屏详情才显
@@ -884,113 +912,16 @@ fun KaraokeScreen(
             }
 
             }
-            // 伴奏候选区：当前曲变化时多插件并行搜（ViewModel），
-            // 已按 tier→可信度→时长差排序并自动选首选，可点选改选。
-            if (state.isSearchingAccompaniment ||
-                state.accompanimentCandidates.isNotEmpty() ||
-                state.title.isNotBlank()
-            ) {
-                Text(
-                    if (state.isSearchingAccompaniment) "伴奏候选（搜索中…）"
-                    else "伴奏候选（${state.accompanimentCandidates.size}）",
-                    fontSize = tokens.sectionTitleSize,
-                    fontWeight = FontWeight.SemiBold,
-                    color = tokens.onBackground,
+            // fix271 伴奏候选区本体抽共用组件：
+            // 全屏详情在此处显示（口径不变），底部页
+            // 在开麦链路卡下常显（见上方），不重复渲染
+            if (fullscreen) {
+                AccompanimentCandidatesSection(
+                    state = state,
+                    alwaysShow = false,
+                    onSelectAccompaniment =
+                        onSelectAccompaniment,
                 )
-                if (!state.isSearchingAccompaniment &&
-                    state.accompanimentCandidates.isEmpty()
-                ) {
-                    Text(
-                        "暂无伴奏候选：导入伴奏插件后重新点歌，或换一首试试",
-                        fontSize = tokens.bodySize,
-                        color = tokens.onSurfaceMuted,
-                    )
-                }
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth()
-                        .heightIn(max = tokens.candidateListMaxHeight),
-                    verticalArrangement = Arrangement
-                        .spacedBy(tokens.itemSpacing),
-                ) {
-                    items(
-                        state.accompanimentCandidates,
-                        key = { it.key },
-                    ) { candidate ->
-                        val selected =
-                            candidate.key == state.selectedAccompanimentKey
-                        // 整卡可点：原标题键+「选择」键同动作双焦点站，
-                        // 卡片其余区域点了没反应
-                        Card(
-                            onClick = { onSelectAccompaniment(candidate) },
-                            modifier = Modifier.fillMaxWidth()
-                                .semantics { this.selected = selected },
-                            shape = cardShape, colors = cardColors,
-            border = androidx.compose.foundation.BorderStroke(1.dp, tokens.songCardBorderColor)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .padding(tokens.cardPadding),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            "${candidate.tier.label} · " +
-                                                candidate.title
-                                                    .ifBlank { state.title },
-                                            fontSize = tokens.itemTitleSize,
-                                            fontWeight = if (selected)
-                                                FontWeight.Bold
-                                            else FontWeight.Normal,
-                                            color = if (selected)
-                                                tokens.primary
-                                            else tokens.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    Text(
-                                        listOfNotNull(
-                                            candidate.artistText
-                                                .takeIf { it.isNotBlank() },
-                                            candidate.pluginName
-                                                .takeIf { it.isNotBlank() },
-                                            candidate.durationText
-                                                .takeIf { it.isNotBlank() },
-                                            candidate.durationDiffMs?.let {
-                                                "时长差 ${kotlin.math.abs(it) / 1000}s"
-                                            },
-                                            candidate.matchConfidence?.let {
-                                                "可信度 ${(it * 100).toInt()}%"
-                                            },
-                                            candidate.quality,
-                                            candidate.format,
-                                        ).joinToString(" · "),
-                                        fontSize = tokens.captionSize,
-                                        color = tokens.onSurfaceMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(
-                                    when {
-                                        selected &&
-                                            state.isResolvingAccompaniment ->
-                                            "取链中…"
-                                        selected &&
-                                            state.isPlayingAccompaniment ->
-                                            "✓ 播放中"
-                                        selected -> "✓ 已选"
-                                        else -> "选择"
-                                    },
-                                    fontSize = tokens.bodySize,
-                                    fontWeight = if (selected)
-                                        FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selected) tokens.primary
-                                    else tokens.onSurfaceMuted,
-                                )
-                            }
-                        }
-                    }
-                }
             }
 
             // 点歌队列
@@ -1145,5 +1076,151 @@ private fun PitchLineCanvas(
             }
         }
         if (inSegment) drawPath(segment, sungColor, style = Stroke(width = 4f))
+    }
+}
+
+/**
+ * fix271 伴奏候选区（底部页常显空态 + 全屏详情共用
+ * 一份）：当前曲变化时多插件并行搜（ViewModel），
+ * 已按 tier→可信度→时长差排序并自动选首选，可点选
+ * 改选。[alwaysShow] 底部页未点歌也常显空态明示
+ * 点歌后自动搜伴奏，不造假候选。
+ */
+@Composable
+private fun AccompanimentCandidatesSection(
+    state: KaraokeUiState,
+    alwaysShow: Boolean,
+    onSelectAccompaniment: (AccompanimentCandidateUi) -> Unit,
+) {
+    val tokens = LocalMusicFusionTokens.current
+    val cardShape = RoundedCornerShape(tokens.cardRadius)
+    val cardColors = CardDefaults.cardColors(
+        containerColor = tokens.songCardBackground,
+        contentColor = tokens.onSurface,
+    )
+    // 全屏无候选/无标题时不发射空 Column，
+    // 免外层 spacedBy 多一段空隙（审查建议）
+    if (!alwaysShow && !state.isSearchingAccompaniment &&
+        state.accompanimentCandidates.isEmpty() &&
+        state.title.isBlank()
+    ) return
+    Column(
+        verticalArrangement =
+            Arrangement.spacedBy(tokens.itemSpacing),
+    ) {
+        // 伴奏候选区：当前曲变化时多插件并行搜（ViewModel），
+        // 已按 tier→可信度→时长差排序并自动选首选，可点选改选。
+        if (alwaysShow || state.isSearchingAccompaniment ||
+            state.accompanimentCandidates.isNotEmpty() ||
+            state.title.isNotBlank()
+        ) {
+            Text(
+                if (state.isSearchingAccompaniment) "伴奏候选（搜索中…）"
+                else "伴奏候选（${state.accompanimentCandidates.size}）",
+                fontSize = tokens.sectionTitleSize,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.onBackground,
+            )
+            if (!state.isSearchingAccompaniment &&
+                state.accompanimentCandidates.isEmpty()
+            ) {
+                Text(
+                    // fix271 未点歌常显空态明示点歌后自动搜，
+                    // 已点歌无候选与详情区口径一致，不造假
+                    if (state.title.isBlank())
+                        "暂无伴奏候选：先搜歌点歌，" +
+                            "点歌后自动搜伴奏"
+                    else "暂无伴奏候选：导入伴奏插件后" +
+                        "重新点歌，或换一首试试",
+                    fontSize = tokens.bodySize,
+                    color = tokens.onSurfaceMuted,
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(max = tokens.candidateListMaxHeight),
+                verticalArrangement = Arrangement
+                    .spacedBy(tokens.itemSpacing),
+            ) {
+                items(
+                    state.accompanimentCandidates,
+                    key = { it.key },
+                ) { candidate ->
+                    val selected =
+                        candidate.key == state.selectedAccompanimentKey
+                    // 整卡可点：原标题键+「选择」键同动作双焦点站，
+                    // 卡片其余区域点了没反应
+                    Card(
+                        onClick = { onSelectAccompaniment(candidate) },
+                        modifier = Modifier.fillMaxWidth()
+                            .semantics { this.selected = selected },
+                        shape = cardShape, colors = cardColors,
+        border = androidx.compose.foundation.BorderStroke(1.dp, tokens.songCardBorderColor)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(tokens.cardPadding),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "${candidate.tier.label} · " +
+                                            candidate.title
+                                                .ifBlank { state.title },
+                                        fontSize = tokens.itemTitleSize,
+                                        fontWeight = if (selected)
+                                            FontWeight.Bold
+                                        else FontWeight.Normal,
+                                        color = if (selected)
+                                            tokens.primary
+                                        else tokens.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                Text(
+                                    listOfNotNull(
+                                        candidate.artistText
+                                            .takeIf { it.isNotBlank() },
+                                        candidate.pluginName
+                                            .takeIf { it.isNotBlank() },
+                                        candidate.durationText
+                                            .takeIf { it.isNotBlank() },
+                                        candidate.durationDiffMs?.let {
+                                            "时长差 ${kotlin.math.abs(it) / 1000}s"
+                                        },
+                                        candidate.matchConfidence?.let {
+                                            "可信度 ${(it * 100).toInt()}%"
+                                        },
+                                        candidate.quality,
+                                        candidate.format,
+                                    ).joinToString(" · "),
+                                    fontSize = tokens.captionSize,
+                                    color = tokens.onSurfaceMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                when {
+                                    selected &&
+                                        state.isResolvingAccompaniment ->
+                                        "取链中…"
+                                    selected &&
+                                        state.isPlayingAccompaniment ->
+                                        "✓ 播放中"
+                                    selected -> "✓ 已选"
+                                    else -> "选择"
+                                },
+                                fontSize = tokens.bodySize,
+                                fontWeight = if (selected)
+                                    FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) tokens.primary
+                                else tokens.onSurfaceMuted,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -1756,12 +1756,15 @@ private fun LyricOffsetPanel(
     // fix265 新布局：标题完整单行（标题防折行）；偏移两行居中；
     // 左侧竖排 0.5s/1s/5s、右侧竖排上箭头/重置/
     // 下箭头（fix266 重置居中）；胶囊收窄使该行宽
-    // 不超标题「歌词校准」宽度（行宽 104dp：
-    // 胶囊 52+间距 8+右列 44），步进输入跟随行宽
-    // 同宽缩窄；最下面 √保存与 ×关闭。关闭后
-    // 睡眠/校准双图标恢复贴边不变
+    // 不超标题「歌词校准」宽度，步进输入缩窄；
+    // 最下面 √保存与 ×关闭。关闭后睡眠/校准双
+    // 图标恢复贴边不变。
+    // fix271 面板整体缩窄 148→132dp、内边距
+    // 12→8dp、步进胶囊 52→48dp、步进秒数输入
+    // 104→80dp，让左侧歌词更宽（MV 校准面板
+    // 独立不动）；√保存×关闭、步进三档保留
     Column(
-        modifier = Modifier.width(148.dp)
+        modifier = Modifier.width(132.dp)
             .padding(start = 8.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(
@@ -1770,7 +1773,7 @@ private fun LyricOffsetPanel(
             .border(1.dp, tokens.outline.copy(alpha = 0.5f),
                 RoundedCornerShape(16.dp))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1784,7 +1787,7 @@ private fun LyricOffsetPanel(
                 .TextAlign.Center,
         )
         Column(
-            modifier = Modifier.widthIn(max = 120.dp),
+            modifier = Modifier.widthIn(max = 108.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             listOf(offsetLine1, offsetLine2).forEach { line ->
@@ -1812,15 +1815,17 @@ private fun LyricOffsetPanel(
             )
         }
         Row(
-            // fix266 行宽不超标题宽度，胶囊固定收窄
-            modifier = Modifier.width(104.dp),
+            // fix266 行宽不超标题宽度，胶囊固定收窄；
+            // fix271 行宽 104→100dp（胶囊 48+间距
+            // 8+右列 44）
+            modifier = Modifier.width(100.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 左侧竖排步进三档（步进自绘胶囊显数字，
             // 0.5s/1s/5s 完整显示）
             Column(
-                modifier = Modifier.width(52.dp),
+                modifier = Modifier.width(48.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(500L to "0.5s", 1_000L to "1s",
@@ -1894,7 +1899,7 @@ private fun LyricOffsetPanel(
             }
         }
         // fix253 步进秒数可输入自定义（0.1–30 秒）；
-        // fix266 跟随上方行宽同宽（104dp）自动缩窄
+        // fix271 步进秒数宽度 104→80dp 缩窄
         OutlinedTextField(
             value = stepText,
             onValueChange = { raw ->
@@ -1916,17 +1921,11 @@ private fun LyricOffsetPanel(
             suffix = { Text("秒", fontSize = 12.sp) },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.width(104.dp),
+            modifier = Modifier.width(80.dp),
         )
         // fix269 校准图标四选项不在校准面板，移详情
         // 独立设置界面按顺序摆放；面板只留偏移调整
-        // fix267 保存口径小字：听歌按这首歌保存
-        Text(
-            "按这首歌保存",
-            fontSize = tokens.captionSize,
-            color = tokens.onSurfaceMuted,
-            maxLines = 1,
-        )
+        // fix271 去「按这首歌保存」提示文案
         // 最下面 √保存与 ×关闭
         Row(
             modifier = Modifier.fillMaxWidth(),

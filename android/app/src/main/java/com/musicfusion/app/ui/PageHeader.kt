@@ -1,5 +1,6 @@
 package com.musicfusion.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -233,4 +238,82 @@ fun PageSearchBar(
                 }
             },
         )
+}
+
+/**
+ * fix271 圆角胶囊页签（MV 底部页/我的音乐我做主共用）：
+ * 容器与全应用圆角卡片同底色同描边、全圆角，选中胶囊
+ * primary 实底 + onPrimary 字（强对比），未选中透明底
+ * 弱化字；[subLabels] 为页签第二行计数（我的页五页签），
+ * [subLabelHighlighted] 标计数需高亮的页签（下载进行中）。
+ */
+@Composable
+fun RoundedCapsuleTabs(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    subLabels: List<String>? = null,
+    subLabelHighlighted: List<Boolean> = emptyList(),
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalMusicFusionTokens.current
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(percent = 50))
+            .background(tokens.songCardBackground)
+            .border(
+                1.dp, tokens.songCardBorderColor,
+                RoundedCornerShape(percent = 50))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        labels.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            Column(
+                modifier = Modifier.weight(1f)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(
+                        if (selected) tokens.primary
+                        else androidx.compose.ui.graphics
+                            .Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .semantics { this.selected = selected }
+                    .padding(
+                        horizontal = 4.dp,
+                        // 单行触摸高约 48dp（字高+上下
+                        // 14dp），两行计数模式约 48dp
+                        vertical = if (subLabels != null)
+                            6.dp else 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    label, fontSize = tokens.bodySize,
+                    fontWeight = if (selected)
+                        FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) tokens.onPrimary
+                    else tokens.onSurfaceMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                subLabels?.getOrNull(index)?.let { sub ->
+                    val highlighted =
+                        subLabelHighlighted.getOrNull(index)
+                            == true
+                    Text(
+                        sub, fontSize = tokens.captionSize,
+                        fontWeight = if (highlighted)
+                            FontWeight.Bold
+                        else FontWeight.Normal,
+                        color = when {
+                            selected -> tokens.onPrimary
+                            highlighted -> tokens.primary
+                            else -> tokens.onSurfaceMuted
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
 }

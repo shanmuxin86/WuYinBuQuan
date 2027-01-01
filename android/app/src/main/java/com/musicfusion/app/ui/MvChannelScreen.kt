@@ -26,8 +26,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -171,9 +171,10 @@ object MvChannelLogic {
     val CATEGORIES = listOf(
         "全部", "华语", "欧美", "日韩", "现场", "官方")
 
-    /** fix269 MV 底部页四页签（默认停 MV推荐）。 */
+    /** fix271 MV 底部页四页签精简名（默认停推荐，
+     *  长名在窄屏显示不全）。 */
     val TABS = listOf(
-        "MV推荐", "MV榜单", "本地MV库", "NAS曲库")
+        "推荐", "榜单", "本地", "NAS")
 
     private fun norm(value: String): String =
         value.lowercase()
@@ -258,11 +259,16 @@ fun MvChannelScreen(
     onDownloadLocal: (MvCandidateUi) -> Unit,
     onDownloadNas: (MvCandidateUi) -> Unit,
     onPlayLocal: (LocalMvUi) -> Unit = {},
+    /** fix271 合并卡印戳全局设置（MV 合成卡同受控）。 */
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
 ) {
     val tokens = LocalMusicFusionTokens.current
     // fix268 MV 分类筛选（页内状态，不动模式/返回）
     var mvCategory by remember { mutableStateOf("全部") }
-    // fix269 四页签：默认 MV推荐，各页签独立滚动状态，
+    // fix269 四页签：默认推荐，各页签独立滚动状态，
     // 切换不丢各自滚动位置（状态留在本组合不随页签销毁）
     var mvTab by remember { mutableStateOf(0) }
     val recommendListState = rememberLazyListState()
@@ -272,8 +278,9 @@ fun MvChannelScreen(
 
     Column(modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding)) {
         // 六页统一页眉（fix37）：问候+NAS三态+标题；
-        // fix269 标题后副信息改标题下一行两行显示，
-        // 不再挤在标题右侧同行（不改共用 PageHeader）
+        // fix271 副标题恢复与主标题 MV 同一行
+        // （撤销 fix269 下一行两行，共用 PageHeader
+        // subtitle 同行口径，与 K歌页一致）
         val mvQuery = state.keyword.trim()
         val visibleLocalMvs = if (mvQuery.isEmpty()) state.localMvs
             else state.localMvs.filter {
@@ -294,43 +301,45 @@ fun MvChannelScreen(
             nasState = nasState,
             onNasStatusClick = onNasStatusClick,
             title = "MV",
+            subtitle = "在线候选 · 本机与 NAS 曲库",
             includeSearch = false,
         )
-        Text(
-            "在线候选 · 本机与 NAS 曲库",
-            fontSize = tokens.bodySize,
-            color = tokens.onSurfaceMuted,
-            modifier = Modifier.padding(
-                bottom = tokens.itemSpacing),
+        // fix271 搜索框挪到页签上面、各页签共用：
+        // 输入即过滤本地/NAS 页签（state.keyword
+        // 同一状态），点「搜 MV」在线搜索并切回
+        // 推荐页签看结果
+        PageSearchBar(
+            searchPlaceholder = "搜索 MV（歌名 歌手）",
+            searchValue = state.keyword,
+            onSearchValueChange = onKeywordChange,
+            onSearch = {
+                mvTab = 0
+                if (!state.searching) onSearchOnline()
+            },
+            searchActionLabel = if (state.searching)
+                "搜索中…" else "搜 MV",
         )
-        // fix269 一排四页签，样式同曲库页 TabRow
-        // （songCardBackground 底、primary 选中）
-        TabRow(
-            selectedTabIndex = mvTab,
-            containerColor = tokens.songCardBackground,
-            contentColor = tokens.primary,
-        ) {
-            MvChannelLogic.TABS.forEachIndexed { index, label ->
-                Tab(
-                    selected = mvTab == index,
-                    onClick = { mvTab = index },
-                    text = {
-                        Text(
-                            label, fontSize = tokens.bodySize,
-                            fontWeight = if (mvTab == index)
-                                FontWeight.Bold
-                            else FontWeight.Normal,
-                            color = if (mvTab == index)
-                                tokens.primary
-                            else tokens.onSurfaceMuted,
-                            maxLines = 1,
-                        )
-                    },
-                )
-            }
+        TransientNotice(
+            state.message,
+            Modifier.padding(top = tokens.itemSpacing))
+        if (state.searching) LoadingRow(
+            "正在搜索 MV「${state.searchedKeyword}」…" +
+                "已搜 ${state.searchDone}/" +
+                "${state.searchTotal} 个插件")
+        state.resolvingTitle?.let {
+            LoadingRow("正在取链：$it…")
         }
+        // fix271 一排四页签改圆角胶囊（与我的页
+        // 共用 RoundedCapsuleTabs，选中态清晰）
+        RoundedCapsuleTabs(
+            labels = MvChannelLogic.TABS,
+            selectedIndex = mvTab,
+            onSelect = { mvTab = it },
+            modifier = Modifier.padding(
+                top = tokens.itemSpacing),
+        )
         when (mvTab) {
-            // ---- 页签一：MV推荐（搜索+合成卡+分类） ----
+            // ---- 页签一：推荐（搜索结果+合成卡+分类） ----
             0 -> LazyColumn(
                 state = recommendListState,
                 contentPadding = PaddingValues(
@@ -340,31 +349,6 @@ fun MvChannelScreen(
                     Arrangement.spacedBy(tokens.itemSpacing),
                 modifier = Modifier.weight(1f),
             ) {
-                item(key = "mv-search") {
-                    Column {
-                        PageSearchBar(
-                            searchPlaceholder = "搜索 MV（歌名 歌手）",
-                            searchValue = state.keyword,
-                            onSearchValueChange = onKeywordChange,
-                            onSearch = {
-                                if (!state.searching) onSearchOnline()
-                            },
-                            searchActionLabel = if (state.searching)
-                                "搜索中…" else "搜 MV",
-                        )
-                        TransientNotice(
-                            state.message,
-                            Modifier.padding(
-                                top = tokens.itemSpacing))
-                        if (state.searching) LoadingRow(
-                            "正在搜索 MV「${state.searchedKeyword}」…" +
-                                "已搜 ${state.searchDone}/" +
-                                "${state.searchTotal} 个插件")
-                        state.resolvingTitle?.let {
-                            LoadingRow("正在取链：$it…")
-                        }
-                    }
-                }
                 if (state.candidates.isNotEmpty()) {
                     item {
                         SectionTitle(
@@ -426,7 +410,7 @@ fun MvChannelScreen(
                     }
                     item {
                         SectionTitle(
-                            "MV推荐",
+                            "推荐",
                             subtitle = "${mergedAll.size} 支 · " +
                                 "${state.recommended.size} 个来源",
                         )
@@ -471,6 +455,7 @@ fun MvChannelScreen(
                         key = { "rec:" + it.primary.key },
                     ) { merged ->
                         MvMergedCard(
+                            mergedStampMode = mergedStampMode,
                             merged = merged,
                             serverConnected =
                                 state.serverConnected,
@@ -498,18 +483,18 @@ fun MvChannelScreen(
                     }
                 } else if (state.recommendedLoading) {
                     item {
-                        LoadingRow("正在加载各平台 MV推荐…")
+                        LoadingRow("正在加载各平台 MV 推荐…")
                     }
                 } else if (state.mvPluginNames.isNotEmpty()) {
                     item {
                         SectionTitle(
-                            "MV推荐",
+                            "推荐",
                             subtitle = "暂无推荐数据",
                         )
                     }
                     item {
                         Text(
-                            "暂无 MV推荐：各平台推荐还没拉到，" +
+                            "暂无推荐：各平台推荐还没拉到，" +
                                 "可先用上方搜索找 MV。",
                             fontSize = tokens.bodySize,
                             color = tokens.onSurfaceMuted,
@@ -527,7 +512,7 @@ fun MvChannelScreen(
                     }
                 }
             }
-            // ---- 页签二：MV榜单（播放量降序） ----
+            // ---- 页签二：榜单（播放量降序） ----
             1 -> LazyColumn(
                 state = chartListState,
                 contentPadding = PaddingValues(
@@ -543,7 +528,7 @@ fun MvChannelScreen(
                     state.recommended)
                 item {
                     SectionTitle(
-                        "MV榜单",
+                        "榜单",
                         subtitle = "播放量降序 · " +
                             "插件给了播放量才上榜",
                     )
@@ -552,7 +537,7 @@ fun MvChannelScreen(
                     item {
                         Text(
                             if (state.recommendedLoading)
-                                "正在加载各平台 MV推荐，榜单随后生成…"
+                                "正在加载各平台 MV 推荐，榜单随后生成…"
                             else "暂无榜单数据：当前推荐里没有" +
                                 "带播放量的 MV，不编造排名。",
                             fontSize = tokens.bodySize,
@@ -607,7 +592,7 @@ fun MvChannelScreen(
                     }
                 }
             }
-            // ---- 页签三：本地MV库（本机已下载） ----
+            // ---- 页签三：本地（本机已下载） ----
             2 -> LazyColumn(
                 state = localListState,
                 contentPadding = PaddingValues(
@@ -620,7 +605,7 @@ fun MvChannelScreen(
                 item {
                     SectionTitle(
                         "本机 MV（离线）",
-                        subtitle = "本地MV库 · 已下载到本机，" +
+                        subtitle = "本地 · 已下载到本机，" +
                             "继续看（本机/NAS已入库）",
                     )
                 }
@@ -630,7 +615,7 @@ fun MvChannelScreen(
                             if (state.localMvs.isNotEmpty())
                                 "没有匹配当前搜索词的本机 MV，" +
                                     "清空搜索词查看全部。"
-                            else "本地MV库暂无 MV：在「MV推荐」" +
+                            else "本地暂无 MV：在「推荐」" +
                                 "搜索后点候选的「下载」→" +
                                 "「下载到本地（离线）」，" +
                                 "下载后在这里离线播放。",
@@ -686,7 +671,7 @@ fun MvChannelScreen(
                     }
                 }
             }
-            // ---- 页签四：NAS曲库（已入库 MV 数据通道
+            // ---- 页签四：NAS（已入库 MV 数据通道
             // 现成：nasRecordings/visibleNas，接真数据） ----
             else -> LazyColumn(
                 state = nasListState,
@@ -700,7 +685,7 @@ fun MvChannelScreen(
                 item {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         SectionTitle(
-                            "NAS曲库",
+                            "NAS",
                             modifier = Modifier.weight(1f),
                             subtitle = "NAS 已入库 MV · " +
                                 "继续看（本机/NAS已入库）",
@@ -719,7 +704,7 @@ fun MvChannelScreen(
                     item {
                         SectionTitle(
                             "歌手 MV",
-                            subtitle = "按歌手过滤 NAS曲库",
+                            subtitle = "按歌手过滤 NAS 曲库",
                         )
                     }
                     item {
@@ -778,7 +763,7 @@ fun MvChannelScreen(
                             if (mvQuery.isNotEmpty() &&
                                 state.visibleNas.isNotEmpty())
                                 "没有匹配当前搜索词的 NAS MV，" +
-                                    "在「MV推荐」清空搜索词" +
+                                    "清空上方搜索词" +
                                     "查看全部。"
                             else if (state.nasRecordings
                                     .isNotEmpty())
@@ -865,6 +850,14 @@ private fun SectionTitle(
 @Composable
 private fun MvCandidateCard(
     candidate: MvCandidateUi,
+    /** fix271 合并来源印戳标签（插件子分类名
+     *  原样，如 kuwo/qq/agg）；空=单来源用
+     *  candidate.pluginName。 */
+    stampLabels: List<String> = emptyList(),
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     serverConnected: Boolean = false,
     downloading: Boolean = false,
     resolving: Boolean = false,
@@ -893,10 +886,48 @@ private fun MvCandidateCard(
                     fontWeight = FontWeight.Medium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
-                // 卡片印戳回正水平（fix37）：NAS 标服务器、在线标插件名
-                SourceStampCard(
-                    if (candidate.isNas) "NAS曲库" else candidate.pluginName,
-                )
+                // fix271 MV 卡印戳跟随合并卡印戳全局
+                // 设置：多来源拆分模式倾斜平行逐行
+                // 垂直排列（最长上最短下），默认合并
+                // 显示拼一条；名称照插件子分类名
+                // 原样（kuwo/qq/agg 不改官方名，
+                // 用户 2027-01-02 纠正），NAS 标服务器
+                val labels = stampLabels.ifEmpty {
+                    listOf(
+                        if (candidate.isNas) "NAS曲库"
+                        else candidate.pluginName)
+                }
+                if (mergedStampMode ==
+                    com.musicfusion.app.settings
+                        .MergedStampMode.SPLIT &&
+                    labels.size > 1
+                ) {
+                    Column(
+                        horizontalAlignment =
+                            Alignment.End,
+                        verticalArrangement =
+                            Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.graphicsLayer {
+                            rotationZ = -10f
+                            transformOrigin =
+                                TransformOrigin(1f, 0f)
+                        },
+                    ) {
+                        // 直接按长度降序（最长上最短下），
+                        // 不拼「·」再拆，免含「·」的
+                        // 子分类名被误拆（审查建议）
+                        labels.sortedWith(
+                            compareByDescending<String> {
+                                it.length
+                            }.thenBy { it })
+                            .forEach { one ->
+                                SourceStampCard(one)
+                            }
+                    }
+                } else {
+                    SourceStampCard(
+                        labels.joinToString("·"))
+                }
             }
             Text(
                 listOf(candidate.artistText, candidate.durationText,
@@ -981,6 +1012,10 @@ private fun MvCandidateCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MvMergedCard(
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     merged: MvMergedCardUi,
     serverConnected: Boolean,
     downloadingKeys: Set<String>,
@@ -995,6 +1030,13 @@ private fun MvMergedCard(
     ) {
         MvCandidateCard(
             merged.primary,
+            // fix271 全部来源子分类名进卡内印戳，
+            // 拆分/合并跟随全局设置
+            stampLabels = merged.sources.map { source ->
+                if (source.isNas) "NAS曲库"
+                else source.pluginName
+            }.distinct(),
+            mergedStampMode = mergedStampMode,
             serverConnected = serverConnected,
             downloading =
                 merged.primary.key in downloadingKeys,

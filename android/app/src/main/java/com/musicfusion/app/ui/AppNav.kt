@@ -2056,6 +2056,9 @@ private fun AppNavContent(
             onUploadRecording =
                 container.karaokeViewModel::uploadLastRecording,
             fullscreen = true,
+            // fix271 合并卡印戳全局设置接线
+            mergedStampMode =
+                discoverSourceSettings.mergedStampMode,
             backLabel = when {
                 karaokeReturnToSearch -> "返回K歌搜索"
                 karaokeReturnToMv -> "返回 MV 详情"
@@ -3485,6 +3488,10 @@ private fun AppNavContent(
                             onPlayMvTrack = playMvRecording,
                             onKaraokeTrack = karaokeRecording,
                             onPerformTrack = performRecording,
+                            // fix271 合并卡印戳全局接线
+                            mergedStampMode =
+                                discoverSourceSettings
+                                    .mergedStampMode,
                         )
                     } else {
                         // 本地歌曲只列 local_file 来源（下载/扫描），
@@ -3712,6 +3719,10 @@ private fun AppNavContent(
                             },
                             tabRequest = libraryTabRequest,
                             tabRequestNonce = libraryTabNonce,
+                            // fix271 合并卡印戳全局接线
+                            mergedStampMode =
+                                discoverSourceSettings
+                                    .mergedStampMode,
                             onPlayLocal = { row ->
                                 scope.launch {
                                     // 队列含收藏（在线收藏不在本地
@@ -4006,6 +4017,9 @@ private fun AppNavContent(
                     onNasStatusClick = onNasStatusClick,
                     onKeywordChange = container.mvChannelViewModel::onKeywordChange,
                     onSearchOnline = container.mvChannelViewModel::searchOnline,
+                    // fix271 合并卡印戳全局设置接线（MV卡）
+                    mergedStampMode =
+                        discoverSourceSettings.mergedStampMode,
                     onSelectArtist = container.mvChannelViewModel::onSelectArtist,
                     onRefreshNas = container.mvChannelViewModel::refresh,
                     // 反馈回 MV 页 message（mineMessage 只在「设置」
@@ -4137,6 +4151,9 @@ private fun AppNavContent(
                     onUploadRecording =
                         container.karaokeViewModel::uploadLastRecording,
                     onEnterFullscreen = { karaokeReturnToMv = false; karaokeReturnToSearch = false; karaokeFullscreen = true },
+                    // fix271 合并卡印戳全局设置接线
+                    mergedStampMode =
+                        discoverSourceSettings.mergedStampMode,
                 )
                 Tab.PERFORMANCE -> PerformanceScreen(
                     nasState = nasState,

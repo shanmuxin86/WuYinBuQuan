@@ -2,10 +2,10 @@
 import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(p, "utf8");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error(m); n++; };
-ok(read("android/app/build.gradle.kts").includes('?: "0.5.90"') &&
-  read("android/app/build.gradle.kts").includes("?: 590000"), "version 0.5.48/548000");
-ok(read("server/src/version.ts").includes('"0.5.90"') &&
-  read("server/src/version.ts").includes('"fix270"'), "期望服务器 v0.5.48/fix215");
+ok(read("android/app/build.gradle.kts").includes('?: "0.5.91"') &&
+  read("android/app/build.gradle.kts").includes("?: 591000"), "version 0.5.48/548000");
+ok(read("server/src/version.ts").includes('"0.5.91"') &&
+  read("server/src/version.ts").includes('"fix271"'), "期望服务器 v0.5.48/fix215");
 const wiz = read("android/app/src/main/java/com/musicfusion/app/ui/OnboardingWizard.kt");
 ok(wiz.includes('"全能型"') && wiz.includes("library = false"), "全能型我的默认关");
 ok((wiz.match(/library = true/g) || []).length === 6, "其余六场景我的默认开");

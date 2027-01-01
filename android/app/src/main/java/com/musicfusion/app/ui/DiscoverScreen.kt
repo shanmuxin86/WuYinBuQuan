@@ -3999,6 +3999,7 @@ state.mvCommonNames.indexOf(it.pluginName)
                     }
                 }
                 recommendationSection(
+                    mergedStampMode = mergedStampMode,
                     title = "最近播放", rows = state.recentTracks,
                     sourceLabels = state.recentSourceLabels,
                     favoriteIds = state.favoriteIds,
@@ -4826,7 +4827,67 @@ private fun ChartCard(
             val verticalLayout = layoutMode ==
                 com.musicfusion.app.settings
                     .ChartLayoutMode.VERTICAL
-            Row(
+            if (verticalLayout) {
+                // fix271 上下垂直：封面方块改长形胶囊
+                // 在上（全宽 56dp 高、全圆角），榜名
+                // 全宽全显，印戳全称在榜名下方，不再
+                // 与方封面同行挤压截断；水平并排模式
+                // 下方 Row 原样冻结勿动
+                Column(
+                    modifier = Modifier
+                        .padding(tokens.cardPadding),
+                    verticalArrangement =
+                        Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!card.coverUrl.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth()
+                                .height(chartCoverSize)
+                                .clip(RoundedCornerShape(
+                                    percent = 50)),
+                        ) {
+                            CoverImage(
+                                CoverSource(card.coverUrl),
+                                card.chartTitle,
+                                chartCoverSize,
+                                corner = 28.dp,
+                                fillParent = true,
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxWidth()
+                                .height(chartCoverSize)
+                                .background(
+                                    tokens.primary
+                                        .copy(alpha = 0.22f),
+                                    RoundedCornerShape(
+                                        percent = 50),
+                                ),
+                            contentAlignment =
+                                Alignment.Center,
+                        ) {
+                            Text(
+                                card.chartTitle.take(2),
+                                fontSize = tokens.captionSize,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Text(
+                        card.chartTitle,
+                        fontSize = tokens.itemTitleSize,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // 印戳全称在下（不去「音乐」后缀）
+                    SourceStampCard(card.pluginName)
+                }
+            } else Row(
                 // fix268 水平并排右距调小约 6dp（印戳
                 // 槽位贴右）；垂直模式四边 cardPadding
                 modifier = if (verticalLayout) {
@@ -4943,6 +5004,11 @@ private fun ChartCard(
  */
 @OptIn(ExperimentalFoundationApi::class)
 private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection(
+    /** fix271 合并卡印戳全局设置透传（最近播放）。 */
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     title: String,
     rows: List<RecordingRow>,
     sourceLabels: Map<String, String> = emptyMap(),
@@ -4972,7 +5038,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection
             // fix105 Box 撑满卡片宽：印戳靠胶囊最右端
             Box(Modifier.fillMaxWidth()) {
                 // 歌曲列表行印戳水印（fix37）：-12° 最底层不遮内容
-                SourceStampRowWatermark(sourceLabels[row.id].orEmpty())
+                SourceStampRowWatermark(
+                    sourceLabels[row.id].orEmpty(),
+                    splitMerged = mergedStampMode ==
+                        com.musicfusion.app.settings
+                            .MergedStampMode.SPLIT)
             Column(
                 modifier = Modifier.padding(
                     horizontal = tokens.cardPadding, vertical = 8.dp,
@@ -4983,7 +5053,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection
                     fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(
-                        end = sourceStampReserve(
+                        end = if (mergedStampMode ==
+                            com.musicfusion.app.settings
+                                .MergedStampMode.SPLIT)
+                            sourceStampReserveSplit(
+                                sourceLabels[row.id].orEmpty())
+                        else sourceStampReserve(
                             sourceLabels[row.id].orEmpty()),
                     ),
                 )
@@ -5002,7 +5077,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationSection
                     color = tokens.onSurfaceMuted,
                     // fix105 副标题同样避让右端印戳
                     modifier = Modifier.padding(
-                        end = sourceStampReserve(
+                        end = if (mergedStampMode ==
+                            com.musicfusion.app.settings
+                                .MergedStampMode.SPLIT)
+                            sourceStampReserveSplit(
+                                sourceLabels[row.id].orEmpty())
+                        else sourceStampReserve(
                             sourceLabels[row.id].orEmpty()),
                     ),
                 )

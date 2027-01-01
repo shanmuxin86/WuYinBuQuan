@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.90"') && b.includes('?: 590000'), 'version 0.5.89');
-ok(s.includes('"0.5.90"') && s.includes('"fix270"'), 'server fix265');
+ok(b.includes('?: "0.5.91"') && b.includes('?: 591000'), 'version 0.5.89');
+ok(s.includes('"0.5.91"') && s.includes('"fix271"'), 'server fix265');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -98,7 +98,7 @@ ok(player.includes('左侧竖排步进三档') &&
   player.includes('右侧竖排上箭头/重置/下箭头') &&
   player.includes('最下面 √保存与 ×关闭') &&
   player.includes('偏移文字两行') &&
-  player.includes('Modifier.width(104.dp)') &&
+  player.includes('Modifier.width(100.dp)') &&
   player.includes('"歌词校准"'),
   'pace panel new layout');
 

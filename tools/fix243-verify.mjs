@@ -6,8 +6,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 // 版本 v0.5.71/fix243 全仓一致
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.90"') && b.includes('?: 590000'), 'version 0.5.71');
-ok(s.includes('"0.5.90"') && s.includes('"fix270"'), 'server version fix243');
+ok(b.includes('?: "0.5.91"') && b.includes('?: 591000'), 'version 0.5.71');
+ok(s.includes('"0.5.91"') && s.includes('"fix271"'), 'server version fix243');
 
 const mine = r('android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt');
 const bundle243 = r('android/app/src/main/java/com/musicfusion/app/settings/ThemeBundle.kt');

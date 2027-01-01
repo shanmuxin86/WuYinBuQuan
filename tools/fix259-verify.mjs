@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.90"') && b.includes('?: 590000'), 'version 0.5.89');
-ok(s.includes('"0.5.90"') && s.includes('"fix270"'), 'server fix261');
+ok(b.includes('?: "0.5.91"') && b.includes('?: 591000'), 'version 0.5.89');
+ok(s.includes('"0.5.91"') && s.includes('"fix271"'), 'server fix261');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -42,7 +42,8 @@ ok(vm.includes('已是全部'), 'exhausted message');
 // 4 整页滚动（fix260 改口径：页眉固定，搜索/分类整页滚）
 ok(ds.includes('item(key = "discover-search")'), 'search scrolls with page');
 ok(ds.includes('nestedScroll(pullConnection)'), 'pull gesture kept at top');
-for (const [f,k] of [['MvChannelScreen.kt','mv-search'],['PerformanceScreen.kt','performance-search'],['WriteSongScreen.kt','write-search'],['RadioScreen.kt','radio-search'],['LibraryScreen.kt','library-search']]) {
+// fix271 MV 搜索框挪页签上固定共用，不再随推荐列表滚，其余页不变
+for (const [f,k] of [['PerformanceScreen.kt','performance-search'],['WriteSongScreen.kt','write-search'],['RadioScreen.kt','radio-search'],['LibraryScreen.kt','library-search']]) {
   const src = r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
   ok(src.includes('item(key = "' + k + '")'), 'search scrolls ' + k);
   ok(src.includes('includeSearch = false'), 'fixed header ' + f);

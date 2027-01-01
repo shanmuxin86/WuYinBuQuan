@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.90"') && b.includes('?: 590000'), 'version 0.5.89');
-ok(s.includes('"0.5.90"') && s.includes('"fix270"'), 'server fix268');
+ok(b.includes('?: "0.5.91"') && b.includes('?: 591000'), 'version 0.5.89');
+ok(s.includes('"0.5.91"') && s.includes('"fix271"'), 'server fix268');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -99,12 +99,12 @@ ok(calibIcon.includes('LyricCalibrationIcon') &&
   calibIcon.includes('LyricCalibrationIconPicker') &&
   !mine.includes('"歌词校准图标"'),
   'calibration icon picker in detail panels fix268');
-ok(player.includes('按这首歌保存') &&
+ok(!player.includes('"按这首歌保存"') &&
   mv.includes('按这支 MV 保存'),
-  'calibration save-scope captions');
-ok(player.includes('Modifier.width(148.dp)') &&
+  'calibration save-scope captions fix271 player hint removed');
+ok(player.includes('Modifier.width(132.dp)') &&
   mv.includes('Modifier.width(148.dp)'),
-  'calibration panels narrowed same layout');
+  'calibration player narrowed fix271 mv unchanged');
 ok(nav.includes('lyricCalibrationIcon =') &&
   mv.includes('lyricCalibrationIcon = lyricCalibrationIcon'),
   'calibration icon wired both entries');

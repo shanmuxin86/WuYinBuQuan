@@ -95,6 +95,6 @@ check("详情头图水平+歌曲行水印", detail.includes("SourceStampCard(det
   detail.includes("SourceStampRowWatermark("));
 check("本地歌曲行水印", library.includes('stampLabel = "本地音乐"'));
 check("MV候选卡水平印戳", mv.includes("SourceStampCard("));
-check("K歌结果行水印", karaoke.includes("SourceStampRowWatermark(result.pluginName)"));
+check("K歌结果行水印", karaoke.includes("result.pluginName,") && karaoke.includes("splitMerged = mergedStampMode"));
 
 console.log(`\npage-header-verify: ${passed} 项全过`);

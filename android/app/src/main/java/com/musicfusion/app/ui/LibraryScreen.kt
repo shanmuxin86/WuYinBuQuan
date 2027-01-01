@@ -29,8 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
@@ -181,6 +179,11 @@ fun LibraryScreen(
     /** 继续听卡直达选项卡请求（nonce 变化时切到该页）。 */
     tabRequest: LibraryTab? = null,
     tabRequestNonce: Int = 0,
+    /** fix271 合并卡印戳全局设置（默认合并显示）。 */
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
 ) {
     // fix267 独立同步设置界面开关（标题行右上角图标）
     var syncSettingsOpen by remember { mutableStateOf(false) }
@@ -454,44 +457,26 @@ fun LibraryScreen(
                     )
                 }
                 TransientNotice(state.message)
-                TabRow(
-                    selectedTabIndex = pagerState.currentPage,
-                    containerColor = tokens.songCardBackground, // fix47 半透明卡色圆角条，不再纯深底
-                    contentColor = tokens.primary,
-                ) {
-                    LibraryTab.entries.forEachIndexed { index, tab ->
-                        Tab(
-                            selected = pagerState.currentPage == index,
-                            onClick = {
-                                scope.launch { pagerState.animateScrollToPage(index) }
-                            },
-                            text = {
-                                // 五项横排角标挤没（fix45）：统计数放文字
-                                // 下方一行，两行排名称/数字；下载进行中
-                                // 高亮口径不变（只数进行中、完成清零）
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        tab.label, fontSize = tokens.bodySize,
-                                        fontWeight = if (pagerState.currentPage == index)
-                                            FontWeight.Bold else FontWeight.Normal,
-                                        color = if (pagerState.currentPage == index)
-                                            tokens.primary else tokens.onSurfaceMuted,
-                                    )
-                                    Text(
-                                        "${badges[index]}",
-                                        fontSize = tokens.captionSize,
-                                        fontWeight = if (tab == LibraryTab.DOWNLOADS &&
-                                            badges[index] > 0
-                                        ) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (tab == LibraryTab.DOWNLOADS &&
-                                            badges[index] > 0
-                                        ) tokens.primary else tokens.onSurfaceMuted,
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
+                // fix271 五页签改圆角胶囊（与 MV 页共用
+                // RoundedCapsuleTabs）；统计数仍放名称
+                // 下方一行两行排，下载进行中计数高亮
+                // 口径不变（只数进行中、完成清零）
+                RoundedCapsuleTabs(
+                    labels = LibraryTab.entries.map { it.label },
+                    selectedIndex = pagerState.currentPage,
+                    onSelect = { index ->
+                        scope.launch {
+                            pagerState.animateScrollToPage(index)
+                        }
+                    },
+                    subLabels = badges.map { "$it" },
+                    subLabelHighlighted =
+                        LibraryTab.entries.mapIndexed {
+                                index, tab ->
+                            tab == LibraryTab.DOWNLOADS &&
+                                badges[index] > 0
+                        },
+                )
                     }
                 }
                 when (LibraryTab.entries[page]) {
@@ -672,6 +657,7 @@ fun LibraryScreen(
                             // 实心爱心=已收藏，再点取消；补来源印戳
                             TrackRow(
                                 track,
+                                mergedStampMode = mergedStampMode,
                                 stampLabel = state.favoriteSourceLabels[track.id]
                                     ?: "在线音乐",
                                 isFavorite = true,
@@ -756,6 +742,7 @@ fun LibraryScreen(
                         items(visibleLocal, key = { "local-" + it.id }) { track ->
                             TrackRow(
                                 track, stampLabel = "本地音乐",
+                                mergedStampMode = mergedStampMode,
                                 isFavorite = state.favorites.any {
                                     it.id == track.id
                                 },
@@ -782,6 +769,8 @@ fun LibraryScreen(
                         if (state.jellyfinConfig != null) {
                             item {
                                 JellyfinNasSection(
+                                    mergedStampMode =
+                                        mergedStampMode,
                                     config = state.jellyfinConfig,
                                     browse = state.jellyfinBrowse,
                                     onCategory = onJellyfinCategory,
@@ -852,6 +841,8 @@ fun LibraryScreen(
                             items(visibleNas, key = { "nas-" + it.id }) { track ->
                                 TrackRow(
                                     track,
+                                    mergedStampMode =
+                                        mergedStampMode,
                                     // fix170 NAS 印戳与最近播放同口径
                                     stampLabel = "NAS曲库",
                                     isFavorite = state.favorites.any {
@@ -1977,6 +1968,11 @@ private fun SectionTitle(text: String) {
 private fun TrackRow(
     track: RecordingRow,
     stampLabel: String = "",
+    /** fix271 合并卡印戳全局设置透传。 */
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     /** fix170 爱心实心=已收藏、空心=未收藏，点按切换。 */
     isFavorite: Boolean = false,
     downloadLabel: String? = null,
@@ -2008,12 +2004,21 @@ private fun TrackRow(
             border = androidx.compose.foundation.BorderStroke(1.dp, tokens.songCardBorderColor)) {
         Box(Modifier.fillMaxWidth()) {
             // 歌曲列表行印戳水印（fix37）：-12° 最底层不遮内容
-            SourceStampRowWatermark(stampLabel)
+            SourceStampRowWatermark(
+                stampLabel,
+                splitMerged = mergedStampMode ==
+                    com.musicfusion.app.settings
+                        .MergedStampMode.SPLIT)
         Column(modifier = Modifier.padding(tokens.cardPadding)) {
             Row(
                 modifier = Modifier.fillMaxWidth()
                     // fix101 标题/动作按钮避让右上角印戳
-                    .padding(end = sourceStampReserve(stampLabel)),
+                    // （fix271 拆分模式按最长一条避让）
+                    .padding(end = if (mergedStampMode ==
+                        com.musicfusion.app.settings
+                            .MergedStampMode.SPLIT)
+                        sourceStampReserveSplit(stampLabel)
+                    else sourceStampReserve(stampLabel)),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (selectionMode) {
@@ -2111,6 +2116,10 @@ private fun downloadStatusText(task: DownloadTaskRow): String = when (task.statu
 /** fix76 Jellyfin/Navidrome 只读浏览：专辑/歌手/歌曲/歌单四类。 */
 @Composable
 private fun JellyfinNasSection(
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     config: JellyfinConfig,
     browse: JellyfinBrowseState,
     onCategory: (JellyfinCategory) -> Unit,
@@ -2145,21 +2154,24 @@ private fun JellyfinNasSection(
                 )
             }
             browse.songs.forEachIndexed { index, song ->
-                JellyfinSongRow(song, config.displayName) {
+                JellyfinSongRow(song, config.displayName,
+                    mergedStampMode) {
                     onPlay(browse.songs, index)
                 }
             }
         } else if (browse.category == JellyfinCategory.SONGS) {
             // 歌曲类点开进歌曲层点播（完整流地址在管理器组装）
             browse.items.forEach { item ->
-                JellyfinItemRow(item, config.displayName) { onOpen(item) }
+                JellyfinItemRow(item, config.displayName,
+                    mergedStampMode) { onOpen(item) }
             }
             if (browse.items.isEmpty() && !browse.loading &&
                 browse.message == null
             ) EmptyHint("点「歌曲」加载服务器歌曲")
         } else {
             browse.items.forEach { item ->
-                JellyfinItemRow(item, config.displayName) { onOpen(item) }
+                JellyfinItemRow(item, config.displayName,
+                    mergedStampMode) { onOpen(item) }
             }
         }
         Text(
@@ -2173,6 +2185,10 @@ private fun JellyfinNasSection(
 private fun JellyfinItemRow(
     item: JellyfinItem,
     stampLabel: String,
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     onClick: () -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
@@ -2184,13 +2200,21 @@ private fun JellyfinItemRow(
         ),
             border = androidx.compose.foundation.BorderStroke(1.dp, tokens.songCardBorderColor)) {
         Box(Modifier.fillMaxWidth()) {
-            SourceStampRowWatermark(stampLabel)
+            SourceStampRowWatermark(
+                stampLabel,
+                splitMerged = mergedStampMode ==
+                    com.musicfusion.app.settings
+                        .MergedStampMode.SPLIT)
             Column(modifier = Modifier.padding(tokens.cardPadding)) {
                 Text(
                     item.name, fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier.padding(
-                        end = sourceStampReserve(stampLabel)),
+                        end = if (mergedStampMode ==
+                            com.musicfusion.app.settings
+                                .MergedStampMode.SPLIT)
+                            sourceStampReserveSplit(stampLabel)
+                        else sourceStampReserve(stampLabel)),
                 )
                 val sub = listOfNotNull(
                     item.artists.joinToString(" / ")
@@ -2213,6 +2237,10 @@ private fun JellyfinItemRow(
 private fun JellyfinSongRow(
     song: MergedTrackUi,
     stampLabel: String,
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
     onPlay: () -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
@@ -2224,13 +2252,21 @@ private fun JellyfinSongRow(
         ),
             border = androidx.compose.foundation.BorderStroke(1.dp, tokens.songCardBorderColor)) {
         Box(Modifier.fillMaxWidth()) {
-            SourceStampRowWatermark(stampLabel)
+            SourceStampRowWatermark(
+                stampLabel,
+                splitMerged = mergedStampMode ==
+                    com.musicfusion.app.settings
+                        .MergedStampMode.SPLIT)
             Column(modifier = Modifier.padding(tokens.cardPadding)) {
                 Text(
                     song.title, fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier.padding(
-                        end = sourceStampReserve(stampLabel)),
+                        end = if (mergedStampMode ==
+                            com.musicfusion.app.settings
+                                .MergedStampMode.SPLIT)
+                            sourceStampReserveSplit(stampLabel)
+                        else sourceStampReserve(stampLabel)),
                 )
                 val sub = listOfNotNull(
                     song.artistText.takeIf { it.isNotBlank() },

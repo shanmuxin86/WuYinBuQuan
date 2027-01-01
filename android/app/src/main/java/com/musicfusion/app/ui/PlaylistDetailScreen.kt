@@ -57,6 +57,11 @@ fun PlaylistDetailScreen(
     onPlayMvTrack: (RecordingRow) -> Unit = {},
     onKaraokeTrack: (RecordingRow) -> Unit = {},
     onPerformTrack: (RecordingRow) -> Unit = {},
+    /** fix271 合并卡印戳全局设置（默认合并显示）。 */
+    mergedStampMode: com.musicfusion.app.settings
+        .MergedStampMode =
+        com.musicfusion.app.settings.MergedStampMode
+            .MERGED,
 ) {
     val tokens = LocalMusicFusionTokens.current
     val cardShape = RoundedCornerShape(tokens.cardRadius)
@@ -133,12 +138,22 @@ fun PlaylistDetailScreen(
                 Box(Modifier.fillMaxWidth()) {
                     // fix170 歌单详情补来源印戳（右端对齐分色）
                     SourceStampRowWatermark(
-                        state.sourceLabels[track.id].orEmpty())
+                        state.sourceLabels[track.id].orEmpty(),
+                        splitMerged = mergedStampMode ==
+                            com.musicfusion.app.settings
+                                .MergedStampMode.SPLIT)
                 Column(modifier = Modifier.padding(tokens.cardPadding)) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            .padding(end = sourceStampReserve(
-                                state.sourceLabels[track.id].orEmpty())),
+                            .padding(end = if (mergedStampMode ==
+                                com.musicfusion.app.settings
+                                    .MergedStampMode.SPLIT)
+                                sourceStampReserveSplit(
+                                    state.sourceLabels[track.id]
+                                        .orEmpty())
+                            else sourceStampReserve(
+                                state.sourceLabels[track.id]
+                                    .orEmpty())),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         TextButton(onClick = { onPlayTrack(track) }) {
