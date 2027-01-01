@@ -7,8 +7,8 @@ const dv=r('android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverV
 const ds=r('android/app/src/main/java/com/musicfusion/app/ui/DiscoverScreen.kt');
 const b=r('android/app/build.gradle.kts'); const s=r('server/src/version.ts');
 let n=0; const ok=(c,m)=>{n++; if(!c){console.error('FAIL',m);process.exit(1)}};
-ok(b.includes('?: "0.5.89"')&&b.includes('?: 589000'),'version');
-ok(s.includes('"0.5.89"')&&s.includes('"fix269"'),'server version');
+ok(b.includes('?: "0.5.90"')&&b.includes('?: 590000'),'version');
+ok(s.includes('"0.5.90"')&&s.includes('"fix270"'),'server version');
 ok(!nav.includes('detail.tracks.shuffled()'),'no shuffled queue');
 ok(nav.includes('PlayOrder.SHUFFLE')&&nav.includes('PlayOrder.SEQUENTIAL'),'buttons set order');
 ok(vm.includes('order: PlayOrder? = null')&&vm.includes('queue.setPlayOrder(order)'),'vm passes order');
@@ -20,8 +20,10 @@ ok(q.includes('shuffleHistory')&&q.includes('shuffleForward.add(index)'),'histor
 ok(q.includes('drawShuffleTarget()'),'shared draw');
 ok(q.includes('前进栈是下一首真目标'),'prefetch forward aligned');
 ok(dv.includes('orderMvSources')&&dv.includes('commonOrdered'),'mv common front');
-ok(dv.includes('synthesize')&&dv.includes('plugin.chartTracks()')&&dv.includes('hasMvUrl'),'mv synthesize playable only');
-ok(dv.includes('mvId != "0"'),'mv no fake card');
+// fix270 合成抽为共用实现 MvRecommendSynthesis（发现页 deep=false 旧口径）
+const syn=r('android/app/src/main/java/com/musicfusion/app/plugin/MvRecommendSynthesis.kt');
+ok(dv.includes('synthesizeMvCandidates')&&dv.includes('deep = false')&&dv.includes('hasMvUrl'),'mv synthesize playable only');
+ok(syn.includes('plugin.chartTracks()')&&syn.includes('it != "0"'),'mv no fake card');
 ok(ds.includes('visibleChartCards')&&ds.includes('chartsExpanded')&&ds.includes('更多在线音乐平台榜单'),'chart default+more capsule');
 ok(dv.includes('缓存首屏同口径'),'chart cache fav count');
 console.log('fix235-verify',n,'ok');

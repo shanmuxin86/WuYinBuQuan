@@ -139,8 +139,16 @@ class MvChannelViewModel(
 
     /**
      * fix141 MV推荐：各 MV 插件 recommendedMvs 并行拉取、
-     * 逐插件到达即上屏交错混排（同发现页口径），单插件
-     * 20s 超时隔离；已有推荐不重拉（进页刷新只补空）。
+     * 逐插件到达即上屏交错混排（同发现页口径）；已有推荐
+     * 不重拉（进页刷新只补空）。
+     * fix270 多平台合成：87 插件仅 8 支 hebi 系声明 mvUrl
+     * 无推荐列表/search(mv)，旧口径只有完整版网易云出卡。
+     * 推荐为空且有 mvUrl 取链的插件接与发现页共用的合成
+     * 兜底深扫（多榜/多页/热门词/getMusicInfo 补 mvId，
+     * rawJson 保留原始全字段）；合成仍为空的平台把阶段
+     * 归因写入 recommendedNotes 明示，不静默为空。深扫
+     * 多阶段串行，单插件预算放宽到 90s，逐插件到达即
+     * 上屏，先到平台不等慢平台。
      */
     private var recommendedJob: kotlinx.coroutines.Job? = null
     private var searchJob: kotlinx.coroutines.Job? = null
@@ -149,15 +157,53 @@ class MvChannelViewModel(
             recommendedJob?.isActive == true) return
         val plugins = pluginManager.mvPlugins()
         if (plugins.isEmpty()) return
-        _state.update { it.copy(recommendedLoading = true) }
+        _state.update {
+            it.copy(recommendedLoading = true,
+                recommendedNotes = emptyList())
+        }
         recommendedJob = viewModelScope.launch {
             val acc = mutableListOf<Pair<LoadedPlugin, MvCandidate>>()
+            val notes = mutableListOf<String>()
             plugins.map { plugin ->
                 async {
-                    val mvs = withTimeoutOrNull(20_000) {
+                    var mvs = withTimeoutOrNull(35_000) {
                         runCatching { plugin.recommendedMvs() }
                             .getOrDefault(emptyList())
                     } ?: emptyList()
+                    if (mvs.isEmpty() &&
+                        plugin.manifest.hasMvUrl) {
+                        val synth = withTimeoutOrNull(90_000) {
+                            try {
+                                com.musicfusion.app.plugin
+                                    .synthesizeMvCandidates(
+                                        plugin, deep = true)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                null
+                            }
+                        }
+                        if (synth != null) {
+                            mvs = synth.candidates
+                            synth.note?.let { note ->
+                                synchronized(notes) {
+                                    notes +=
+                                        "${plugin.manifest.name}：$note"
+                                }
+                            }
+                        } else {
+                            synchronized(notes) {
+                                notes += "${plugin.manifest.name}：" +
+                                    "合成扫描超时或出错"
+                            }
+                        }
+                        val snapshotNotes =
+                            synchronized(notes) { notes.toList() }
+                        _state.update {
+                            it.copy(
+                                recommendedNotes = snapshotNotes)
+                        }
+                    }
                     synchronized(acc) {
                         // 交错混排：新到插件的卡插到已有序列轮次位
                         mvs.take(12).forEach { acc += plugin to it }
@@ -182,7 +228,7 @@ class MvChannelViewModel(
                         )
                         candidateIndex[item.key] = pl to cand
                         item
-                    }.distinctBy { it.key }.take(30)
+                    }.distinctBy { it.key }.take(60)
                     _state.update { it.copy(recommended = ui) }
                 }
             }.awaitAll()

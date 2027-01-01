@@ -417,6 +417,14 @@ interface LoadedPlugin {
      */
     suspend fun recommendedMvs(): List<MvCandidate> = emptyList()
 
+    /**
+     * fix270 歌曲详情补全（MusicFree getMusicInfo）：榜单/搜索
+     * 条目常不带 mvId 等扩展字段，详情对象才有；MV 合成扫
+     * 不到 mvId 时对头部歌曲调此补全。未实现返回 null，
+     * 宿主如实为空不编造。返回对象须保留原始字段合并结果。
+     */
+    suspend fun musicInfo(track: PluginTrack): PluginTrack? = null
+
     /** fix89 插件 console.warn/error 最近输出（已脱敏，诊断用）。 */
     fun recentPluginLogs(): List<String> = emptyList()
 

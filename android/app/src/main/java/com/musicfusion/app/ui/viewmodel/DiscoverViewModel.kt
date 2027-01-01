@@ -1747,30 +1747,24 @@ st.chartCommonNames.indexOf(it.pluginName)
         // （酷狗/QQ/汽水等）：拿首榜歌曲筛带 mvId 的合成
         // MV 卡，只出有取链通道+mvId 的可播卡，不假卡；
         // 合成失败/无 mvId 如实为空，该平台前排不占位。
+        // fix270 合成抽为与 MV 底部页共用一份实现
+        // （MvRecommendSynthesis）；发现页走 deep=false
+        // 旧口径（首榜整批、同卡集），仅 rawJson 改保留
+        // 原始全字段修聚合取链丢源标识，发现页语义不变。
         if (mvs.isEmpty() && synthesize &&
             plugin.manifest.hasMvUrl) {
             mvs = withTimeoutOrNull(25_000) {
-                runCatching { plugin.chartTracks() }.getOrNull()
-            }.orEmpty()
-                .filter { !it.mvId.isNullOrBlank() &&
-                    it.mvId != "0" }
-                .take(12)
-                .map { t ->
-                    com.musicfusion.app.plugin.MvCandidate(
-                        platformMvId = t.mvId!!,
-                        title = t.title,
-                        artists = t.artists,
-                        durationMs = t.durationMs,
-                        coverUrl = t.coverUrl,
-                        rawJson = JSONObject()
-                            .put("id", t.mvId)
-                            .put("title", t.title)
-                            .put("artist",
-                                t.artists.joinToString(" / "))
-                            .put("artwork", t.coverUrl ?: "")
-                            .toString(),
-                    )
+                try {
+                    com.musicfusion.app.plugin
+                        .synthesizeMvCandidates(
+                            plugin, deep = false).candidates
+                } catch (e: kotlinx.coroutines
+                        .CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
                 }
+            }.orEmpty()
         }
         // 空结果负缓存60s（fix55 不永久隐藏 + fix66 不反复排队）
         cache.mvs = mvs

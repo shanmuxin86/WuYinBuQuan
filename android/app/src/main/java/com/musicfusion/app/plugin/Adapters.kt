@@ -655,9 +655,17 @@ class MusicFreeAdapter(
                 (item.mvId || item.mvid || item.mv_id ||
                   item.videoId || (item.mv && item.mv.id)));
             if (mvId && String(mvId) !== "0") {
-              return [{ id: String(mvId), title: item.title || "",
-                artist: item.artist || "", artwork: item.artwork || item.picUrl || "",
-                duration: item.duration || 0, __fromMvId: true }];
+              // fix270 原始歌曲对象全字段保留再对齐 id=mvId：
+              // 旧口径只拼 id/title/artist/artwork，聚合插件
+              // 按源标识字段路由 MV 取链，字段被丢致「条目
+              // 无任何源的 MV 标识」（2026-12-29 审计实测）
+              return [Object.assign({}, item, {
+                __songId: item.id != null ? String(item.id) : "",
+                id: String(mvId), mvId: String(mvId),
+                title: item.title || item.name || "",
+                artist: item.artist || "",
+                artwork: item.artwork || item.picUrl || "",
+                duration: item.duration || 0, __fromMvId: true })];
             }
             return [];
             """.trimIndent(),
@@ -1282,6 +1290,63 @@ class MusicFreeAdapter(
                 ?.takeIf { mvCandidatePlayable(it, manifest.hasMvUrl) }
                 ?.let { parseMvCandidate(it, manifest.name) }
         }
+    }
+
+    /**
+     * fix270 getMusicInfo 补全：原对象入参，返回详情对象与
+     * 原始字段合并（详情字段优先、原始源标识不丢），再走
+     * musicFreeItemToTrack 归一（含 mvId 别名扫描）。插件
+     * 无此方法/失败/返回空一律 null，宿主如实为空。
+     */
+    override suspend fun musicInfo(track: PluginTrack): PluginTrack? {
+        val json = try {
+            runtime.evalJson(
+                """
+                const p = globalThis.__mfPlugin;
+                const fn = p.getMusicInfo || p.getMusicDetail ||
+                  p.getSongInfo;
+                if (typeof fn !== "function") return null;
+                const r = await fn.call(p, ${track.rawJson});
+                if (!r || typeof r !== "object" ||
+                    Array.isArray(r)) return null;
+                const detail = r.data &&
+                    typeof r.data === "object" &&
+                    !Array.isArray(r.data) ? r.data : r;
+                // fix270审查B3 detail 的 null/空串字段不覆盖
+                // 原始源标识（聚合路由字段），只合并有值字段
+                const merged = Object.assign({}, ${track.rawJson});
+                for (const k of Object.keys(detail)) {
+                  const v = detail[k];
+                  if (v !== null && v !== undefined && v !== "") {
+                    merged[k] = v;
+                  }
+                }
+                return merged;
+                """.trimIndent(),
+                timeoutMs = 15_000, priority = EvalPriority.USER,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        }
+        if (json == "null") return null
+        val obj = runCatching { JSONObject(json) }.getOrNull()
+            ?: return null
+        if (obj.length() == 0) return null
+        val merged = musicFreeItemToTrack(obj, manifest.name)
+        // 详情对象可能不带标题/歌手/封面，缺失回落原条目，
+        // 不让补全把已有展示字段冲成空
+        return merged.copy(
+            platformSongId = merged.platformSongId
+                .ifBlank { track.platformSongId },
+            title = merged.title.ifBlank { track.title },
+            artists = merged.artists.ifEmpty { track.artists },
+            album = merged.album ?: track.album,
+            durationMs = merged.durationMs ?: track.durationMs,
+            coverUrl = merged.coverUrl ?: track.coverUrl,
+            mvId = merged.mvId ?: track.mvId,
+        )
     }
 
     override fun recentPluginLogs(): List<String> =

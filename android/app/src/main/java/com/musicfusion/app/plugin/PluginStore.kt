@@ -1398,6 +1398,10 @@ class PluginManager(
     fun mvPlugins(): List<LoadedPlugin> =
         engine.loadedPlugins().filter {
             PluginCapability.MV in it.manifest.capabilities ||
+                // fix270 防御性冗余：能力探测已把 mvUrl 别名
+                // 归一进 MV 能力，此项防探测口径漂移时只有
+                // 取链方法的插件被漏出 MV 通道
+                it.manifest.hasMvUrl ||
                 it.manifest.hasMvRecommend ||
                 it.manifest.supportedSearchTypes.any { t ->
                     t == "mv" || t == "video"

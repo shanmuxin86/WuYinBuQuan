@@ -133,6 +133,8 @@ data class MvChannelUiState(
     /** fix141 MV推荐（原型区块）：进页自动拉各 MV 插件推荐。 */
     val recommended: List<MvCandidateUi> = emptyList(),
     val recommendedLoading: Boolean = false,
+    /** fix270 合成仍为空的平台阶段归因（逐平台明示，不静默）。 */
+    val recommendedNotes: List<String> = emptyList(),
     /** fix163 已提交搜索词与逐插件进度（结果逐个上屏）。 */
     val searchedKeyword: String = "",
     val searchDone: Int = 0,
@@ -482,6 +484,18 @@ fun MvChannelScreen(
                             onDownloadNas = onDownloadNas,
                         )
                     }
+                    // fix270 合成仍为空的平台逐条明示阶段
+                    // 归因（无 mvId/上游失败/风控），不静默
+                    if (state.recommendedNotes.isNotEmpty()) {
+                        item {
+                            Text(
+                                state.recommendedNotes
+                                    .joinToString("\n"),
+                                fontSize = tokens.bodySize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                    }
                 } else if (state.recommendedLoading) {
                     item {
                         LoadingRow("正在加载各平台 MV推荐…")
@@ -500,6 +514,16 @@ fun MvChannelScreen(
                             fontSize = tokens.bodySize,
                             color = tokens.onSurfaceMuted,
                         )
+                    }
+                    if (state.recommendedNotes.isNotEmpty()) {
+                        item {
+                            Text(
+                                state.recommendedNotes
+                                    .joinToString("\n"),
+                                fontSize = tokens.bodySize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
                     }
                 }
             }
