@@ -6,8 +6,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 // 版本 v0.5.71/fix241 全仓一致（fix241 同步）
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.71');
-ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server version fix241');
+ok(b.includes('?: "0.5.89"') && b.includes('?: 589000'), 'version 0.5.71');
+ok(s.includes('"0.5.89"') && s.includes('"fix269"'), 'server version fix241');
 
 // 1) 本地扫描权限：纯逻辑按 SDK 选权限、结果分类不静默报 0
 const logic = r('android/app/src/main/java/com/musicfusion/app/library/LocalScanLogic.kt');

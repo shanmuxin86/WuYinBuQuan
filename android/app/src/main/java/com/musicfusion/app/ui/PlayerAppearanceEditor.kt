@@ -103,6 +103,14 @@ fun PlayerAppearanceEditor(
      * 详情模式保持原顺序不变。
      */
     lyricMode: Boolean = false,
+    /** fix269 歌词校准图标四选项（独立设置内按顺序，
+     * 不在校准面板）；null 不显示（设置主界面不重复）。 */
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle? = null,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     onShowLyricSleepButtonChange: (Boolean) -> Unit = {},
     onShowLyricPaceButtonChange: (Boolean) -> Unit = {},
     /** 面板形态标题（详情页传「可视化特效自定义」，设置卡传 null）。 */
@@ -729,6 +737,21 @@ fun PlayerAppearanceEditor(
                     )
                 }
     }
+    val sectionCalibrationIcon: @Composable () -> Unit = {
+                // fix269 校准图标选项紧跟设置图标特效
+                // （图标类相邻按顺序），校准面板只留偏移
+                if (lyricCalibrationIcon != null) {
+                    CustomizeCategoryHeader(
+                        tokens, "歌词校准图标",
+                        lyricCalibrationIcon.label,
+                    )
+                    LyricCalibrationIconPicker(
+                        selected = lyricCalibrationIcon,
+                        onChange =
+                            onLyricCalibrationIconChange,
+                    )
+                }
+    }
     Column(
         modifier = Modifier.fillMaxWidth()
             .then(
@@ -768,6 +791,7 @@ fun PlayerAppearanceEditor(
                 if (lyricMode) {
                     sectionDisplay()
                     sectionIconFx()
+                    sectionCalibrationIcon()
                     sectionCoverLyric()
                     sectionVisualizer()
                     sectionProgress()
@@ -775,6 +799,7 @@ fun PlayerAppearanceEditor(
                     sectionBackground()
                 } else {
                     sectionIconFx()
+                    sectionCalibrationIcon()
                     sectionBackground()
                     sectionCoverLyric()
                     sectionVisualizer()

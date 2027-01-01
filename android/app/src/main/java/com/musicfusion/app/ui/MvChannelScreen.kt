@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -166,6 +169,10 @@ object MvChannelLogic {
     val CATEGORIES = listOf(
         "全部", "华语", "欧美", "日韩", "现场", "官方")
 
+    /** fix269 MV 底部页四页签（默认停 MV推荐）。 */
+    val TABS = listOf(
+        "MV推荐", "MV榜单", "本地MV库", "NAS曲库")
+
     private fun norm(value: String): String =
         value.lowercase()
             .replace(Regex("[\\s\\p{Punct}·・]+"), "")
@@ -253,10 +260,18 @@ fun MvChannelScreen(
     val tokens = LocalMusicFusionTokens.current
     // fix268 MV 分类筛选（页内状态，不动模式/返回）
     var mvCategory by remember { mutableStateOf("全部") }
+    // fix269 四页签：默认 MV推荐，各页签独立滚动状态，
+    // 切换不丢各自滚动位置（状态留在本组合不随页签销毁）
+    var mvTab by remember { mutableStateOf(0) }
+    val recommendListState = rememberLazyListState()
+    val chartListState = rememberLazyListState()
+    val localListState = rememberLazyListState()
+    val nasListState = rememberLazyListState()
 
     Column(modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding)) {
-        // 六页统一页眉（fix37）：问候+NAS三态+标题+搜MV；
-        // 输入即过滤本机/NAS MV，点「搜 MV」向插件搜在线候选
+        // 六页统一页眉（fix37）：问候+NAS三态+标题；
+        // fix269 标题后副信息改标题下一行两行显示，
+        // 不再挤在标题右侧同行（不改共用 PageHeader）
         val mvQuery = state.keyword.trim()
         val visibleLocalMvs = if (mvQuery.isEmpty()) state.localMvs
             else state.localMvs.filter {
@@ -272,258 +287,372 @@ fun MvChannelScreen(
                         a.contains(mvQuery, ignoreCase = true)
                     }
             }
-        // fix260 页眉固定不滚，搜索栏与内容整页滚
+        // fix260 页眉固定不滚
         PageHeader(
             nasState = nasState,
             onNasStatusClick = onNasStatusClick,
             title = "MV",
-            subtitle = "在线候选 · 本机与 NAS 曲库",
             includeSearch = false,
         )
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = tokens.screenPadding),
-            verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
-            modifier = Modifier.weight(1f),
+        Text(
+            "在线候选 · 本机与 NAS 曲库",
+            fontSize = tokens.bodySize,
+            color = tokens.onSurfaceMuted,
+            modifier = Modifier.padding(
+                bottom = tokens.itemSpacing),
+        )
+        // fix269 一排四页签，样式同曲库页 TabRow
+        // （songCardBackground 底、primary 选中）
+        TabRow(
+            selectedTabIndex = mvTab,
+            containerColor = tokens.songCardBackground,
+            contentColor = tokens.primary,
         ) {
-            // ---- 在线候选 ----
-            item(key = "mv-search") {
-                Column {
-                PageSearchBar(
-                    searchPlaceholder = "搜索 MV（歌名 歌手）",
-                    searchValue = state.keyword,
-                    onSearchValueChange = onKeywordChange,
-                    onSearch = { if (!state.searching) onSearchOnline() },
-                    searchActionLabel = if (state.searching) "搜索中…" else "搜 MV",
+            MvChannelLogic.TABS.forEachIndexed { index, label ->
+                Tab(
+                    selected = mvTab == index,
+                    onClick = { mvTab = index },
+                    text = {
+                        Text(
+                            label, fontSize = tokens.bodySize,
+                            fontWeight = if (mvTab == index)
+                                FontWeight.Bold
+                            else FontWeight.Normal,
+                            color = if (mvTab == index)
+                                tokens.primary
+                            else tokens.onSurfaceMuted,
+                            maxLines = 1,
+                        )
+                    },
                 )
-                TransientNotice(
-                    state.message,
-                    Modifier.padding(top = tokens.itemSpacing))
-                if (state.searching) LoadingRow("正在搜索 MV「${state.searchedKeyword}」…已搜 ${state.searchDone}/${state.searchTotal} 个插件")
-                state.resolvingTitle?.let { LoadingRow("正在取链：$it…") }
-                }
             }
-            if (state.candidates.isNotEmpty()) {
-                item { SectionTitle("搜索结果「${state.searchedKeyword}」（${state.candidates.size}）") }
-                items(state.candidates, key = { it.key }) { candidate ->
-                    MvCandidateCard(
-                        candidate,
-                        serverConnected = state.serverConnected,
-                        downloading = candidate.key in state.downloadingKeys,
-                        onPlay = { onPlayCandidate(candidate, state.candidates) },
-                        onDownloadLocal = { onDownloadLocal(candidate) },
-                        onDownloadNas = { onDownloadNas(candidate) },
-                    )
-                }
-            } else if (!state.searching && state.message == null &&
-                state.mvPluginNames.isNotEmpty()
+        }
+        when (mvTab) {
+            // ---- 页签一：MV推荐（搜索+合成卡+分类） ----
+            0 -> LazyColumn(
+                state = recommendListState,
+                contentPadding = PaddingValues(
+                    top = tokens.itemSpacing,
+                    bottom = tokens.screenPadding),
+                verticalArrangement =
+                    Arrangement.spacedBy(tokens.itemSpacing),
+                modifier = Modifier.weight(1f),
             ) {
-                item {
-                    Text(
-                        "输入歌名或歌手点「搜 MV」，结果会逐个插件显示在这里。",
-                        fontSize = tokens.bodySize, color = tokens.onSurfaceMuted,
-                    )
-                }
-            } else if (state.mvPluginNames.isEmpty()) {
-                item {
-                    Text(
-                        "没有声明 MV 能力的插件：在「设置」导入支持 MV 的音源插件后，" +
-                            "这里可按自定义搜索词找在线 MV 候选。",
-                        fontSize = tokens.bodySize, color = tokens.onSurfaceMuted,
-                    )
-                }
-            }
-
-            // ---- MV推荐合成卡（fix141 区块，fix268
-            // 同歌多平台合并一卡+分类筛选+榜单） ----
-            if (state.recommended.isNotEmpty()) {
-                val mergedAll = MvChannelLogic
-                    .mergeRecommended(state.recommended)
-                val mergedVisible = mergedAll.filter {
-                    MvChannelLogic.inCategory(
-                        it.primary, mvCategory)
-                }
-                item {
-                    SectionTitle(
-                        "MV推荐（${mergedAll.size} 支 · " +
-                            "${state.recommended.size} 个来源）")
-                }
-                item {
-                    LazyRow(
-                        horizontalArrangement =
-                            Arrangement.spacedBy(
-                                tokens.chipSpacing),
-                    ) {
-                        items(
-                            MvChannelLogic.CATEGORIES,
-                            key = { it }) { category ->
-                            FilterChip(
-                                selected =
-                                    mvCategory == category,
-                                onClick = {
-                                    mvCategory = category
-                                },
-                                label = {
-                                    Text(
-                                        category,
-                                        fontSize =
-                                            tokens.bodySize)
-                                },
-                            )
+                item(key = "mv-search") {
+                    Column {
+                        PageSearchBar(
+                            searchPlaceholder = "搜索 MV（歌名 歌手）",
+                            searchValue = state.keyword,
+                            onSearchValueChange = onKeywordChange,
+                            onSearch = {
+                                if (!state.searching) onSearchOnline()
+                            },
+                            searchActionLabel = if (state.searching)
+                                "搜索中…" else "搜 MV",
+                        )
+                        TransientNotice(
+                            state.message,
+                            Modifier.padding(
+                                top = tokens.itemSpacing))
+                        if (state.searching) LoadingRow(
+                            "正在搜索 MV「${state.searchedKeyword}」…" +
+                                "已搜 ${state.searchDone}/" +
+                                "${state.searchTotal} 个插件")
+                        state.resolvingTitle?.let {
+                            LoadingRow("正在取链：$it…")
                         }
                     }
                 }
-                if (mergedVisible.isEmpty()) {
+                if (state.candidates.isNotEmpty()) {
+                    item {
+                        SectionTitle(
+                            "搜索结果",
+                            subtitle = "「${state.searchedKeyword}」" +
+                                " · ${state.candidates.size} 支候选",
+                        )
+                    }
+                    items(state.candidates, key = { it.key }) {
+                        candidate ->
+                        MvCandidateCard(
+                            candidate,
+                            serverConnected = state.serverConnected,
+                            downloading = candidate.key in
+                                state.downloadingKeys,
+                            onPlay = {
+                                onPlayCandidate(
+                                    candidate, state.candidates)
+                            },
+                            onDownloadLocal = {
+                                onDownloadLocal(candidate)
+                            },
+                            onDownloadNas = {
+                                onDownloadNas(candidate)
+                            },
+                        )
+                    }
+                } else if (!state.searching &&
+                    state.message == null &&
+                    state.mvPluginNames.isNotEmpty()
+                ) {
                     item {
                         Text(
-                            "「$mvCategory」分类暂无推荐，" +
-                                "切回全部看看。",
+                            "输入歌名或歌手点「搜 MV」，" +
+                                "结果会逐个插件显示在这里。",
+                            fontSize = tokens.bodySize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                } else if (state.mvPluginNames.isEmpty()) {
+                    item {
+                        Text(
+                            "没有声明 MV 能力的插件：在「设置」" +
+                                "导入支持 MV 的音源插件后，" +
+                                "这里可按自定义搜索词找在线 MV 候选。",
+                            fontSize = tokens.bodySize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                }
+                // MV推荐合成卡（fix141 区块，fix268
+                // 同歌多平台合并一卡+分类筛选）
+                if (state.recommended.isNotEmpty()) {
+                    val mergedAll = MvChannelLogic
+                        .mergeRecommended(state.recommended)
+                    val mergedVisible = mergedAll.filter {
+                        MvChannelLogic.inCategory(
+                            it.primary, mvCategory)
+                    }
+                    item {
+                        SectionTitle(
+                            "MV推荐",
+                            subtitle = "${mergedAll.size} 支 · " +
+                                "${state.recommended.size} 个来源",
+                        )
+                    }
+                    item {
+                        LazyRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(
+                                    tokens.chipSpacing),
+                        ) {
+                            items(
+                                MvChannelLogic.CATEGORIES,
+                                key = { it }) { category ->
+                                FilterChip(
+                                    selected =
+                                        mvCategory == category,
+                                    onClick = {
+                                        mvCategory = category
+                                    },
+                                    label = {
+                                        Text(
+                                            category,
+                                            fontSize =
+                                                tokens.bodySize)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (mergedVisible.isEmpty()) {
+                        item {
+                            Text(
+                                "「$mvCategory」分类暂无推荐，" +
+                                    "切回全部看看。",
+                                fontSize = tokens.bodySize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                    }
+                    items(
+                        mergedVisible,
+                        key = { "rec:" + it.primary.key },
+                    ) { merged ->
+                        MvMergedCard(
+                            merged = merged,
+                            serverConnected =
+                                state.serverConnected,
+                            downloadingKeys =
+                                state.downloadingKeys,
+                            onPlaySource = { source ->
+                                onPlayCandidate(
+                                    source, merged.sources)
+                            },
+                            onDownloadLocal = onDownloadLocal,
+                            onDownloadNas = onDownloadNas,
+                        )
+                    }
+                } else if (state.recommendedLoading) {
+                    item {
+                        LoadingRow("正在加载各平台 MV推荐…")
+                    }
+                } else if (state.mvPluginNames.isNotEmpty()) {
+                    item {
+                        SectionTitle(
+                            "MV推荐",
+                            subtitle = "暂无推荐数据",
+                        )
+                    }
+                    item {
+                        Text(
+                            "暂无 MV推荐：各平台推荐还没拉到，" +
+                                "可先用上方搜索找 MV。",
+                            fontSize = tokens.bodySize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                }
+            }
+            // ---- 页签二：MV榜单（播放量降序） ----
+            1 -> LazyColumn(
+                state = chartListState,
+                contentPadding = PaddingValues(
+                    top = tokens.itemSpacing,
+                    bottom = tokens.screenPadding),
+                verticalArrangement =
+                    Arrangement.spacedBy(tokens.itemSpacing),
+                modifier = Modifier.weight(1f),
+            ) {
+                // fix268 榜单口径不变：插件给了播放量
+                // 才上榜，无数据明示空态不编榜
+                val chart = MvChannelLogic.chartTop(
+                    state.recommended)
+                item {
+                    SectionTitle(
+                        "MV榜单",
+                        subtitle = "播放量降序 · " +
+                            "插件给了播放量才上榜",
+                    )
+                }
+                if (chart.isEmpty()) {
+                    item {
+                        Text(
+                            if (state.recommendedLoading)
+                                "正在加载各平台 MV推荐，榜单随后生成…"
+                            else "暂无榜单数据：当前推荐里没有" +
+                                "带播放量的 MV，不编造排名。",
                             fontSize = tokens.bodySize,
                             color = tokens.onSurfaceMuted,
                         )
                     }
                 }
                 items(
-                    mergedVisible,
-                    key = { "rec:" + it.primary.key },
-                ) { merged ->
-                    MvMergedCard(
-                        merged = merged,
-                        serverConnected =
-                            state.serverConnected,
-                        downloadingKeys =
-                            state.downloadingKeys,
-                        onPlaySource = { source ->
-                            onPlayCandidate(
-                                source, merged.sources)
-                        },
-                        onDownloadLocal = onDownloadLocal,
-                        onDownloadNas = onDownloadNas,
+                    chart.withIndex().toList(),
+                    key = { "chart:" + it.value.key },
+                ) { (index, candidate) ->
+                    Row(
+                        verticalAlignment =
+                            Alignment.CenterVertically,
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                    ) {
+                        Text(
+                            "${index + 1}",
+                            fontSize =
+                                tokens.sectionTitleSize,
+                            fontWeight = FontWeight.Bold,
+                            color = if (index < 3)
+                                tokens.primary
+                            else tokens.onSurfaceMuted,
+                        )
+                        Box(
+                            modifier =
+                                Modifier.weight(1f)) {
+                            MvCandidateCard(
+                                candidate,
+                                serverConnected =
+                                    state.serverConnected,
+                                downloading =
+                                    candidate.key in
+                                        state.downloadingKeys,
+                                onPlay = {
+                                    onPlayCandidate(
+                                        candidate, chart)
+                                },
+                                onDownloadLocal = {
+                                    onDownloadLocal(
+                                        candidate)
+                                },
+                                onDownloadNas = {
+                                    onDownloadNas(
+                                        candidate)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            // ---- 页签三：本地MV库（本机已下载） ----
+            2 -> LazyColumn(
+                state = localListState,
+                contentPadding = PaddingValues(
+                    top = tokens.itemSpacing,
+                    bottom = tokens.screenPadding),
+                verticalArrangement =
+                    Arrangement.spacedBy(tokens.itemSpacing),
+                modifier = Modifier.weight(1f),
+            ) {
+                item {
+                    SectionTitle(
+                        "本机 MV（离线）",
+                        subtitle = "本地MV库 · 已下载到本机，" +
+                            "继续看（本机/NAS已入库）",
                     )
                 }
-                // fix268 MV 榜单：播放量降序（插件
-                // 给了播放量才上榜，无数据整段隐藏）
-                val chart = MvChannelLogic.chartTop(
-                    state.recommended)
-                if (chart.isNotEmpty()) {
-                    item { SectionTitle("MV榜单（播放量）") }
-                    items(
-                        chart.withIndex().toList(),
-                        key = { "chart:" + it.value.key },
-                    ) { (index, candidate) ->
-                        Row(
-                            verticalAlignment =
-                                Alignment.CenterVertically,
-                            horizontalArrangement =
-                                Arrangement.spacedBy(
-                                    tokens.chipSpacing),
-                        ) {
-                            Text(
-                                "${index + 1}",
-                                fontSize =
-                                    tokens.sectionTitleSize,
-                                fontWeight = FontWeight.Bold,
-                                color = if (index < 3)
-                                    tokens.primary
-                                else tokens.onSurfaceMuted,
-                            )
-                            Box(
-                                modifier =
-                                    Modifier.weight(1f)) {
-                                MvCandidateCard(
-                                    candidate,
-                                    serverConnected =
-                                        state
-                                            .serverConnected,
-                                    downloading =
-                                        candidate.key in
-                                            state
-                                                .downloadingKeys,
-                                    onPlay = {
-                                        onPlayCandidate(
-                                            candidate, chart)
-                                    },
-                                    onDownloadLocal = {
-                                        onDownloadLocal(
-                                            candidate)
-                                    },
-                                    onDownloadNas = {
-                                        onDownloadNas(
-                                            candidate)
-                                    },
-                                )
-                            }
-                        }
+                if (visibleLocalMvs.isEmpty()) {
+                    item {
+                        Text(
+                            if (state.localMvs.isNotEmpty())
+                                "没有匹配当前搜索词的本机 MV，" +
+                                    "清空搜索词查看全部。"
+                            else "本地MV库暂无 MV：在「MV推荐」" +
+                                "搜索后点候选的「下载」→" +
+                                "「下载到本地（离线）」，" +
+                                "下载后在这里离线播放。",
+                            fontSize = tokens.bodySize,
+                            color = tokens.onSurfaceMuted,
+                        )
                     }
                 }
-            } else if (state.recommendedLoading) {
-                item { LoadingRow("正在加载各平台 MV推荐…") }
-            }
-            // fix268 继续看：本机已下载+NAS 已入库
-            // （无观看进度数据，明示为已入库续看）
-            if (visibleLocalMvs.isNotEmpty() ||
-                visibleNasMvs.isNotEmpty()) {
-                item {
-                    SectionTitle("继续看（本机/NAS已入库）")
-                }
-            }
-            // ---- 歌手 MV ----
-            if (state.artists.isNotEmpty()) {
-                item { SectionTitle("歌手 MV") }
-                item {
-                    LazyRow(
-                        horizontalArrangement =
-                            Arrangement.spacedBy(tokens.chipSpacing),
-                    ) {
-                        item {
-                            FilterChip(
-                                selected = state.selectedArtist == null,
-                                onClick = { onSelectArtist(null) },
-                                label = { Text("全部", fontSize = tokens.bodySize) },
-                            )
-                        }
-                        items(state.artists, key = { it }) { artist ->
-                            FilterChip(
-                                selected = state.selectedArtist == artist,
-                                onClick = {
-                                    onSelectArtist(
-                                        if (state.selectedArtist == artist) null
-                                        else artist)
-                                },
-                                label = { Text(artist, fontSize = tokens.bodySize) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ---- 本机已下载 MV（离线） ----
-            if (visibleLocalMvs.isNotEmpty()) {
-                item { SectionTitle("本机 MV（离线）") }
                 items(visibleLocalMvs, key = { it.id }) { mv ->
                     Card(
                         onClick = { onPlayLocal(mv) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(tokens.cardRadius),
+                        shape = RoundedCornerShape(
+                            tokens.cardRadius),
                         colors = CardDefaults.cardColors(
-                            containerColor = tokens.songCardBackground,
+                            containerColor =
+                                tokens.songCardBackground,
                             contentColor = tokens.onSurface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, tokens.songCardBorderColor)) {
+                        border = androidx.compose.foundation
+                            .BorderStroke(
+                                1.dp, tokens.songCardBorderColor),
+                    ) {
                         Column(
-                            modifier = Modifier.padding(tokens.cardPadding),
+                            modifier = Modifier.padding(
+                                tokens.cardPadding),
                             verticalArrangement =
-                                Arrangement.spacedBy(tokens.chipSpacing),
+                                Arrangement.spacedBy(
+                                    tokens.chipSpacing),
                         ) {
-                            Text(mv.title, fontSize = tokens.itemTitleSize,
-                                fontWeight = FontWeight.Medium, maxLines = 2,
+                            Text(
+                                mv.title,
+                                fontSize = tokens.itemTitleSize,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
                             Text(
-                                listOf(mv.artists.joinToString(" / "),
+                                listOf(
+                                    mv.artists.joinToString(" / "),
                                     mv.quality.orEmpty(),
-                                    if (mv.available) "本机离线" else "文件不可用")
+                                    if (mv.available) "本机离线"
+                                    else "文件不可用")
                                     .filter { it.isNotEmpty() }
                                     .joinToString(" · "),
                                 fontSize = tokens.captionSize,
-                                color = tokens.onSurfaceMuted, maxLines = 1,
+                                color = tokens.onSurfaceMuted,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
                             TextButton(
                                 onClick = { onPlayLocal(mv) },
@@ -533,41 +662,120 @@ fun MvChannelScreen(
                     }
                 }
             }
-
-            // ---- 本地 MV 库 ----
-            item {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle("本地 MV 库", modifier = Modifier.weight(1f))
-                    TextButton(
-                        onClick = onRefreshNas, enabled = !state.nasLoading,
-                    ) { Text(if (state.nasLoading) "加载中…" else "刷新") }
+            // ---- 页签四：NAS曲库（已入库 MV 数据通道
+            // 现成：nasRecordings/visibleNas，接真数据） ----
+            else -> LazyColumn(
+                state = nasListState,
+                contentPadding = PaddingValues(
+                    top = tokens.itemSpacing,
+                    bottom = tokens.screenPadding),
+                verticalArrangement =
+                    Arrangement.spacedBy(tokens.itemSpacing),
+                modifier = Modifier.weight(1f),
+            ) {
+                item {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        SectionTitle(
+                            "NAS曲库",
+                            modifier = Modifier.weight(1f),
+                            subtitle = "NAS 已入库 MV · " +
+                                "继续看（本机/NAS已入库）",
+                        )
+                        TextButton(
+                            onClick = onRefreshNas,
+                            enabled = !state.nasLoading,
+                        ) {
+                            Text(if (state.nasLoading) "加载中…"
+                                else "刷新")
+                        }
+                    }
                 }
-            }
-            when {
-                !state.serverConnected -> item {
-                    Text(
-                        "NAS服务器未连接：连接后这里显示已入库 MV；" +
-                            "在线候选搜索不受影响。",
-                        fontSize = tokens.bodySize, color = tokens.onSurfaceMuted,
-                    )
+                // 歌手 MV：NAS 库按歌手过滤（原区块并入本页签）
+                if (state.artists.isNotEmpty()) {
+                    item {
+                        SectionTitle(
+                            "歌手 MV",
+                            subtitle = "按歌手过滤 NAS曲库",
+                        )
+                    }
+                    item {
+                        LazyRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(
+                                    tokens.chipSpacing),
+                        ) {
+                            item {
+                                FilterChip(
+                                    selected =
+                                        state.selectedArtist == null,
+                                    onClick = { onSelectArtist(null) },
+                                    label = {
+                                        Text("全部",
+                                            fontSize = tokens.bodySize)
+                                    },
+                                )
+                            }
+                            items(state.artists, key = { it }) {
+                                artist ->
+                                FilterChip(
+                                    selected =
+                                        state.selectedArtist == artist,
+                                    onClick = {
+                                        onSelectArtist(
+                                            if (state.selectedArtist ==
+                                                artist) null
+                                            else artist)
+                                    },
+                                    label = {
+                                        Text(artist,
+                                            fontSize = tokens.bodySize)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
-                state.nasLoading -> item { LoadingRow("正在加载 NAS MV 库…") }
-                visibleNasMvs.isEmpty() -> item {
-                    Text(
-                        if (state.nasRecordings.isNotEmpty())
-                            "该歌手暂无 NAS MV，点「全部」查看整个 MV 库。"
-                        else "NAS 暂无 MV：把视频放进曲库目录同名扫描，" +
-                            "或在候选里下载 MV 入库。",
-                        fontSize = tokens.bodySize, color = tokens.onSurfaceMuted,
-                    )
-                }
-                else -> items(visibleNasMvs, key = { it.id }) { recording ->
-                    NasMvCard(recording, onClick = { onPlayNas(recording) })
+                when {
+                    !state.serverConnected -> item {
+                        Text(
+                            "NAS服务器未连接：连接后这里显示" +
+                                "已入库 MV；在线候选搜索不受影响。" +
+                                "在「设置」连接 NAS 服务器后" +
+                                "回本页点「刷新」。",
+                            fontSize = tokens.bodySize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                    state.nasLoading -> item {
+                        LoadingRow("正在加载 NAS MV 库…")
+                    }
+                    visibleNasMvs.isEmpty() -> item {
+                        Text(
+                            if (mvQuery.isNotEmpty() &&
+                                state.visibleNas.isNotEmpty())
+                                "没有匹配当前搜索词的 NAS MV，" +
+                                    "在「MV推荐」清空搜索词" +
+                                    "查看全部。"
+                            else if (state.nasRecordings
+                                    .isNotEmpty())
+                                "该歌手暂无 NAS MV，点「全部」" +
+                                    "查看整个 MV 库。"
+                            else "NAS 暂无 MV：把视频放进曲库" +
+                                "目录同名扫描，或在候选里" +
+                                "下载 MV 入库。",
+                            fontSize = tokens.bodySize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                    else -> items(visibleNasMvs, key = { it.id }) { recording ->
+                        NasMvCard(
+                            recording,
+                            onClick = { onPlayNas(recording) })
+                    }
                 }
             }
         }
     }
-
 }
 
 /** 加载行：转圈 + 文案（搜索/取链/NAS 加载共用）。 */
@@ -603,14 +811,30 @@ private fun InfoTag(text: String, color: Color) {
     }
 }
 
+/**
+ * MV 页分区标题：fix269 标题后副信息放标题下一行
+ * 两行显示（subtitle 小字次行），不挤同行不截断。
+ */
 @Composable
-private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+private fun SectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+) {
     val tokens = LocalMusicFusionTokens.current
-    Text(
-        text, modifier = modifier,
-        fontSize = tokens.sectionTitleSize, fontWeight = FontWeight.SemiBold,
-        color = tokens.onBackground,
-    )
+    Column(modifier = modifier) {
+        Text(
+            text,
+            fontSize = tokens.sectionTitleSize,
+            fontWeight = FontWeight.SemiBold,
+            color = tokens.onBackground,
+        )
+        if (subtitle != null) Text(
+            subtitle,
+            fontSize = tokens.captionSize,
+            color = tokens.onSurfaceMuted,
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

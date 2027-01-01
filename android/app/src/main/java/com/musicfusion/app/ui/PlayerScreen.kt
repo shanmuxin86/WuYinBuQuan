@@ -485,6 +485,9 @@ fun PlayerScreen(
                     onCoverFollowGlobalChange,
                 onCoverFollowPlayerChange =
                     onCoverFollowPlayerChange,
+                lyricCalibrationIcon = lyricCalibrationIcon,
+                onLyricCalibrationIconChange =
+                    onLyricCalibrationIconChange,
                 onClose = { mvCustomizeOpen = false },
             )
             }
@@ -558,6 +561,9 @@ fun PlayerScreen(
                     onCoverFollowGlobalChange,
                 onCoverFollowPlayerChange =
                     onCoverFollowPlayerChange,
+                lyricCalibrationIcon = lyricCalibrationIcon,
+                onLyricCalibrationIconChange =
+                    onLyricCalibrationIconChange,
                 onClose = { mvCustomizeOpen = false },
             )
             }
@@ -689,6 +695,9 @@ fun PlayerScreen(
                         onCoverFollowGlobalChange,
                     onCoverFollowPlayerChange =
                         onCoverFollowPlayerChange,
+                    lyricCalibrationIcon = lyricCalibrationIcon,
+                    onLyricCalibrationIconChange =
+                        onLyricCalibrationIconChange,
                 )
                 ThemeStyle.STAGE -> StagePlayer(
                     state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
@@ -728,6 +737,9 @@ fun PlayerScreen(
                         onCoverFollowGlobalChange,
                     onCoverFollowPlayerChange =
                         onCoverFollowPlayerChange,
+                    lyricCalibrationIcon = lyricCalibrationIcon,
+                    onLyricCalibrationIconChange =
+                        onLyricCalibrationIconChange,
                 )
             }
             }
@@ -817,6 +829,14 @@ private fun ClassicPlayer(
     coverFollowPlayer: Boolean = true,
     onCoverFollowGlobalChange: (Boolean) -> Unit = {},
     onCoverFollowPlayerChange: (Boolean) -> Unit = {},
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
 ) {
     var customizeOpen by rememberSaveable { mutableStateOf(false) }
     // fix82 自适应屏高：封面/歌词窗/可视化按可用高度压缩，
@@ -948,6 +968,9 @@ private fun ClassicPlayer(
             onSettingIconSyncCoverImageChange,
             onLyricFullscreenVisualizerChange =
                 onLyricFullscreenVisualizerChange,
+        lyricCalibrationIcon = lyricCalibrationIcon,
+        onLyricCalibrationIconChange =
+            onLyricCalibrationIconChange,
         onClose = { customizeOpen = false },
     )
     }
@@ -1010,6 +1033,14 @@ private fun StagePlayer(
     coverFollowPlayer: Boolean = true,
     onCoverFollowGlobalChange: (Boolean) -> Unit = {},
     onCoverFollowPlayerChange: (Boolean) -> Unit = {},
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
 ) {
     val gradient = coverPalette?.let { stageGradientFrom(it) }
     // 切歌取色到达后渐变平滑过渡（原直接换色跳变；取色未到时保留
@@ -1160,6 +1191,9 @@ private fun StagePlayer(
                         onSettingIconSyncCoverImageChange,
                         onLyricFullscreenVisualizerChange =
                             onLyricFullscreenVisualizerChange,
+            lyricCalibrationIcon = lyricCalibrationIcon,
+            onLyricCalibrationIconChange =
+                onLyricCalibrationIconChange,
             onClose = { customizeOpen = false },
         )
     }
@@ -1482,6 +1516,9 @@ private fun FullscreenLyricPlayer(
                     onSettingIconSyncCoverImageChange,
                 onLyricFullscreenVisualizerChange =
                     onLyricFullscreenVisualizerChange,
+                lyricCalibrationIcon = lyricCalibrationIcon,
+                onLyricCalibrationIconChange =
+                    onLyricCalibrationIconChange,
                 lyricMode = true,
                 onShowLyricSleepButtonChange =
                     onShowLyricSleepButtonChange,
@@ -1585,10 +1622,6 @@ private fun FullscreenLyricPlayer(
                 ) {
                     LyricOffsetPanel(
                         state, tokens,
-                        lyricCalibrationIcon =
-                            lyricCalibrationIcon,
-                        onLyricCalibrationIconChange =
-                            onLyricCalibrationIconChange,
                         onAdjust = onLyricOffsetAdjust,
                         onReset = onLyricOffsetReset,
                         onSave = onLyricOffsetSave,
@@ -1685,14 +1718,6 @@ private fun FullscreenLyricPlayer(
 private fun LyricOffsetPanel(
     state: PlayerUiState,
     tokens: MusicFusionTokens,
-    lyricCalibrationIcon:
-        com.musicfusion.app.settings
-            .LyricCalibrationIconStyle =
-        com.musicfusion.app.settings
-            .LyricCalibrationIconStyle.B,
-    onLyricCalibrationIconChange:
-        (com.musicfusion.app.settings
-            .LyricCalibrationIconStyle) -> Unit = {},
     onAdjust: (Long) -> Unit,
     onReset: () -> Unit,
     onSave: () -> Unit,
@@ -1893,11 +1918,8 @@ private fun LyricOffsetPanel(
                 keyboardType = KeyboardType.Decimal),
             modifier = Modifier.width(104.dp),
         )
-        // fix268 校准图标选项（详情独立设置）
-        LyricCalibrationIconPicker(
-            selected = lyricCalibrationIcon,
-            onChange = onLyricCalibrationIconChange,
-        )
+        // fix269 校准图标四选项不在校准面板，移详情
+        // 独立设置界面按顺序摆放；面板只留偏移调整
         // fix267 保存口径小字：听歌按这首歌保存
         Text(
             "按这首歌保存",
@@ -2987,6 +3009,16 @@ private fun MvPlaybackControlOverlay(
     coverFollowPlayer: Boolean,
     onCoverFollowGlobalChange: (Boolean) -> Unit,
     onCoverFollowPlayerChange: (Boolean) -> Unit,
+    /** fix269 校准图标四选项（总设置独立界面，
+     * 紧跟歌词校准按顺序，不在校准面板）。 */
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     onClose: () -> Unit,
 ) {
     BackHandler { onClose() }
@@ -3143,6 +3175,14 @@ private fun MvPlaybackControlOverlay(
                     label = { Text("重置") },
                 )
             }
+            // fix269 校准图标紧跟歌词校准按顺序摆放
+            Text("歌词校准图标", fontSize = tokens.bodySize,
+                fontWeight = FontWeight.Medium,
+                color = tokens.onBackground)
+            LyricCalibrationIconPicker(
+                selected = lyricCalibrationIcon,
+                onChange = onLyricCalibrationIconChange,
+            )
         }
     }
 }
@@ -3196,6 +3236,14 @@ private fun CustomizeOverlay(
     onSettingIconFxChange: (SettingIconFx) -> Unit = {},
     onSettingIconSyncCoverImageChange: (Boolean) -> Unit = {},
     onLyricFullscreenVisualizerChange: (Boolean?) -> Unit = {},
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     onClose: () -> Unit,
 ) {
     BackHandler { onClose() }
@@ -3267,6 +3315,10 @@ private fun CustomizeOverlay(
                         onCoverFollowGlobalChange,
                     onCoverFollowPlayerChange =
                         onCoverFollowPlayerChange,
+                    lyricCalibrationIcon =
+                        lyricCalibrationIcon,
+                    onLyricCalibrationIconChange =
+                        onLyricCalibrationIconChange,
                     title = "可视化特效自定义",
                     scrollable = true,
                     onClose = onClose,

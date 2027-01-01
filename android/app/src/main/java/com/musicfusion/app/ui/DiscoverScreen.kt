@@ -3507,7 +3507,7 @@ state.chartCommonNames.indexOf(it.pluginName)
                             RecommendEntry(
                                 // 混合集合（在线/本地/NAS）卡片层标全部，
                                 // 单曲来源在底部列表行动态标记
-                                pill = "全部", icon = "◷", iconScale = 1.55f,
+                                pill = "全部", icon = ContinueIcon.CLOCK,
                                 title = "最近播放",
                                 subtitle = "${state.recentTracks.size} 首 · 继续听",
                             ) {
@@ -3520,20 +3520,21 @@ state.chartCommonNames.indexOf(it.pluginName)
                         )
                         if (state.favoriteTracks.isNotEmpty()) add(
                             RecommendEntry(
-                                pill = "全部", icon = "♥",
+                                pill = "全部", icon = ContinueIcon.HEART,
                                 title = "我的收藏",
                                 subtitle = "${state.favoriteTracks.size} 首 · 喜欢的歌",
                             ) { onOpenContinue("favorite") },
                         )
                         if (state.playlistCount > 0) add(
                             RecommendEntry(
-                                pill = "全部", icon = "☰", title = "我的歌单",
+                                pill = "全部", icon = ContinueIcon.LIST,
+                                title = "我的歌单",
                                 subtitle = "${state.playlistCount} 个歌单 · 我建的",
                             ) { onOpenContinue("playlists") },
                         )
                         if (state.localTracks.isNotEmpty()) add(
                             RecommendEntry(
-                                pill = "本地音乐", icon = "♪", iconScale = 1.55f,
+                                pill = "本地音乐", icon = ContinueIcon.NOTE,
                                 title = "本地歌曲",
                                 subtitle = "${state.localTracks.size} 首 · 离线可听",
                             ) { onOpenContinue("local") },
@@ -4330,14 +4331,126 @@ private fun DownloadMenuItem(
 /** 继续听卡数据（真实集合：最近/收藏/本地/榜单）。 */
 private data class RecommendEntry(
     val pill: String,
-    val icon: String,
-    // fix268 继续听四卡图标字形视觉大小不一（◷/♪ 显小），
-    // 按字形放大到与 ♥/☰ 一致，固定盒高不撑卡
-    val iconScale: Float = 1f,
+    // fix269 图标改矢量绘制（见 ContinueIconCanvas）：
+    // 文字字形 ◷/♥/☰/♪ 各走不同字体回落，字面留白与
+    // 基线不一，fontSize 放大也对不齐（fix268 漏修根因）
+    val icon: ContinueIcon,
     val title: String,
     val subtitle: String,
     val onClick: () -> Unit,
 )
+
+/** 继续听四卡图标（最近播放/我的收藏/我的歌单/本地歌曲）。 */
+private enum class ContinueIcon { CLOCK, HEART, LIST, NOTE }
+
+/**
+ * fix269 继续听四卡图标统一几何：四图同在 18.4 单位高
+ * 包围盒内绘制（爱心为参照，包围盒高=爱心高），左边缘
+ * 同为 x=0、上下同基线；画布宽 1.12 倍高容纳爱心宽
+ * 20 单位。卡内左距=卡片横 padding，四卡一致。
+ * 路径：爱心/音符照 Material favorite/music_note 24
+ * 网格平移缩放（音符横向 1.35 倍补宽），时钟/列表同盒。
+ */
+@Composable
+private fun ContinueIconCanvas(
+    icon: ContinueIcon,
+    sizeDp: androidx.compose.ui.unit.Dp,
+    color: Color,
+) {
+    Canvas(
+        modifier = Modifier.size(
+            width = sizeDp * 1.12f, height = sizeDp),
+    ) {
+        val u = size.height / 18.4f
+        fun px(v: Float) = v * u
+        fun py(v: Float) = v * u
+        when (icon) {
+            ContinueIcon.HEART -> {
+                val heart = Path().apply {
+                    moveTo(px(10f), py(18.35f))
+                    lineTo(px(8.55f), py(17.03f))
+                    cubicTo(px(3.4f), py(12.36f),
+                        px(0f), py(9.28f),
+                        px(0f), py(5.5f))
+                    cubicTo(px(0f), py(2.42f),
+                        px(2.42f), py(0f),
+                        px(5.5f), py(0f))
+                    cubicTo(px(7.24f), py(0f),
+                        px(8.91f), py(0.81f),
+                        px(10f), py(2.09f))
+                    cubicTo(px(11.09f), py(0.81f),
+                        px(12.76f), py(0f),
+                        px(14.5f), py(0f))
+                    cubicTo(px(17.58f), py(0f),
+                        px(20f), py(2.42f),
+                        px(20f), py(5.5f))
+                    cubicTo(px(20f), py(9.28f),
+                        px(16.6f), py(12.36f),
+                        px(11.45f), py(17.03f))
+                    close()
+                }
+                drawPath(heart, color)
+            }
+            ContinueIcon.CLOCK -> {
+                drawCircle(
+                    color, radius = px(8.25f),
+                    center = Offset(px(9.2f), py(9.2f)),
+                    style = Stroke(width = px(1.9f)),
+                )
+                drawLine(
+                    color,
+                    Offset(px(9.2f), py(9.2f)),
+                    Offset(px(9.2f), py(4.8f)),
+                    strokeWidth = px(1.9f),
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color,
+                    Offset(px(9.2f), py(9.2f)),
+                    Offset(px(12.6f), py(11.2f)),
+                    strokeWidth = px(1.9f),
+                    cap = StrokeCap.Round,
+                )
+            }
+            ContinueIcon.LIST -> {
+                for (centerY in listOf(1.4f, 9.2f, 17f)) {
+                    drawRoundRect(
+                        color,
+                        topLeft = Offset(
+                            0f, py(centerY - 1.4f)),
+                        size = androidx.compose.ui.geometry
+                            .Size(px(18.4f), py(2.8f)),
+                        cornerRadius = CornerRadius(
+                            px(1.4f), py(1.4f)),
+                    )
+                }
+            }
+            ContinueIcon.NOTE -> {
+                val note = Path().apply {
+                    moveTo(px(8.1f), py(0f))
+                    lineTo(px(8.1f), py(10.78f))
+                    cubicTo(px(7.3f), py(10.43f),
+                        px(6.39f), py(10.22f),
+                        px(5.4f), py(10.22f))
+                    cubicTo(px(2.42f), py(10.22f),
+                        px(0f), py(12.05f),
+                        px(0f), py(14.31f))
+                    cubicTo(px(0f), py(16.57f),
+                        px(2.42f), py(18.4f),
+                        px(5.4f), py(18.4f))
+                    cubicTo(px(8.38f), py(18.4f),
+                        px(10.8f), py(16.57f),
+                        px(10.8f), py(14.31f))
+                    lineTo(px(10.8f), py(4.09f))
+                    lineTo(px(16.2f), py(4.09f))
+                    lineTo(px(16.2f), py(0f))
+                    close()
+                }
+                drawPath(note, color)
+            }
+        }
+    }
+}
 
 /**
  * 发现页分区标题行：左标题、右小字注明来源（原型规格）。
@@ -4480,19 +4593,17 @@ private fun RecommendCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // fix269 固定盒高同旧版，图标矢量同高同左距
                 Box(
                     modifier = Modifier.height(
                         tokens.itemTitleSize.value.dp * 1.4f),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text(
-                        entry.icon,
-                        fontSize = tokens.itemTitleSize *
-                            entry.iconScale,
-                        lineHeight = tokens.itemTitleSize * 1.4f,
+                    ContinueIconCanvas(
+                        icon = entry.icon,
+                        sizeDp = tokens.itemTitleSize.value.dp,
                         color = if (isPrototype) tokens.onSurface
                             else tokens.primary,
-                        maxLines = 1,
                     )
                 }
                 Spacer(Modifier.weight(1f))

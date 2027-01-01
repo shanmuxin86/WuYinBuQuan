@@ -38,6 +38,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.viewinterop.AndroidView
 import android.app.Activity
 import android.content.pm.ActivityInfo
@@ -138,8 +141,26 @@ fun MvTheatreScreen(
         configuration.screenWidthDp > configuration.screenHeightDp
     var landscape by remember { mutableStateOf(windowLandscape) }
     LaunchedEffect(windowLandscape) { landscape = windowLandscape }
+    // fix269 全屏沉浸隐藏系统栏：底部白色长条是手势导航
+    // 指示条（竖屏/横屏都在播放按钮下一行贴底），进剧院
+    // 隐藏状态栏+导航栏，边缘滑动临时唤出，退出恢复。
+    val theatreView = LocalView.current
     DisposableEffect(Unit) {
+        val window = (theatreContext as? Activity)?.window
+        if (window != null) {
+            WindowInsetsControllerCompat(window, theatreView)
+                .apply {
+                    systemBarsBehavior =
+                        WindowInsetsControllerCompat
+                            .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.systemBars())
+                }
+        }
         onDispose {
+            if (window != null) {
+                WindowInsetsControllerCompat(window, theatreView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
             (theatreContext as? Activity)?.requestedOrientation =
                 ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }

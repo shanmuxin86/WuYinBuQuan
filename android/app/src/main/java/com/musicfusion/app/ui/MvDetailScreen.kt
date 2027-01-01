@@ -1116,9 +1116,6 @@ private fun MvDetailActionRow(
     if (calibrationOpen) {
         MvLyricCalibrationPanel(
             offsetMs = state.lyricOffsetMs,
-            lyricCalibrationIcon = lyricCalibrationIcon,
-            onLyricCalibrationIconChange =
-                onLyricCalibrationIconChange,
             onAdjust = onMvLyricOffsetAdjust,
             onReset = onMvLyricOffsetReset,
             onClose = { calibrationOpen = false },
@@ -1137,14 +1134,6 @@ private fun MvDetailActionRow(
 @Composable
 private fun MvLyricCalibrationPanel(
     offsetMs: Long,
-    lyricCalibrationIcon:
-        com.musicfusion.app.settings
-            .LyricCalibrationIconStyle =
-        com.musicfusion.app.settings
-            .LyricCalibrationIconStyle.B,
-    onLyricCalibrationIconChange:
-        (com.musicfusion.app.settings
-            .LyricCalibrationIconStyle) -> Unit = {},
     onAdjust: (Long) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
@@ -1282,11 +1271,8 @@ private fun MvLyricCalibrationPanel(
                 )
             }
         }
-        // fix268 校准图标选项（MV详情独立设置）
-        LyricCalibrationIconPicker(
-            selected = lyricCalibrationIcon,
-            onChange = onLyricCalibrationIconChange,
-        )
+        // fix269 校准图标四选项不在校准面板，移总设置
+        // 独立设置界面（MV 播放控制）按顺序摆放
         // fix267 保存口径小字：MV 按这支保存、点按即存
         Text(
             "按这支 MV 保存 · 点按即保存",
@@ -1294,12 +1280,27 @@ private fun MvLyricCalibrationPanel(
             color = tokens.onSurfaceMuted,
             maxLines = 1,
         )
-        ControlIconTipButton(
-            iconRes = R.drawable.ic_close,
-            description = "关闭歌词校准面板",
-            onClick = onClose,
-            tint = tokens.onSurfaceMuted,
-        )
+        // fix269 底 √保存 ×关闭（与听歌侧同口径；
+        // MV 点按即保存，√ 确认保存并关闭）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ControlIconTipButton(
+                iconRes = R.drawable.ic_lyric_save,
+                description = "保存生效",
+                tipText = "保存生效",
+                onClick = onClose,
+                tint = tokens.primary,
+            )
+            ControlIconTipButton(
+                iconRes = R.drawable.ic_close,
+                description = "关闭歌词校准面板",
+                onClick = onClose,
+                tint = tokens.onSurfaceMuted,
+            )
+        }
     }
     }
 }

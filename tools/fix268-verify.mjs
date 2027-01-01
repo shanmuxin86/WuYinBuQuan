@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.88"') && b.includes('?: 588000'), 'version 0.5.88');
-ok(s.includes('"0.5.88"') && s.includes('"fix268"'), 'server fix268');
+ok(b.includes('?: "0.5.89"') && b.includes('?: 589000'), 'version 0.5.89');
+ok(s.includes('"0.5.89"') && s.includes('"fix269"'), 'server fix268');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -36,11 +36,13 @@ const repairTest = r('android/app/src/test/java/com/musicfusion/app/sync/SyncRep
 // 1 MV底部页深化：合成卡/分类/榜单/继续看，不动模式返回
 ok(mvChannel.includes('MvChannelLogic') &&
   mvChannel.includes('mergeRecommended') &&
-  mvChannel.includes('MV推荐（') &&
+  mvChannel.includes('"MV推荐"') &&
+  mvChannel.includes('个来源') &&
   mvChannel.includes('个平台来源'),
   'mv merged recommended cards multi-platform');
 ok(mvChannel.includes('CATEGORIES') &&
-  mvChannel.includes('MV榜单（播放量）') &&
+  mvChannel.includes('"MV榜单"') &&
+  mvChannel.includes('播放量降序') &&
   mvChannel.includes('继续看（本机/NAS已入库）'),
   'mv category chart continue sections');
 ok(batchTest.includes('mvMergedCategoryChartLogic'),
@@ -144,8 +146,8 @@ ok(!mine.includes('"播放页外观", expandAppearanceCard') &&
 ok(!mine.includes('"歌词校准图标"') &&
   calibIcon.includes('LyricCalibrationIconPicker') &&
   player.includes('LyricCalibrationIconPicker') &&
-  mv.includes('LyricCalibrationIconPicker'),
-  'calibration icon picker in detail panels only');
+  !mv.includes('LyricCalibrationIconPicker'),
+  'calibration icon picker in total-settings only (fix269)');
 ok(mine.includes('"MV页", expandMvPage'),
   'mv page shell card retained');
 
@@ -155,7 +157,8 @@ ok(nav.includes('capsuleEnabled &&') &&
   ds.includes('dedupeTopicTracks'),
   'frozen capsule/chart56/topic dedupe kept');
 
-ok(ds.includes('iconScale = 1.55f') &&
-  ds.includes('val iconScale: Float = 1f'),
-  'continue cards icon glyph scale unified');
+ok(ds.includes('ContinueIconCanvas') &&
+  ds.includes('ContinueIcon.HEART') &&
+  !ds.includes('iconScale'),
+  'continue cards icon vector unified fix269');
 console.log(`fix268-verify: ${n} checks ok`);
