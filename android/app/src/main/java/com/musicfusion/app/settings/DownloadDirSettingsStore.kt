@@ -11,7 +11,7 @@ import java.net.URLDecoder
 
 /**
  * fix118 下载目录自定义：默认公共 Download/五音不全（fix117），
- * 设置›曲库与存储›存储管理可经 SAF 选自定义文件夹
+ * 设置›下载存储›存储管理可经 SAF 选自定义文件夹
  * （OpenDocumentTree + 持久授权），新下载落自定义目录，
  * 存量文件不强制迁移；恢复默认清设置（不删已下载文件）。
  * tree Uri 与显示名存 app_settings 两键，无 DB 迁移。

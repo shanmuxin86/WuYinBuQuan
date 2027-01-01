@@ -188,7 +188,7 @@ data class PlayerAppearanceSettings(
     /** fix258 歌词全屏显示可视化：null=默认跟随音频
      * 可视化开启状态，true/false=用户显式开关。 */
     val lyricFullscreenVisualizer: Boolean? = null,
-    /** fix260 歌词全屏是否显示睡眠定时/歌词步调按钮
+    /** fix260 歌词全屏是否显示睡眠定时/歌词校准按钮
      *  （默认都显示，设置页只留这两个开关）。 */
     val showLyricSleepButton: Boolean = true,
     val showLyricPaceButton: Boolean = true,

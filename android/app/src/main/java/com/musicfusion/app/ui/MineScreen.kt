@@ -1,5 +1,7 @@
 package com.musicfusion.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -110,7 +112,7 @@ import kotlinx.coroutines.launch
 data class MineUiState(
     val plugins: List<InstalledPlugin> = emptyList(),
     val serverConnected: Boolean = false,
-    /** NAS 三态（曲库与存储卡状态行）。 */
+    /** NAS 三态（账号登录卡状态行）。 */
     val nasState: com.musicfusion.app.sync.NasConnectionState =
         com.musicfusion.app.sync.NasConnectionState.UNCONFIGURED,
     val serverUrl: String = "",
@@ -201,6 +203,14 @@ data class MineUiState(
     /** fix264 播放胶囊两行/标注显示（默认开）。 */
     val capsuleTwoLine: Boolean = true,
     val capsuleBadgeVisible: Boolean = true,
+    /** fix267 播放胶囊总开关（默认开）。 */
+    val capsuleEnabled: Boolean = true,
+    /** fix267 歌词校准图标样式（默认 B）。 */
+    val lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
     /** fix80 设备连接开关（车载蓝牙四开关 + DLNA）。 */
     val deviceConnection: DeviceConnectionSettings =
         DeviceConnectionSettings(),
@@ -225,7 +235,11 @@ data class MineUiState(
 
 /** 设置层级（fix38）：一级目录 + 子页，现有设置项全部保留只归类。 */
 enum class SettingsPage {
-    HOME, UI_NAV, PLUGINS, LIBRARY, PLAYBACK, DEVICES, BACKUP, ABOUT, LEGAL,
+    // fix267 曲库与存储拆两项一级：账号登录（NAS
+    // 登录入口在此）/下载存储（存储管理+下载设置），
+    // 不合并进我的音乐我做主
+    HOME, UI_NAV, PLUGINS, ACCOUNT, DOWNLOAD_STORAGE,
+    PLAYBACK, DEVICES, BACKUP, ABOUT, LEGAL,
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -331,10 +345,14 @@ fun MineScreen(
     /** fix264 播放胶囊设置变更。 */
     onCapsuleTwoLineChange: (Boolean) -> Unit = {},
     onCapsuleBadgeVisibleChange: (Boolean) -> Unit = {},
+    onCapsuleEnabledChange: (Boolean) -> Unit = {},
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     onNavOrderChange: (List<Tab>) -> Unit = {},
     /** 设置顶部「我的曲库」快捷入口（底部我的关闭后仍可达）。 */
     onOpenMyLibrary: () -> Unit = {},
-    /** NAS 状态点按直达：nonce 变化时滚动到曲库与存储 NAS 卡并高亮。 */
+    /** NAS 状态点按直达：nonce 变化时滚动到账号登录 NAS 卡并高亮。 */
     highlightNasNonce: Int = 0,
     /** fix138 nonce 消费回调：处理后清零，防重进设置页重复弹 NAS 配置。 */
     onHighlightNonceConsumed: () -> Unit = {},
@@ -344,7 +362,7 @@ fun MineScreen(
     onOpenVisualizer: () -> Unit = {},
     /** fix116 向导来源步指路：nonce 变化时进插件与音源子页。 */
     highlightPluginsNonce: Int = 0,
-    /** fix194 下载弹窗直达：nonce 变化时进曲库与存储展开
+    /** fix194 下载弹窗直达：nonce 变化时进下载存储展开
      *  存储管理（自定义下载目录）+下载设置卡并高亮定位。 */
     highlightDownloadSettingsNonce: Int = 0,
     /** fix116 设置一级「新手向导」重跑入口（AppNav 开向导）。 */
@@ -394,17 +412,20 @@ fun MineScreen(
     var expandSceneModes by rememberPersistedExpand(
         "fix245-expandSceneModes", defaultExpanded = true)
     // fix123 设置各板块伸缩一致（▸/▾ 在标题前）；fix135 默认收起
-    // fix258 界面与导航默认全收起（换新键重置旧展开态）：
-    // 通用主题/播放页外观 + 六板块说明卡全部默认收起胶囊
-    var expandDiscoverPage by rememberPersistedExpand("fix258-expandDiscoverPage")
-    var expandThemeCard by rememberPersistedExpand("fix258-expandThemeCard")
-    var expandAppearanceCard by rememberPersistedExpand("fix258-expandAppearanceCard")
-    var expandCapsuleCard by rememberPersistedExpand("fix264-expandCapsuleCard")
-    var expandMvPage by rememberPersistedExpand("fix258-expandMvPage")
-    var expandKaraokePage by rememberPersistedExpand("fix258-expandKaraokePage")
-    var expandPerformancePage by rememberPersistedExpand("fix258-expandPerformancePage")
-    var expandWriteSongPage by rememberPersistedExpand("fix258-expandWriteSongPage")
-    var expandRadioPage by rememberPersistedExpand("fix258-expandRadioPage")
+    // fix258 界面与导航默认全收起；fix267 换 fix267
+    // 新键再次重置：升级用户已存展开态一律清零，
+    // 界面与导航发现等全部胶囊默认全收起无例外
+    // （之后手动展开照常持久记住；设置搜索定位
+    // 目标项自动展开是用户显式动作，不在此列）
+    var expandDiscoverPage by rememberPersistedExpand("fix267-expandDiscoverPage")
+    var expandThemeCard by rememberPersistedExpand("fix267-expandThemeCard")
+    var expandAppearanceCard by rememberPersistedExpand("fix267-expandAppearanceCard")
+    var expandCapsuleCard by rememberPersistedExpand("fix267-expandCapsuleCard")
+    var expandMvPage by rememberPersistedExpand("fix267-expandMvPage")
+    var expandKaraokePage by rememberPersistedExpand("fix267-expandKaraokePage")
+    var expandPerformancePage by rememberPersistedExpand("fix267-expandPerformancePage")
+    var expandWriteSongPage by rememberPersistedExpand("fix267-expandWriteSongPage")
+    var expandRadioPage by rememberPersistedExpand("fix267-expandRadioPage")
     // fix258 主题切换撤销：切换前整套快照，10 秒内可撤销
     var undoThemeBundle by remember {
         mutableStateOf<
@@ -553,9 +574,9 @@ fun MineScreen(
     androidx.compose.runtime.LaunchedEffect(highlightNasNonce) {
         if (highlightNasNonce > 0) {
             // NAS 入口直达填写界面（fix38）：未连接直接弹连接弹窗；
-            // 已连接进曲库与存储子页定位 NAS 卡（同步/断开在卡上）
+            // 已连接进账号登录子页定位 NAS 卡（同步/断开在卡上）
             if (state.serverConnected || state.jellyfinConfig != null) {
-                settingsPage = SettingsPage.LIBRARY
+                settingsPage = SettingsPage.ACCOUNT
                 highlightItem(nasIndex)
             } else {
                 showConnect = true
@@ -585,10 +606,10 @@ fun MineScreen(
         if (highlightDownloadSettingsNonce > 0) {
             // 自定义下载目录在存储管理卡、默认音质/去向在
             // 下载设置卡，两卡都展开，定位高亮存储管理
-            settingsPage = SettingsPage.LIBRARY
+            settingsPage = SettingsPage.DOWNLOAD_STORAGE
             expandStorageCard = true
             expandDownloadSettingsCard = true
-            highlightItem(sectionBase + 2)
+            highlightItem(sectionBase + 1)
             onHighlightNonceConsumed()
         }
     }
@@ -619,7 +640,7 @@ fun MineScreen(
             "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 专题封面 平台下拉排序 榜单卡印戳位置",
             SettingsPage.UI_NAV, sectionBase + 6),
         SettingsEntry("播放胶囊", "设置 › 界面与导航 › 通用",
-            "播放胶囊 胶囊 歌名歌手 两行 一行 模式标注 竖向标注",
+            "播放胶囊 胶囊 歌名歌手 两行 一行 模式标注 竖向标注 关闭胶囊 歌词校准 图标",
             SettingsPage.UI_NAV, sectionBase + 4),
         SettingsEntry("主题", "设置 › 界面与导航 › 通用",
             "主题 风格 颜色 白天 黑夜 强调色 封面跟随 全局 播放页 预设 成套搭配 只换颜色 我的主题 全自动搭配",
@@ -640,14 +661,18 @@ fun MineScreen(
             "插件 音源 导入 MusicFree LX 备份 订阅 GitHub Gitee " +
                 "加速代理 自动更新 一键更新",
             SettingsPage.PLUGINS, sectionBase + 1),
-        SettingsEntry("NAS服务器", "设置 › 曲库与存储",
+        SettingsEntry("账号登录", "设置 › 账号登录",
+            "账号 登录 NAS 服务器 连接 同步 曲库 Jellyfin Navidrome Subsonic 只读",
+            SettingsPage.ACCOUNT, nasIndex),
+        SettingsEntry("NAS服务器", "设置 › 账号登录",
             "NAS 服务器 连接 同步 曲库 Jellyfin Navidrome Subsonic 只读",
-            SettingsPage.LIBRARY, nasIndex),
-        SettingsEntry("存储管理", "设置 › 曲库与存储",
-            "存储 下载目录 自定义目录 清理 占用", SettingsPage.LIBRARY, nasIndex + 1),
-        SettingsEntry("下载设置", "设置 › 曲库与存储 › 下载设置",
+            SettingsPage.ACCOUNT, nasIndex),
+        SettingsEntry("存储管理", "设置 › 下载存储",
+            "存储 下载目录 自定义目录 清理 占用",
+            SettingsPage.DOWNLOAD_STORAGE, nasIndex),
+        SettingsEntry("下载设置", "设置 › 下载存储 › 下载设置",
             "音质 下载音质 默认音质 下载默认音质 默认去向 自动换档 自动降档",
-            SettingsPage.LIBRARY, sectionBase + 3),
+            SettingsPage.DOWNLOAD_STORAGE, sectionBase + 2),
         SettingsEntry("识曲服务", "设置 › 播放 › 识曲服务",
             "识曲 听歌识曲 听歌识别 Shazam AcoustID 网易云 识别歌曲 平台状态",
             SettingsPage.PLAYBACK, sectionBase + 1),
@@ -720,12 +745,12 @@ fun MineScreen(
             onNasStatusClick = {
                 if (state.serverConnected ||
                     state.jellyfinConfig != null) {
-                    settingsPage = SettingsPage.LIBRARY
+                    settingsPage = SettingsPage.ACCOUNT
                     highlightItem(nasIndex)
                 } else showConnect = true
             },
             title = "设置",
-            infoText = "界面与导航 · 插件与音源 · 曲库与存储 · " +
+            infoText = "界面与导航 · 插件与音源 · 账号登录 · 下载存储 · " +
                 "播放 · 设备连接 · 关于。点下方分类进入对应设置，" +
                 "也可用搜索框直接找设置项。",
             includeSearch = false,
@@ -806,7 +831,7 @@ fun MineScreen(
         if (state.message != null && inlineNotice == null) {
             item { TransientNotice(state.message) }
         }
-        // 一级目录（fix38+fix80）：界面与导航/插件与音源/曲库与存储/播放/设备连接/关于
+        // 一级目录：界面与导航/插件与音源/账号登录/下载存储/播放/设备连接/关于（fix267 拆分）
         if (settingsPage == SettingsPage.HOME) {
             item {
                 Card(
@@ -881,8 +906,10 @@ fun MineScreen(
                     "发现页（搜索/继续听/推荐/MV/榜单/最近）· 主题"),
                 Triple(SettingsPage.PLUGINS, "插件与音源",
                     "应用模块 · 音源插件导入 · 启停 · 备份"),
-                Triple(SettingsPage.LIBRARY, "曲库与存储",
-                    "NAS服务器 · 下载设置 · 存储管理"),
+                Triple(SettingsPage.ACCOUNT, "账号登录",
+                    "NAS服务器登录 · 同步状态"),
+                Triple(SettingsPage.DOWNLOAD_STORAGE,
+                    "下载存储", "下载设置 · 存储管理"),
                 Triple(SettingsPage.PLAYBACK, "播放",
                     "识曲服务 · 在线播放音质 · 省流 · 码率 · 睡眠定时"),
                 Triple(SettingsPage.DEVICES, "设备连接",
@@ -983,6 +1010,9 @@ fun MineScreen(
                 color = tokens.onSurfaceMuted,
             )
         }
+        // fix267复核 B1：界面与导航块延续到电台页后原
+        // 闭合处，主题/外观/胶囊/校准图标/发现/MV/K歌
+        // 等卡都在本页；存储管理+下载设置在下载存储块
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
@@ -1370,8 +1400,11 @@ fun MineScreen(
                 ) {
                     CollapsibleTitle(
                         "播放胶囊", expandCapsuleCard,
-                        summary = (if (state.capsuleTwoLine)
-                            "两行" else "一行") + " · " +
+                        summary = (if (state.capsuleEnabled)
+                            "胶囊显示" else "胶囊关闭") +
+                            " · " +
+                            (if (state.capsuleTwoLine)
+                                "两行" else "一行") + " · " +
                             if (state.capsuleBadgeVisible)
                                 "标注显示" else "标注隐藏",
                     ) { expandCapsuleCard = !expandCapsuleCard }
@@ -1440,6 +1473,87 @@ fun MineScreen(
                             onCheckedChange =
                                 onCapsuleBadgeVisibleChange,
                         )
+                    }
+                    // fix267 胶囊总开关：关后胶囊不显示、
+                    // 底部预留动态回收；桌面歌词/通知
+                    // 不受影响
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement =
+                            Arrangement.SpaceBetween,
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment
+                                .CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "显示播放胶囊",
+                                fontSize = tokens.bodySize,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                "关闭后底部不再驻留胶囊遮挡" +
+                                    "内容，桌面歌词与通知" +
+                                    "不受影响",
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                        Switch(
+                            checked = state.capsuleEnabled,
+                            onCheckedChange =
+                                onCapsuleEnabledChange,
+                        )
+                    }
+                    // fix267 歌词校准图标四选项（默认 B），
+                    // 听歌全屏与 MV 详情两处入口同受控
+                    Text(
+                        "歌词校准图标",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                    ) {
+                        com.musicfusion.app.settings
+                            .LyricCalibrationIconStyle
+                            .entries.forEach { style ->
+                                FilterChip(
+                                    selected =
+                                        state
+                                            .lyricCalibrationIcon ==
+                                            style,
+                                    onClick = {
+                                        onLyricCalibrationIconChange(
+                                            style)
+                                    },
+                                    label = {
+                                        Row(
+                                            verticalAlignment =
+                                                androidx.compose
+                                                    .ui.Alignment
+                                                    .CenterVertically,
+                                            horizontalArrangement =
+                                                Arrangement
+                                                    .spacedBy(
+                                                        6.dp),
+                                        ) {
+                                            LyricCalibrationIcon(
+                                                style = style,
+                                                tint = tokens
+                                                    .onSurface,
+                                                size = 24.dp,
+                                            )
+                                            Text(style.label)
+                                        }
+                                    },
+                                )
+                            }
                     }
                     }
                 }
@@ -1552,6 +1666,96 @@ fun MineScreen(
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )
+                    // fix267 上传图片：系统选图复制到 app
+                    // 本地 filesDir/topic-cover，路径随设置
+                    // 持久化，横幅/详情共用同一张；选后自动
+                    // 把对应行切到「上传图片」
+                    val topicCoverContext =
+                        androidx.compose.ui.platform
+                            .LocalContext.current
+                    var pendingUploadRow by remember {
+                        mutableStateOf<String?>(null) }
+                    val topicCoverLauncher =
+                        rememberLauncherForActivityResult(
+                            ActivityResultContracts
+                                .GetContent(),
+                        ) { uri ->
+                            val row = pendingUploadRow
+                            pendingUploadRow = null
+                            if (uri == null || row == null) {
+                                return@rememberLauncherForActivityResult
+                            }
+                            val path = runCatching {
+                                val dir = java.io.File(
+                                    topicCoverContext.filesDir,
+                                    "topic-cover")
+                                dir.mkdirs()
+                                // fix267复核 换图文件名带时间戳
+                                // 后缀+删旧文件，防 Coil 按
+                                // 旧路径缓存旧图不刷新
+                                val dest = java.io.File(
+                                    dir, "uploaded-cover-" +
+                                        System
+                                            .currentTimeMillis())
+                                try {
+                                    topicCoverContext
+                                        .contentResolver
+                                        .openInputStream(uri)
+                                        ?.use { input ->
+                                            dest.outputStream()
+                                                .use { output ->
+                                                    input.copyTo(
+                                                        output)
+                                                }
+                                        } ?: error("选图读取失败")
+                                } catch (e: Exception) {
+                                    dest.delete()
+                                    throw e
+                                }
+                                dir.listFiles()?.forEach {
+                                    if (it.absolutePath !=
+                                        dest.absolutePath) {
+                                        it.delete()
+                                    }
+                                }
+                                dest.absolutePath
+                            }.getOrNull()
+                            if (path != null) {
+                                val cur = state
+                                    .discoverSourceSettings
+                                onDiscoverSourceSettingsChange(
+                                    if (row == "详情封面") {
+                                        cur.copy(
+                                            topicUploadedCoverPath =
+                                                path,
+                                            topicDetailCoverMode =
+                                                com.musicfusion.app
+                                                    .settings
+                                                    .TopicDetailCoverMode
+                                                    .UPLOADED)
+                                    } else {
+                                        cur.copy(
+                                            topicUploadedCoverPath =
+                                                path,
+                                            topicBannerCoverSource =
+                                                com.musicfusion.app
+                                                    .settings
+                                                    .TopicBannerCoverSource
+                                                    .UPLOADED)
+                                    })
+                            }
+                        }
+                    if (state.discoverSourceSettings
+                            .topicUploadedCoverPath
+                            .isNotBlank()) {
+                        Text(
+                            "已上传专题封面图片（横幅/详情" +
+                                "选「上传图片」即用此图，" +
+                                "再点可换图）",
+                            fontSize = tokens.captionSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
                     listOf(
                         Triple("详情封面",
                             state.discoverSourceSettings
@@ -1572,79 +1776,112 @@ fun MineScreen(
                                 .TopicBannerCoverDisplay.entries
                                 .map { it.label }),
                     ).forEach { (label, selectedLabel, labels) ->
-                        // fix266 选项行换行自适应：标签+
-                        // 胶囊（横幅封面四选）同行放不下时胶囊区
-                        // FlowRow 自动换到下一行，随机
-                        // 动态不再被挤出屏幕外，六专题
-                        // 共用此设置一致
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment =
-                                androidx.compose.ui.Alignment
-                                    .CenterVertically,
-                            horizontalArrangement =
+                        // fix267 排版：默认项（首项）与行
+                        // 标题同行，其余选项下一行起
+                        // FlowRow 多行排列不溢出（fix266
+                        // 选项行换行自适应口径保留）
+                        val topicChip:
+                            @Composable (String) -> Unit =
+                            { chipLabel ->
+                            FilterChip(
+                                selected =
+                                    selectedLabel == chipLabel,
+                                onClick = {
+                                    if (chipLabel ==
+                                        "上传图片") {
+                                        pendingUploadRow = label
+                                        topicCoverLauncher
+                                            .launch("image/*")
+                                    } else {
+                                    val cur = state
+                                        .discoverSourceSettings
+                                    onDiscoverSourceSettingsChange(
+                                        when (label) {
+                                            "详情封面" -> cur.copy(
+                                                topicDetailCoverMode =
+                                                    com.musicfusion
+                                                        .app.settings
+                                                        .TopicDetailCoverMode
+                                                        .entries
+                                                        .first {
+                                                            it.label ==
+                                                                chipLabel
+                                                        })
+                                            "横幅封面" -> cur.copy(
+                                                topicBannerCoverSource =
+                                                    com.musicfusion
+                                                        .app.settings
+                                                        .TopicBannerCoverSource
+                                                        .entries
+                                                        .first {
+                                                            it.label ==
+                                                                chipLabel
+                                                        })
+                                            else -> cur.copy(
+                                                topicBannerCoverDisplay =
+                                                    com.musicfusion
+                                                        .app.settings
+                                                        .TopicBannerCoverDisplay
+                                                        .entries
+                                                        .first {
+                                                            it.label ==
+                                                                chipLabel
+                                                        })
+                                        })
+                                    }
+                                },
+                                label = { Text(chipLabel) },
+                            )
+                        }
+                        Column(
+                            verticalArrangement =
                                 Arrangement.spacedBy(
                                     tokens.chipSpacing),
                         ) {
-                            Text(
-                                label,
-                                fontSize = tokens.bodySize,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.width(72.dp),
-                            )
-                            FlowRow(
-                                modifier = Modifier.weight(1f),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth(),
+                                verticalAlignment =
+                                    androidx.compose.ui
+                                        .Alignment
+                                        .CenterVertically,
                                 horizontalArrangement =
                                     Arrangement.spacedBy(
                                         tokens.chipSpacing),
-                                verticalArrangement =
-                                    Arrangement.spacedBy(
-                                        tokens.chipSpacing),
                             ) {
-                            labels.forEach { chipLabel ->
-                                FilterChip(
-                                    selected =
-                                        selectedLabel == chipLabel,
-                                    onClick = {
-                                        val cur = state
-                                            .discoverSourceSettings
-                                        onDiscoverSourceSettingsChange(
-                                            when (label) {
-                                                "详情封面" -> cur.copy(
-                                                    topicDetailCoverMode =
-                                                        com.musicfusion
-                                                            .app.settings
-                                                            .TopicDetailCoverMode
-                                                            .entries
-                                                            .first {
-                                                                it.label ==
-                                                                    chipLabel
-                                                            })
-                                                "横幅封面" -> cur.copy(
-                                                    topicBannerCoverSource =
-                                                        com.musicfusion
-                                                            .app.settings
-                                                            .TopicBannerCoverSource
-                                                            .entries
-                                                            .first {
-                                                                it.label ==
-                                                                    chipLabel
-                                                            })
-                                                else -> cur.copy(
-                                                    topicBannerCoverDisplay =
-                                                        com.musicfusion
-                                                            .app.settings
-                                                            .TopicBannerCoverDisplay
-                                                            .entries
-                                                            .first {
-                                                                it.label ==
-                                                                    chipLabel
-                                                            })
-                                            })
-                                    },
-                                    label = { Text(chipLabel) },
+                                Text(
+                                    label,
+                                    fontSize = tokens.bodySize,
+                                    fontWeight =
+                                        FontWeight.Medium,
+                                    modifier = Modifier
+                                        .width(72.dp),
                                 )
+                                // 默认项与标题同行
+                                labels.firstOrNull()?.let {
+                                    topicChip(it)
+                                }
                             }
+                            if (labels.size > 1) {
+                                FlowRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = 72.dp +
+                                                tokens
+                                                    .chipSpacing),
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(
+                                            tokens.chipSpacing),
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(
+                                            tokens.chipSpacing),
+                                ) {
+                                    labels.drop(1)
+                                        .forEach { chipLabel ->
+                                            topicChip(chipLabel)
+                                        }
+                                }
                             }
                         }
                     }
@@ -3635,18 +3872,23 @@ fun MineScreen(
             }
         }
         }
-        if (settingsPage == SettingsPage.LIBRARY) {
+        if (settingsPage == SettingsPage.ACCOUNT ||
+            settingsPage == SettingsPage.DOWNLOAD_STORAGE) {
         item {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 TextButton(onClick = { settingsPage = SettingsPage.HOME }) {
                     Text("‹ 返回", fontSize = tokens.bodySize)
                 }
                 Text(
-                    "曲库与存储", fontSize = tokens.sectionTitleSize,
+                    if (settingsPage == SettingsPage.ACCOUNT)
+                        "账号登录" else "下载存储",
+                    fontSize = tokens.sectionTitleSize,
                     fontWeight = FontWeight.Bold, color = tokens.onBackground,
                 )
             }
         }
+        // fix267 NAS 登录入口只在账号登录一级
+        if (settingsPage == SettingsPage.ACCOUNT) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
@@ -3770,10 +4012,15 @@ fun MineScreen(
                 }
             }
         }
+        }
+        // fix267复核 B1：存储管理+下载设置只在下载存储
+        // 一级，账号登录页不显示
+        if (settingsPage ==
+            SettingsPage.DOWNLOAD_STORAGE) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 2)),
+                    .then(highlightModifier(nasIndex)),
                 shape = cardShape, colors = cardColors,
                     border = cardBorder,
             ) {
@@ -3848,7 +4095,7 @@ fun MineScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 3)),
+                    .then(highlightModifier(sectionBase + 2)),
                 shape = cardShape, colors = cardColors,
                     border = cardBorder,
             ) {
@@ -3940,6 +4187,7 @@ fun MineScreen(
 
                 }
             }
+        }
         }
         }
         if (settingsPage == SettingsPage.PLAYBACK) {
@@ -4082,7 +4330,7 @@ fun MineScreen(
                     Text(
                         "在线播放按这一档向插件取链，该档不可用时自动换档" +
                             "并在播放页注明实际音质。与下载默认音质" +
-                            "（设置 › 曲库与存储 › 下载设置）分开设置；" +
+                            "（设置 › 下载存储 › 下载设置）分开设置；" +
                             "与下方 NAS 转码省流/手动码率（只管 NAS 服务器" +
                             "转码选源）也互不影响，三处各管各的。" +
                             "这里是默认档；播放详情页音质胶囊只管" +
@@ -4260,7 +4508,8 @@ fun MineScreen(
                             ) { Text("插件备份与还原", maxLines = 1) }
                             TextButton(
                                 onClick = {
-                                    settingsPage = SettingsPage.LIBRARY
+                                    settingsPage =
+                                        SettingsPage.ACCOUNT
                                 },
                                 modifier = Modifier.weight(1f),
                             ) { Text("服务器同步", maxLines = 1) }

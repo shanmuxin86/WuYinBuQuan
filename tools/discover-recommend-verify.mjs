@@ -41,9 +41,12 @@ check("常驻文案同步", mine.includes("设置固定最后") &&
 check("引导文案去设置", discover.includes("去「设置」导入 MusicFree 插件") &&
   discoverVm.includes("搜索请到「设置」"));
 
-// 2) fix38 设置层级：一级目录界面与导航 < 插件与音源 < 曲库与存储
-// < 播放 < 关于（目录 Triple 顺序），子页归属按 guard 位置核对
-const groupIdx = ['"界面与导航"', '"插件与音源"', '"曲库与存储"',
+// 2) 设置层级：一级目录界面与导航 < 插件与音源 < 账号登录
+// < 下载存储 < 播放 < 关于（fix267 曲库与存储拆两项一级）
+const groupIdx = ['Triple(SettingsPage.UI_NAV, "界面与导航"',
+  'Triple(SettingsPage.PLUGINS, "插件与音源"',
+  'Triple(SettingsPage.ACCOUNT, "账号登录"',
+  'Triple(SettingsPage.DOWNLOAD_STORAGE,',
   '"播放"', '"关于"'].map((g) => mine.indexOf(g));
 check("设置一级目录五类齐全且有序", groupIdx.every((i) => i >= 0) &&
   groupIdx.every((v, i) => i === 0 || groupIdx[i - 1] < v));
@@ -55,9 +58,11 @@ check("分组归属：主题在界面与导航子页、应用模块在插件与�
   mine.indexOf("SettingsPage.PLUGINS) {") <
     mine.indexOf("AppModuleOrderEditor(") &&
   !mine.includes("expandNavMenu"));
-check("分组归属：NAS+存储在曲库与存储组",
-  mine.indexOf("SettingsPage.LIBRARY) {") <
+check("分组归属：NAS在账号登录组、存储在下载存储组",
+  mine.indexOf("NAS 登录入口只在账号登录一级") <
     mine.indexOf('"NAS服务器", expandNasCard') &&
+  mine.indexOf('"NAS服务器", expandNasCard') <
+    mine.indexOf('"存储管理", expandStorageCard') &&
   mine.indexOf('"存储管理", expandStorageCard') <
     mine.indexOf('"播放", fontSize = tokens.sectionTitleSize') &&
   mine.indexOf('"播放设置", expandPlaybackSettingsCard') >

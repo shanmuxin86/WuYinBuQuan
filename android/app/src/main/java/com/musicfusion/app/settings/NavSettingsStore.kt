@@ -17,6 +17,16 @@ import kotlinx.coroutines.launch
  * 「我的曲库」快捷入口仍可达曲库）；只有用户曾手动开启并落盘
  * "true" 才显示。只控制导航入口可见性，不卸载功能。
  */
+/** fix267 歌词校准图标四选项（纯箭头/A/B/C），
+ * 默认 B（LRC 居中上下小箭头，设计稿 SVG 1:1）；
+ * 听歌全屏与 MV 详情两处入口同受控。 */
+enum class LyricCalibrationIconStyle(val label: String) {
+    ARROWS("纯箭头"),
+    A("A 箭头覆字"),
+    B("B LRC居中"),
+    C("C 箭头角标"),
+}
+
 data class NavSettings(
     val discoverEnabled: Boolean = true,
     /** fix127 默认不显示「我的」，设置可开启。 */
@@ -33,6 +43,12 @@ data class NavSettings(
     val capsuleTwoLine: Boolean = true,
     /** fix264 播放胶囊左侧竖向模式标注显示（默认）/隐藏。 */
     val capsuleBadgeVisible: Boolean = true,
+    /** fix267 播放胶囊总开关（默认开；关后胶囊不
+     * 显示、底部预留动态回收，桌面歌词/通知不受影响）。 */
+    val capsuleEnabled: Boolean = true,
+    /** fix267 歌词校准图标样式，默认 B。 */
+    val lyricCalibrationIcon: LyricCalibrationIconStyle =
+        LyricCalibrationIconStyle.B,
 ) {
     companion object {
         val DEFAULT_ORDER = listOf(
@@ -94,6 +110,14 @@ class NavSettingsStore(
             capsuleTwoLine = dao.get(KEY_CAPSULE_TWO_LINE) != "false",
             capsuleBadgeVisible =
                 dao.get(KEY_CAPSULE_BADGE) != "false",
+            capsuleEnabled =
+                dao.get(KEY_CAPSULE_ENABLED) != "false",
+            lyricCalibrationIcon =
+                LyricCalibrationIconStyle.entries
+                    .firstOrNull {
+                        it.name ==
+                            dao.get(KEY_LYRIC_CAL_ICON)
+                    } ?: LyricCalibrationIconStyle.B,
         )
         if (!userChanged) _state.value = loaded
     }
@@ -144,6 +168,25 @@ class NavSettingsStore(
             it.copy(capsuleBadgeVisible = enabled)
         }
 
+    fun setCapsuleEnabled(enabled: Boolean) =
+        update(KEY_CAPSULE_ENABLED, enabled) {
+            it.copy(capsuleEnabled = enabled)
+        }
+
+    fun setLyricCalibrationIcon(
+        style: LyricCalibrationIconStyle,
+    ) {
+        userChanged = true
+        _state.update {
+            it.copy(lyricCalibrationIcon = style) }
+        scope.launch {
+            runCatching {
+                dao.put(AppSettingRow(
+                    KEY_LYRIC_CAL_ICON, style.name))
+            }
+        }
+    }
+
     private fun update(
         key: String,
         enabled: Boolean,
@@ -167,5 +210,8 @@ class NavSettingsStore(
         const val KEY_RADIO = "nav.radio_enabled"
         const val KEY_CAPSULE_TWO_LINE = "nav.capsule_two_line"
         const val KEY_CAPSULE_BADGE = "nav.capsule_badge_visible"
+        const val KEY_CAPSULE_ENABLED = "nav.capsule_enabled"
+        const val KEY_LYRIC_CAL_ICON =
+            "nav.lyric_calibration_icon"
     }
 }

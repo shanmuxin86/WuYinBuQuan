@@ -355,6 +355,12 @@ fun PlayerScreen(
     /** fix247 MV 详情桌面歌词开关（与播放胶囊 LRC 同状态源）。 */
     desktopLyricOn: Boolean = false,
     onToggleDesktopLyric: () -> Unit = {},
+    /** fix267 歌词校准图标样式（两处入口同受控，默认 B）。 */
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
     /** fix247 MV 队列上一支/下一支。 */
     onPlayPreviousMv: () -> Unit = {},
     onPlayNextMv: () -> Unit = {},
@@ -391,7 +397,7 @@ fun PlayerScreen(
     onPickLyricCandidate: (LyricCandidateUi) -> Unit = {},
     onCloseLyricSearch: () -> Unit = {},
     onUploadLyric: (fileName: String, text: String) -> Unit = { _, _ -> },
-    /** fix80 歌词同步微调（全屏齿轮面板）：调整草稿/重置/保存生效。 */
+    /** fix80 歌词校准（全屏齿轮面板）：调整草稿/重置/保存生效。 */
     onLyricOffsetAdjust: (Long) -> Unit = {},
     onLyricOffsetReset: () -> Unit = {},
     onLyricOffsetSave: () -> Unit = {},
@@ -502,6 +508,8 @@ fun PlayerScreen(
                     onMvLyricOffsetReset = onMvLyricOffsetReset,
                     desktopLyricOn = desktopLyricOn,
                     onToggleDesktopLyric = onToggleDesktopLyric,
+                    lyricCalibrationIcon =
+                        lyricCalibrationIcon,
                     onPlayPreviousMv = onPlayPreviousMv,
                     onPlayNextMv = onPlayNextMv,
                     sleepTimerRemainingMinutes =
@@ -587,6 +595,8 @@ fun PlayerScreen(
                     onLyricOffsetAdjust = onLyricOffsetAdjust,
                     onLyricOffsetReset = onLyricOffsetReset,
                     onLyricOffsetSave = onLyricOffsetSave,
+                    lyricCalibrationIcon =
+                        lyricCalibrationIcon,
                     playQuality = playQuality,
                     onPlayQualityChange = onPlayQualityChange,
                     playbackSpeed = playbackSpeed,
@@ -1182,7 +1192,8 @@ private fun PlayerTitleBlock(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.size(48.dp))
+        // fix267 右侧邀请+分享双图标，左侧等宽占位保歌名居中
+        Spacer(Modifier.size(96.dp))
         Text(
             state.title,
             fontSize = titleSize, lineHeight = titleSize,
@@ -1193,6 +1204,8 @@ private fun PlayerTitleBlock(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        // fix267 邀请一起听纯图标（分享旁，点按3秒提示）
+        InviteTogetherButton(watch = false, tint = muted)
         val shareContext = LocalContext.current
         IconButton(
             onClick = {
@@ -1367,6 +1380,11 @@ private fun FullscreenLyricPlayer(
     onLyricFullscreenVisualizerChange: (Boolean?) -> Unit = {},
     onShowLyricSleepButtonChange: (Boolean) -> Unit = {},
     onShowLyricPaceButtonChange: (Boolean) -> Unit = {},
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
     dynamicBackgroundEnabled: Boolean = false,
     onDynamicBackgroundChange: (Boolean) -> Unit = {},
     coverFollowGlobal: Boolean = true,
@@ -1380,7 +1398,7 @@ private fun FullscreenLyricPlayer(
     // 详情完全独立不关联同步
     var lyricSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var lyricPaceOpen by rememberSaveable { mutableStateOf(false) }
-    // fix262 步调面板打开时返回先关面板恢复双图标，
+    // fix262 歌词校准面板打开时返回先关面板恢复双图标，
     // 不直接退歌词全屏
     BackHandler(enabled = lyricPaceOpen) {
         lyricPaceOpen = false
@@ -1488,7 +1506,7 @@ private fun FullscreenLyricPlayer(
             },
             titleTrailing = {
                 // fix260 顶栏右侧只留设置图标（点开只含
-                // 两按钮显示开关）；睡眠移歌词左中、步调
+                // 两按钮显示开关）；睡眠移歌词左中、校准
                 // 移歌词右中同一水平线
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PlayerSettingIconButton(
@@ -1510,10 +1528,10 @@ private fun FullscreenLyricPlayer(
         // fix258 收紧标题-歌词间距26→12dp，腾高给下方
         // 正常高度可视化，歌词行数不减
         Spacer(Modifier.height(12.dp))
-        // fix261 睡眠/步调贴两端停靠成栏，歌词区让出
+        // fix261 睡眠/校准贴两端停靠成栏，歌词区让出
         // 两栏不被图标遮挡；fix262 图标贴左右屏幕边缘
-        // （抵消页边距偏移，歌词区宽度不变），步调面板
-        // 打开时双图标都隐藏（睡眠+步调），关闭/保存
+        // （抵消页边距偏移，歌词区宽度不变），歌词校准面板
+        // 打开时双图标都隐藏（睡眠+校准），关闭/保存
         // 后恢复原位
         Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
             if (appearance.showLyricSleepButton &&
@@ -1580,14 +1598,16 @@ private fun FullscreenLyricPlayer(
                         },
                         modifier = Modifier.size(48.dp),
                     ) {
-                        Icon(
-                            painterResource(
-                                R.drawable.ic_lyric_adjust),
-                            contentDescription = "歌词步调",
+                        // fix267 歌词校准图标（四选项
+                        // 设置，默认 B，与 MV 入口同受控）
+                        LyricCalibrationIcon(
+                            style = lyricCalibrationIcon,
                             tint = if (lyricPaceOpen)
                                 tokens.primary
                             else tokens.onBackground,
-                            modifier = Modifier.size(26.dp),
+                            size = 26.dp,
+                            badgeTextColor =
+                                tokens.background,
                         )
                     }
                 }
@@ -1640,7 +1660,7 @@ private fun FullscreenLyricPlayer(
 
 
 /**
- * fix80 歌词同步微调面板（原型：全屏齿轮「歌词设置」首节）：
+ * fix80 歌词校准面板（原型：全屏齿轮「歌词设置」首节）：
  * 歌词慢于歌声点「歌词前进」提前显示、快于歌声点「歌词后退」
  * 延后显示；步进 0.5/1/5 秒可选、范围 ±30 秒，中间显示当前
  * 偏移与方向；调整即时生效边听边对，未保存警示色标明，
@@ -1676,7 +1696,8 @@ private fun LyricOffsetPanel(
         !hasLyric -> "加载后可微调"
         state.lyricOffsetMs > 0 -> "（提前显示）"
         state.lyricOffsetMs < 0 -> "（延后显示）"
-        else -> "（与歌声同步）"
+        // fix267 去「(与歌声同步)」缩窄面板
+        else -> ""
     }
     // fix253 步进输入小数点：文本独立保存中间态
     // （空/「0.」/「2.」都保留），点三档同步回写
@@ -1688,12 +1709,12 @@ private fun LyricOffsetPanel(
     // fix265 新布局：标题完整单行（标题防折行）；偏移两行居中；
     // 左侧竖排 0.5s/1s/5s、右侧竖排上箭头/重置/
     // 下箭头（fix266 重置居中）；胶囊收窄使该行宽
-    // 不超标题「歌词同步微调」宽度（行宽 104dp：
+    // 不超标题「歌词校准」宽度（行宽 104dp：
     // 胶囊 52+间距 8+右列 44），步进输入跟随行宽
     // 同宽缩窄；最下面 √保存与 ×关闭。关闭后
-    // 睡眠/步调双图标恢复贴边不变
+    // 睡眠/校准双图标恢复贴边不变
     Column(
-        modifier = Modifier.width(160.dp)
+        modifier = Modifier.width(148.dp)
             .padding(start = 8.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(
@@ -1707,7 +1728,7 @@ private fun LyricOffsetPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "歌词同步微调", fontSize = tokens.bodySize,
+            "歌词校准", fontSize = tokens.bodySize,
             fontWeight = FontWeight.SemiBold,
             color = tokens.onBackground,
             maxLines = 1,
@@ -1850,6 +1871,13 @@ private fun LyricOffsetPanel(
                 keyboardType = KeyboardType.Decimal),
             modifier = Modifier.width(104.dp),
         )
+        // fix267 保存口径小字：听歌按这首歌保存
+        Text(
+            "按这首歌保存",
+            fontSize = tokens.captionSize,
+            color = tokens.onSurfaceMuted,
+            maxLines = 1,
+        )
         // 最下面 √保存与 ×关闭
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1866,7 +1894,7 @@ private fun LyricOffsetPanel(
             )
             ControlIconTipButton(
                 iconRes = R.drawable.ic_close,
-                description = "关闭歌词步调面板",
+                description = "关闭歌词校准面板",
                 onClick = onClose,
                 tint = tokens.onSurfaceMuted,
             )
@@ -3063,7 +3091,7 @@ private fun MvPlaybackControlOverlay(
                 }
             }
             Text(
-                "桌面歌词校准（当前偏移 " +
+                "歌词校准（当前偏移 " +
                     "${state.lyricOffsetMs / 1000.0} 秒）",
                 fontSize = tokens.bodySize,
                 fontWeight = FontWeight.Medium,

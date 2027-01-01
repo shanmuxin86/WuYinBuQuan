@@ -196,20 +196,27 @@ class DiscoverBatchTest {
             .topicCoverFirstChar(" 粤语金曲"))
         assertEquals("♪", DiscoverBannerLogic
             .topicCoverFirstChar("  "))
-        // 横幅来源四选顺序：首字默认/专题图/第一首歌/
-        // 随机动态；设置默认值=首字封面
+        // 横幅来源五选顺序（fix267 补上传图片）：
+        // 首字默认/专题图/第一首歌/随机动态/上传图片；
+        // 设置默认值=首字封面
         val src = com.musicfusion.app.settings
             .TopicBannerCoverSource.entries
         assertEquals(
             listOf("首字封面", "专题封面图",
-                "第一首歌", "随机动态"),
+                "第一首歌", "随机动态", "上传图片"),
             src.map { it.label })
         assertEquals(src[0], com.musicfusion.app.settings
             .DiscoverSourceSettings().topicBannerCoverSource)
-        // 详情封面口径不变：三选、默认自制固定图，
-        // 与横幅来源独立设置
-        assertEquals(3, com.musicfusion.app.settings
+        // 详情封面五选（fix267 补首字+上传图片）、
+        // 默认自制固定图不变，与横幅来源独立设置
+        assertEquals(5, com.musicfusion.app.settings
             .TopicDetailCoverMode.entries.size)
+        assertEquals(
+            listOf("自制固定图", "首字封面",
+                "第一首歌", "随机动态", "上传图片"),
+            com.musicfusion.app.settings
+                .TopicDetailCoverMode.entries
+                .map { it.label })
         assertEquals(
             com.musicfusion.app.settings
                 .TopicDetailCoverMode.CUSTOM_ART,
@@ -629,5 +636,127 @@ class DiscoverBatchTest {
             setOf("朴", "树"), setOf("朴")))
         assertFalse(DiscoverBannerLogic.coverArtistOverlap(
             emptySet(), setOf("朴")))
+    }
+
+    // ===== fix267 六专题质量门+去重+歌手行 =====
+
+    private fun topicTrack(
+        title: String, artists: List<String>,
+        locator: String, durationMs: Long? = 240_000L,
+        album: String? = null,
+    ) = com.musicfusion.app.data.MergedTrackUi(
+        title = title, artists = artists, album = album,
+        durationMs = durationMs,
+        sources = listOf(
+            com.musicfusion.app.data.SourceBadgeUi(
+                kind = com.musicfusion.app.data
+                    .BadgeKind.ONLINE,
+                label = "网易云", locator = locator)))
+
+    @Test fun marketingTopicTitlesFiltered() {
+        val logic = DiscoverBannerLogic
+        assertTrue(logic.isMarketingTopicTitle(
+            "#抖音热门歌曲 晴天"))
+        assertTrue(logic.isMarketingTopicTitle(
+            "今日推荐：晴天"))
+        assertTrue(logic.isMarketingTopicTitle(
+            "抖音爆火神曲"))
+        assertTrue(logic.isMarketingTopicTitle(
+            "上热门了"))
+        assertTrue(logic.isMarketingTopicTitle(
+            "晴天 #热门歌曲推荐"))
+        // 真歌不误杀：含推荐/新歌字样但非强营销短语
+        assertFalse(logic.isMarketingTopicTitle("新歌"))
+        assertFalse(logic.isMarketingTopicTitle(
+            "推荐一首好歌"))
+        assertFalse(logic.isMarketingTopicTitle("晴天"))
+        assertFalse(logic.isMarketingTopicTitle(
+            "Swing 新歌速递"))
+    }
+
+    @Test fun cleanTopicArtistNameStripsTails() {
+        val logic = DiscoverBannerLogic
+        assertEquals("周杰伦", logic.cleanTopicArtistName(
+            "周杰伦 · 晴天", "晴天", null))
+        assertEquals("周杰伦", logic.cleanTopicArtistName(
+            "周杰伦 3:45", "晴天", null))
+        assertEquals("周杰伦", logic.cleanTopicArtistName(
+            "周杰伦·03:45", "晴天", null))
+        assertEquals("周杰伦", logic.cleanTopicArtistName(
+            "周杰伦 - 晴天", "晴天", null))
+        assertEquals("周杰伦", logic.cleanTopicArtistName(
+            "周杰伦 | 叶惠美", "晴天", "叶惠美"))
+        // 《精卫》歌手含中文逗号不误杀
+        assertEquals("30年前，50年后",
+            logic.cleanTopicArtistName(
+                "30年前，50年后", "精卫", null))
+        // 合作歌手保留
+        assertEquals("A / B", logic.cleanTopicArtistName(
+            "A / B", "歌", null))
+        // 尾巴与歌名/专辑无关的连字符名不剥
+        assertEquals("Jean-Michel Jarre",
+            logic.cleanTopicArtistName(
+                "Jean-Michel Jarre", "Oxygene", null))
+    }
+
+    @Test fun dedupeTopicTracksMergesSources() {
+        val merged = DiscoverBannerLogic
+            .dedupeTopicTracks(listOf(
+                topicTrack("晴天", listOf("周杰伦"), "wy:1"),
+                topicTrack("晴天", listOf("周杰伦"), "qq:2",
+                    durationMs = 243_000L),
+                topicTrack("晴天", listOf("周杰伦"), "kg:3",
+                    durationMs = null),
+                topicTrack("阴天", listOf("莫文蔚"), "wy:4"),
+            ))
+        assertEquals(2, merged.size)
+        assertEquals(3, merged[0].sources.size)
+        assertEquals(listOf("wy:1", "qq:2", "kg:3"),
+            merged[0].sources.map { it.locator })
+        // 来源补实际曲目信息供换源同步
+        assertEquals("晴天",
+            merged[0].sources[1].trackTitle)
+        assertEquals(listOf("周杰伦"),
+            merged[0].sources[1].trackArtists)
+    }
+
+    @Test fun dedupeDoesNotMergeLiveCoverAccompaniment() {
+        val logic = DiscoverBannerLogic
+        // Live 版不与录音室版误并
+        assertEquals(2, logic.dedupeTopicTracks(listOf(
+            topicTrack("晴天", listOf("周杰伦"), "wy:1"),
+            topicTrack("晴天 (Live)", listOf("周杰伦"),
+                "qq:2"),
+        )).size)
+        // 伴奏版不与原唱误并
+        assertEquals(2, logic.dedupeTopicTracks(listOf(
+            topicTrack("晴天", listOf("周杰伦"), "wy:1"),
+            topicTrack("晴天 (伴奏)", listOf("周杰伦"),
+                "qq:2"),
+        )).size)
+        // 翻唱（不同歌手）不误并
+        assertEquals(2, logic.dedupeTopicTracks(listOf(
+            topicTrack("晴天", listOf("周杰伦"), "wy:1"),
+            topicTrack("晴天", listOf("林俊杰"), "qq:2"),
+        )).size)
+        // 时长差超 10 秒不合并
+        assertEquals(2, logic.dedupeTopicTracks(listOf(
+            topicTrack("晴天", listOf("周杰伦"), "wy:1",
+                durationMs = 240_000L),
+            topicTrack("晴天", listOf("周杰伦"), "qq:2",
+                durationMs = 265_000L),
+        )).size)
+        // 合作歌手拆名/合名可合并
+        assertEquals(1, logic.dedupeTopicTracks(listOf(
+            topicTrack("歌", listOf("Alice", "Bob"),
+                "wy:1"),
+            topicTrack("歌", listOf("Alice feat. Bob"),
+                "qq:2"),
+        )).size)
+        // 单字歌手部分重合不误认
+        assertEquals(2, logic.dedupeTopicTracks(listOf(
+            topicTrack("歌", listOf("朴树"), "wy:1"),
+            topicTrack("歌", listOf("朴"), "qq:2"),
+        )).size)
     }
 }

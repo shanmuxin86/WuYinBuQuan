@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.71');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server version fix239');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.71');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server version fix239');
 
 // 百分比计数分母同步进度表实数 30/175、20/107（fix240 更新）
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
@@ -49,13 +49,13 @@ const detail = r('android/app/src/main/java/com/musicfusion/app/ui/MvDetailScree
 ok(detail.includes('"歌词校准"'), 'entry in action row');
 ok(detail.includes('上行：画质/倍速/睡眠/总设置（fix254 倍速总设置互换）') &&
    detail.includes('下行图标：收藏爱心/桌面歌词/歌词校准/下载'), 'action row two rows fix247');
-for (const label of ['延后5秒', '延后1秒', '提前1秒', '提前5秒', '重置']) {
+for (const label of ['歌词后退', '歌词前进', '重置为 0', '按这支 MV 保存 · 点按即保存']) {
   ok(detail.includes(`"${label}"`) || detail.includes(`to "${label}"`), `button ${label}`);
 }
 ok(detail.includes('tokens.dialogSurface'), 'panel opaque');
-ok(detail.includes('.height(48.dp)'), 'touch target 48dp');
-ok(detail.includes('MvLyricCalibration.label(offsetMs)'), 'panel shows offset state');
-ok(detail.includes('歌词比声音快，点延后'), 'panel hint');
+ok(detail.includes('.height(40.dp)') && detail.includes('buttonSize = 44.dp'), 'touch target step40/arrow44 fix267同布局');
+ok(detail.includes('offsetLine1'), 'panel shows offset state');
+ok(detail.includes('歌词比声音快点延后'), 'panel hint');
 
 // 接线：PlayerScreen 传参、AppNav 绑定 VM
 const ps = r('android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.kt');

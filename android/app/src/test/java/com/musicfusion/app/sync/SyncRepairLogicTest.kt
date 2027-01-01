@@ -104,4 +104,18 @@ class SyncRepairLogicTest {
         assertEquals("dl1", report.signature)
         assertFalse(SyncRepairReport().inconsistent)
     }
+
+    @Test
+    fun `下载缺失原因写具体歌名`() {
+        // fix267 不一致原因含具体歌名，不只写口径
+        val report = SyncRepairReport(
+            downloadMissingOnServer = listOf(
+                SyncDiffItem(
+                    "dl1", "天地龙鳞", listOf("歌手"),
+                    "《天地龙鳞》服务器缺失此下载记录",
+                    "修复")))
+        assertTrue(report.downloadMissingOnServer
+            .first().reason.contains("《天地龙鳞》"))
+        assertTrue(report.inconsistent)
+    }
 }

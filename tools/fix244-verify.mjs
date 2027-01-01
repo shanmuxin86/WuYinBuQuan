@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.71');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix261');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.71');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix261');
 
 const logic = r('android/app/src/main/java/com/musicfusion/app/ui/RecognitionLogic.kt');
 ok(logic.includes('SAMPLE_RATE = 16_000') &&

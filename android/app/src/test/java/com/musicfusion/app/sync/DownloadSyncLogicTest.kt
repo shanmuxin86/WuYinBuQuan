@@ -60,4 +60,24 @@ class DownloadSyncLogicTest {
         assertFalse(FavoriteSyncLogic
             .remoteDeletionKeepsLocal(localPresent = false))
     }
+
+    @Test
+    fun `sync行nas与mv按本地自有记录上行补齐`() {
+        // fix267 下载同步洞：服务器重建丢记录后，
+        // 本机 sync: 行（target nas/mv）去前缀上行，
+        // 修复报告同口径纳入，不再下载计数永远不一致
+        assertEquals("dl_1", DownloadSyncLogic
+            .uploadRecordId("sync:dl_1", "nas", "done"))
+        assertEquals("dl_2", DownloadSyncLogic
+            .uploadRecordId("sync:dl_2", "mv", "done"))
+        // device 为他机本机文件记录，本机无文件不上行
+        assertNull(DownloadSyncLogic
+            .uploadRecordId("sync:dl_3", "device", "done"))
+        // 双前缀脏行不上行
+        assertNull(DownloadSyncLogic
+            .uploadRecordId("sync:sync:dl_4", "nas", "done"))
+        // 已删除不上行
+        assertNull(DownloadSyncLogic
+            .uploadRecordId("sync:dl_5", "nas", "deleted"))
+    }
 }

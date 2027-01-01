@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix261');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix261');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -94,12 +94,12 @@ const player = ui('PlayerScreen.kt');
 ok(player.includes('SAME_ROW_AS_SEEK10'), 'player controls same-row time');
 
 // 6 歌词全屏
-// fix261 睡眠/步调两端停靠成栏不遮歌词
+// fix261 睡眠/校准两端停靠成栏不遮歌词
 ok(player.includes('贴两端停靠成栏') &&
   player.includes('!lyricPaceOpen'), 'sleep/pace docked rails');
-ok(player.includes('lyricPaceOpen') && player.includes('ic_lyric_adjust'),
+ok(player.includes('lyricPaceOpen') && player.includes('LyricCalibrationIcon('),
   'pace tap opens panel');
-ok(editor.includes('显示睡眠定时按钮') && editor.includes('显示歌词步调按钮'),
+ok(editor.includes('显示睡眠定时按钮') && editor.includes('显示歌词校准按钮'),
   'lyric display switches present'); // fix261 设置补全整套
 ok(!player.includes('title = "播放页外观",\n                scrollable = false'),
   'lyric settings no appearance editor');

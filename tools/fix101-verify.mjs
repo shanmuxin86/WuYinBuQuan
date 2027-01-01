@@ -18,7 +18,7 @@ const mvDetail = read(ui + "MvDetailScreen.kt");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 
-ok(gradle.includes('?: "0.5.86"') && gradle.includes("?: 586000"),
+ok(gradle.includes('?: "0.5.87"') && gradle.includes("?: 587000"),
   "version 0.5.6/548000");
 
 // 2026-12-25 用户拍板色表
@@ -49,8 +49,8 @@ ok(discover.includes("sourceStampReserve(\n                                stamp
   "搜索结果行标题避让印戳");
 ok(discover.includes("sourceLabels[row.id].orEmpty())"),
   "最近播放/推荐紧凑行标题避让印戳");
-ok(discover.includes("sourceStampReserve(card.pluginName)"),
-  "榜单大卡标题避让印戳");
+ok(discover.includes("印戳入行占位") && discover.includes("sourceStampReserve"),
+  "榜单大卡印戳入行不重叠 fix267");
 ok(collection.includes("sourceStampReserve(") &&
   collection.includes("track.sources.map { it.label }"),
   "歌单详情行标题避让印戳");

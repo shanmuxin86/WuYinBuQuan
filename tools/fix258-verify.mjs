@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix261');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix261');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107');
@@ -27,10 +27,10 @@ ok(ds.includes('共 $currentCount 条'), 'count in status line');
 ok(ds.includes('搜索中不拿旧数冒充总数'), 'searching no stale count');
 // 4 界面与导航默认全收起
 const mine = r('android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt');
-for (const k of ['fix258-expandThemeCard', 'fix258-expandAppearanceCard',
-  'fix258-expandDiscoverPage', 'fix258-expandMvPage',
-  'fix258-expandKaraokePage', 'fix258-expandPerformancePage',
-  'fix258-expandWriteSongPage', 'fix258-expandRadioPage'])
+for (const k of ['fix267-expandThemeCard', 'fix267-expandAppearanceCard',
+  'fix267-expandDiscoverPage', 'fix267-expandMvPage',
+  'fix267-expandKaraokePage', 'fix267-expandPerformancePage',
+  'fix267-expandWriteSongPage', 'fix267-expandRadioPage'])
   ok(mine.includes(k), 'default collapsed ' + k);
 ok(mine.includes('搜设置定位到的项自动展开'), 'settings search auto expand');
 // 5 主题成套 + 播放页外观合并
@@ -228,8 +228,8 @@ ok(player.includes('PlayerSettingIconButton(') &&
 ok(player.includes('"歌词全屏设置"') &&
   player.includes('lyricMode = true'),
   'fullscreen settings full editor');
-ok(player.includes('ic_lyric_adjust'),
-  'lyric pace icon right center');
+ok(player.includes('LyricCalibrationIcon('),
+  'lyric calibration icon right center fix267');
 // 最终小修2 模式②经典式歌词全屏恢复一行 ±10（不带
 // 睡眠，睡眠顶栏）；模式①进度行已有 ±10 不显此行
 ok(player.includes('classicSeek10Row: Boolean = false') &&

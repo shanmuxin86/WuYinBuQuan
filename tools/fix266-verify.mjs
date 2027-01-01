@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix266');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix267');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -47,9 +47,10 @@ ok(dss.includes('FIRST_CHAR("首字封面")') &&
   'banner cover first-char default four options detail unchanged');
 
 // 1追加UI 榜单卡印戳与方形封面垂直居中+等距最右
-ok((ds.match(/Alignment\.CenterEnd/g) || []).length === 2 &&
-  ds.includes('印戳与方形封面垂直居中对齐') &&
-  ds.includes('.padding(end = tokens.cardPadding)') &&
+// fix267 口径更新：居中印戳改入行占位（防长印戳与封面重叠），
+// 不再 CenterEnd 悬浮；与封面同高/最右/等距口径不变
+ok(ds.includes('印戳入行占位') &&
+  ds.includes('val chartCoverSize = 56.dp') &&
   ds.includes('发现榜单墙与全部榜单页共用本卡'),
   'chart stamp vertically centered with square cover equal margin');
 ok(dss.includes('enum class ChartStampPosition') &&
@@ -104,7 +105,7 @@ ok(ds.includes('fun shouldAccumulate(') &&
   batchTest.includes('shouldAccumulate'),
   'pull fling inertia cancelled drag only');
 
-// 6 步调面板细化：0.5s/1s/5s+行宽104+重置居中
+// 6 歌词校准面板细化：0.5s/1s/5s+行宽104+重置居中
 ok(player.includes('500L to "0.5s"') &&
   player.includes('1_000L to "1s"') &&
   player.includes('5_000L to "5s"') &&

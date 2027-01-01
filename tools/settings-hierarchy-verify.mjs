@@ -25,7 +25,7 @@ const check = (name, cond) => {
 };
 
 // 1) 设置一级目录五类 + 子页
-for (const label of ["界面与导航", "插件与音源", "曲库与存储", "播放", "关于"]) {
+for (const label of ["界面与导航", "插件与音源", "账号登录", "下载存储", "播放", "关于"]) {
   check(`一级目录「${label}」`, mine.includes(`"${label}"`));
 }
 check("子页状态机", mine.includes("enum class SettingsPage") &&
@@ -83,7 +83,7 @@ check("AppNav 全局连接弹窗", nav.includes("highlightNasNonce++") &&
   mine.includes('title = { Text("配置NAS服务器") }') &&
   mine.includes("NasServerKind.entries"));
 check("设置页 NAS 直达弹窗", mine.includes("showConnect = true") &&
-  mine.includes("SettingsPage.LIBRARY"));
+  mine.includes("SettingsPage.ACCOUNT"));
 check("我的提示卡共用同入口", nav.includes("onNasStatusClick = onNasStatusClick"));
 
 check("fix42设置提示3秒自动消失", nav.includes("LaunchedEffect(mineMessage)") &&

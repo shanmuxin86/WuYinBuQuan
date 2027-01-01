@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix265');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix265');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -93,13 +93,13 @@ ok(batchTest.includes('windowBatchCommonKeepsCommonPlatformSlots') &&
   batchTest.includes('"网易云2", "酷狗2", "QQ2", "汽水2"'),
   'batch common slots tests');
 
-// 7 步调面板新布局：左三档右箭头重置+底部保存关闭
+// 7 歌词校准面板新布局：左三档右箭头重置+底部保存关闭
 ok(player.includes('左侧竖排步进三档') &&
   player.includes('右侧竖排上箭头/重置/下箭头') &&
   player.includes('最下面 √保存与 ×关闭') &&
   player.includes('偏移文字两行') &&
   player.includes('Modifier.width(104.dp)') &&
-  player.includes('"歌词同步微调"'),
+  player.includes('"歌词校准"'),
   'pace panel new layout');
 
 // 阶段2小修 A/B：全窗口落批判定+封面严格全等

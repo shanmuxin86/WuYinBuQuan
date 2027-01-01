@@ -112,7 +112,7 @@ enum class LibraryTab(val label: String) {
 @Composable
 fun LibraryScreen(
     state: LibraryUiState,
-    /** NAS 状态/提示卡点按：跳设置曲库与存储配置位置并高亮。 */
+    /** NAS 状态/提示卡点按：跳设置账号登录配置位置并高亮。 */
     onNasStatusClick: () -> Unit,
     /** fix153 标题前返回设置图标。 */
     onBackToSettings: () -> Unit = {},
@@ -169,6 +169,29 @@ fun LibraryScreen(
     tabRequest: LibraryTab? = null,
     tabRequestNonce: Int = 0,
 ) {
+    // fix267 独立同步设置界面开关（标题行右上角图标）
+    var syncSettingsOpen by remember { mutableStateOf(false) }
+    // fix267复核 B3 修复弹窗触发+本体上提到顶层常驻：
+    // 不随同步设置界面开关组合，自动弹「是否修复
+    // 记录」在我的页任意页签都生效；口径同 fix266
+    // （CONNECTED 门、同一差异签名只自动弹一次、
+    // 已暂缓签名进程内持久化），同步界面内「修复
+    // 记录」入口经 onRepairClick 仍可再开
+    var showRepairDialog by remember { mutableStateOf(false) }
+    var dismissedSignature by remember {
+        mutableStateOf(
+            SyncRepairDismissStore.dismissedSignature)
+    }
+    val repairReport = state.repairReport
+    LaunchedEffect(
+        repairReport?.signature, state.nasState) {
+        if (state.nasState != NasConnectionState.CONNECTED) {
+            showRepairDialog = false
+        } else if (repairReport?.inconsistent == true &&
+            repairReport.signature != dismissedSignature) {
+            showRepairDialog = true
+        }
+    }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var pendingDeletePlaylist by remember { mutableStateOf<PlaylistRow?>(null) }
     var pendingRenamePlaylist by remember { mutableStateOf<PlaylistRow?>(null) }
@@ -257,6 +280,31 @@ fun LibraryScreen(
     }
     val localDuplicateIds = duplicateIds(state.localTracks)
     val nasDuplicateIds = duplicateIds(state.nasTracks)
+    // fix267复核 B3 弹窗本体顶层常驻（不在
+    // syncSettingsOpen/NasHintCard 内组合）
+    if (showRepairDialog && repairReport != null &&
+        state.nasState == NasConnectionState.CONNECTED) {
+        SyncRepairDialog(
+            report = repairReport,
+            onDismiss = {
+                dismissedSignature =
+                    repairReport.signature
+                SyncRepairDismissStore
+                    .dismissedSignature =
+                    repairReport.signature
+                showRepairDialog = false
+            },
+            onConfirm = { dedupeIds ->
+                dismissedSignature =
+                    repairReport.signature
+                SyncRepairDismissStore
+                    .dismissedSignature =
+                    repairReport.signature
+                showRepairDialog = false
+                onRepairSyncRecords(dedupeIds)
+            },
+        )
+    }
     Column(
         modifier = Modifier.fillMaxSize().padding(start = tokens.screenPadding, top = tokens.screenPadding, end = tokens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
@@ -281,8 +329,82 @@ fun LibraryScreen(
                 }
             },
             includeSearch = false,
+            // fix267 右上角标题同行同步图标按钮：
+            // 开独立同步设置界面（对比表/待确认/
+            // 修复入口收进此界面）
+            trailing = {
+                IconButton(
+                    onClick = {
+                        syncSettingsOpen =
+                            !syncSettingsOpen
+                    },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painter = androidx.compose.ui.res
+                            .painterResource(
+                                R.drawable
+                                    .ic_library_sync),
+                        contentDescription = "同步设置",
+                        tint = if (syncSettingsOpen)
+                            tokens.primary
+                        else tokens.onSurfaceMuted,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            },
         )
-        HorizontalPager(
+        if (syncSettingsOpen) {
+            // fix267 独立同步设置界面：各页签本机/
+            // 服务器同步结果（对比表）+待确认+修复
+            // 记录+立即同步+配置关联跳转，全收此界面；
+            // 原各页签底部 NAS 卡不再重复出现
+            Column(
+                modifier = Modifier.weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        tokens.itemSpacing),
+            ) {
+                Row(
+                    verticalAlignment =
+                        Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = {
+                        syncSettingsOpen = false
+                    }) { Text("‹ 返回我的音乐") }
+                    Text(
+                        "同步设置",
+                        fontSize = tokens.sectionTitleSize,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.onBackground,
+                    )
+                }
+                NasHintCard(
+                    state = state,
+                    onNasStatusClick = onNasStatusClick,
+                    onSyncNow = onSyncNow,
+                    onRejectMatchQueueItem =
+                        onRejectMatchQueueItem,
+                    onRejectAllMatchQueue =
+                        onRejectAllMatchQueue,
+                    onRepairClick = {
+                        showRepairDialog = true
+                    },
+                )
+                Text(
+                    "账号登录与服务器配置在「设置 › " +
+                        "账号登录」；下载目录与下载设置" +
+                        "在「设置 › 下载存储」。",
+                    fontSize = tokens.captionSize,
+                    color = tokens.onSurfaceMuted,
+                )
+                TextButton(onClick = onNasStatusClick) {
+                    Text("去账号登录配置 NAS 服务器 ›")
+                }
+            }
+        } else HorizontalPager(
             state = pagerState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { page ->
@@ -871,20 +993,9 @@ fun LibraryScreen(
                         }
                     }
                 }
-                // NAS 三态提示卡：页面最下面（每页内容末尾跟随）
-                item {
-                    NasHintCard(
-                        state = state,
-                        onNasStatusClick = onNasStatusClick,
-                        onSyncNow = onSyncNow,
-                        onRejectMatchQueueItem =
-                            onRejectMatchQueueItem,
-                        onRejectAllMatchQueue =
-                            onRejectAllMatchQueue,
-                        onRepairSyncRecords =
-                            onRepairSyncRecords,
-                    )
-                }
+                // fix267 NAS 同步卡移入独立同步设置
+                // 界面（标题行右上角同步图标），各页签
+                // 底部不再重复出现
             }
         }
     }
@@ -1105,29 +1216,12 @@ private fun NasHintCard(
     onSyncNow: () -> Unit,
     onRejectMatchQueueItem: (String) -> Unit = {},
     onRejectAllMatchQueue: () -> Unit = {},
-    onRepairSyncRecords: (List<String>) -> Unit = {},
+    // fix267复核 B3 修复弹窗在 LibraryScreen 顶层
+    // 常驻，本卡只留对比表/待确认/「修复记录」入口
+    onRepairClick: () -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
-    // fix266子项8定版 不一致弹「是否修复记录」确认：
-    // 同一差异签名只自动弹一次，暂不修复后可点
-    // 「修复记录」再开；不静默合并/不静默改本地
-    var showRepairDialog by remember { mutableStateOf(false) }
-    var dismissedSignature by remember {
-        mutableStateOf(
-            SyncRepairDismissStore.dismissedSignature)
-    }
     val repairReport = state.repairReport
-    // fix266复核阻断5 弹窗以已连接为门：断开/未配置
-    // 时残留报告不自动弹、已开弹窗亦收起
-    LaunchedEffect(
-        repairReport?.signature, state.nasState) {
-        if (state.nasState != NasConnectionState.CONNECTED) {
-            showRepairDialog = false
-        } else if (repairReport?.inconsistent == true &&
-            repairReport.signature != dismissedSignature) {
-            showRepairDialog = true
-        }
-    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(tokens.cardRadius),
@@ -1165,8 +1259,15 @@ private fun NasHintCard(
                         favoriteLocal = state.favorites.size,
                         localFileLocal = state.localTracks.size,
                         nasMirrorLocal = state.nasTracks.size,
-                        downloadLocal = state.downloads.count {
-                                it.status != "deleted" },
+                        // fix267 本机下载数按记录 id 去重
+                        downloadLocal = state.downloads
+                            .filter { it.status != "deleted" }
+                            .mapNotNull {
+                                com.musicfusion.app.sync
+                                    .DownloadSyncLogic
+                                    .knownRecordId(
+                                        it.id, it.target)
+                            }.distinct().size,
                         server = state.serverCounts,
                     )
                 NasCompareTable(columns)
@@ -1231,34 +1332,10 @@ private fun NasHintCard(
                     }
                 }
                 if (repairReport?.inconsistent == true) {
-                    TextButton(onClick = {
-                        showRepairDialog = true
-                    }) { Text("修复记录") }
+                    TextButton(onClick = onRepairClick) {
+                        Text("修复记录")
+                    }
                 }
-            }
-            if (showRepairDialog && repairReport != null &&
-                state.nasState ==
-                    NasConnectionState.CONNECTED) {
-                SyncRepairDialog(
-                    report = repairReport,
-                    onDismiss = {
-                        dismissedSignature =
-                            repairReport.signature
-                        SyncRepairDismissStore
-                            .dismissedSignature =
-                            repairReport.signature
-                        showRepairDialog = false
-                    },
-                    onConfirm = { dedupeIds ->
-                        dismissedSignature =
-                            repairReport.signature
-                        SyncRepairDismissStore
-                            .dismissedSignature =
-                            repairReport.signature
-                        showRepairDialog = false
-                        onRepairSyncRecords(dedupeIds)
-                    },
-                )
             }
             Row {
                 if (state.nasState != NasConnectionState.CONNECTED) {

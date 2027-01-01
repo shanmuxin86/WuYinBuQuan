@@ -126,6 +126,43 @@ internal fun JSONObject.coverUrlOrNull(): String? {
 }
 
 /**
+ * fix267 歌手宣传照字段别名：顶层 artistPic/singerPic/
+ * artistAvatar 等，或 ar/artists/artistList 首位歌手
+ * 对象 picUrl/img1v1Url/avatar（网易云 ar[].picUrl
+ * 即歌手图）。插件不给则 null，热门歌手卡回落代表
+ * 曲封面（现状），不编造。
+ */
+internal fun JSONObject.artistCoverUrlOrNull(): String? {
+    val top = listOf(
+        "artistPic", "artistImg", "artistAvatar",
+        "singerPic", "singerImg", "singerAvatar",
+        "artistCover", "avatar",
+    ).firstNotNullOfOrNull { optStringOrNull(it) }
+    if (top != null) return normalizeCoverUrl(top)
+    for (key in listOf("ar", "artists", "artistList")) {
+        val arr = optJSONArray(key) ?: continue
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val hit = listOf(
+                "picUrl", "img1v1Url", "pic", "avatar",
+                "cover", "img", "image",
+            ).firstNotNullOfOrNull {
+                obj.optStringOrNull(it) }
+            if (hit != null) return normalizeCoverUrl(hit)
+        }
+    }
+    val artistObj = optJSONObject("artist")
+        ?: optJSONObject("singer")
+    val nested = artistObj?.let { obj ->
+        listOf(
+            "picUrl", "img1v1Url", "pic", "avatar",
+            "cover", "img", "image",
+        ).firstNotNullOfOrNull { obj.optStringOrNull(it) }
+    }
+    return normalizeCoverUrl(nested)
+}
+
+/**
  * 封面 URL 归一（fix44）：协议相对 // 与 http 统一 https（无
  * cleartext 权限时 http 会被系统拦截）；{size} 模板替换 400；
  * 已知小图尺寸参数升大图去模糊——网易 param=140y140→800y800
@@ -395,6 +432,7 @@ internal fun musicFreeItemToTrack(
         durationMs = if (item.has("duration") && !item.isNull("duration"))
             (item.optDouble("duration") * 1000).toLong() else null,
         coverUrl = item.coverUrlOrNull(),
+        artistCoverUrl = item.artistCoverUrlOrNull(),
         mvId = item.mvIdOrNull(),
         qualities = qualities,
         // fix89 补 platform（插件已给不覆盖），取链/取词回传完整

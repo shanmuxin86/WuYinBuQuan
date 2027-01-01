@@ -12,11 +12,11 @@ let n=0;const ok=(c,m)=>{if(!c)throw Error(m);n++};
 ok(/0\.\d+\.\d+/.test(g),"version 0.x"); // fix82起随批递增不写死
 // 歌词偏移：状态/面板/步进/范围/保存
 ok(player.includes("val lyricOffsetMs: Long = 0")&&player.includes("val lyricOffsetSavedMs: Long = 0"),"offset state");
-ok(player.includes("歌词同步微调")&&player.includes("歌词前进")&&player.includes("歌词后退"),"panel labels");
+ok(player.includes("歌词校准")&&player.includes("歌词前进")&&player.includes("歌词后退"),"panel labels");
 ok(player.includes("500L to \"0.5s\"")&&player.includes("1_000L to \"1s\"")&&player.includes("5_000L to \"5s\""),"steps");
 ok(player.includes("保存生效")&&player.includes("重置为 0")&&player.includes("未保存：切歌将恢复上次保存值"),"save/reset/dirty");
 ok(player.includes("暂无歌词")&&player.includes("加载后可微调"),"no lyric grey hint");
-ok(player.includes("ic_lyric_adjust")&&player.includes("lyricPaceOpen"),"lyric pace icon opens panel fix260");
+ok(player.includes("LyricCalibrationIcon(")&&player.includes("lyricPaceOpen"),"lyric calibration icon opens panel fix267");
 ok(player.includes("state.lyricOffsetMs")&&player.includes("详情/全屏共用 LyricBlock"),"lyricblock applies offset");
 ok(vm.includes("fun adjustLyricOffset")&&vm.includes("fun resetLyricOffset")&&vm.includes("fun saveLyricOffset"),"vm actions");
 ok((vm.match(/coerceIn\(-30_000L, 30_000L\)/g)||[]).length>=2,"range +-30s");

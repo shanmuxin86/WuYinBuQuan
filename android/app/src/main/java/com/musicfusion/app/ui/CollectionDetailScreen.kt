@@ -90,6 +90,8 @@ fun CollectionDetailScreen(
         .TopicDetailCoverMode =
         com.musicfusion.app.settings.TopicDetailCoverMode
             .CUSTOM_ART,
+    /** fix267 专题上传封面本地路径。 */
+    topicUploadedCoverPath: String = "",
 ) {
     val tokens = LocalMusicFusionTokens.current
     // fix263 热门歌手两级：先列歌手，点歌手进其
@@ -213,6 +215,35 @@ fun CollectionDetailScreen(
                             modifier = Modifier.size(104.dp)
                                 .clip(RoundedCornerShape(
                                     tokens.cardRadius)),
+                        )
+                    } else if (selectedArtist == null &&
+                        topicId != null &&
+                        topicDetailCoverMode ==
+                        com.musicfusion.app.settings
+                            .TopicDetailCoverMode.FIRST_CHAR) {
+                        // fix267 详情首字封面：与横幅首字/
+                        // 歌曲卡首字占位同一组件同风格
+                        CoverImage(
+                            CoverSource(null),
+                            DiscoverBannerLogic
+                                .topicCoverFirstChar(
+                                    detail.title),
+                            104.dp,
+                            corner = tokens.cardRadius,
+                        )
+                    } else if (selectedArtist == null &&
+                        topicId != null &&
+                        topicDetailCoverMode ==
+                        com.musicfusion.app.settings
+                            .TopicDetailCoverMode.UPLOADED &&
+                        topicUploadedCoverPath.isNotBlank()) {
+                        // fix267 详情上传图片封面（本地文件）
+                        CoverImage(
+                            CoverSource(
+                                "file://" +
+                                    topicUploadedCoverPath),
+                            detail.title, 104.dp,
+                            corner = tokens.cardRadius,
                         )
                     } else {
                         val listCovers = remember(

@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix263');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix263');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -29,8 +29,8 @@ ok(topicFn.includes('val byPlugin = mutableMapOf') &&
   'topic interleaved by plugin order not arrival buckets');
 ok(ds.includes('fun isTopicPlaceholder(') &&
   dvm.includes('isTopicPlaceholder(') &&
-  dvm.includes('artistOnlySubtitle =\n                            banner.id == "daily"'),
-  'topic placeholder cleaned, daily artist-only subtitle');
+  dvm.includes('artistOnlySubtitle =') && dvm.includes('SIX_TOPIC_IDS'),
+  'topic placeholder cleaned, six-topic artist-only subtitle fix267');
 ok(ds.includes('fun <T> backfillCovers(') &&
   dvm.includes('logic.backfillCovers('),
   'topic cover backfill from same song other source');
@@ -134,13 +134,13 @@ ok(ds.includes('key(state.discoverBatch, cardWidthMv)') &&
   ds.includes('key(state.discoverBatch,\n                                    cardWidthPlaylist)'),
   'card width mode in lazy row keys');
 
-// 8 点歌词直达不串 MV 搜索页+步调面板关闭图标
+// 8 点歌词直达不串 MV 搜索页+歌词校准面板关闭图标
 ok(pvm.includes('applyDynamicBackgroundDesired(allowPicker = false)') &&
   pvm.includes('else if (allowPicker)') &&
   pvm.includes('if (active && _mvPicker.value.visible)'),
   'lyric surface silent background, no mv picker');
 ok(player.includes('R.drawable.ic_close') &&
-  player.includes('关闭歌词步调面板'),
+  player.includes('关闭歌词校准面板'),
   'pace panel close icon');
 ok(fs.existsSync('android/app/src/main/res/drawable/ic_close.xml'),
   'close icon resource');
@@ -168,7 +168,7 @@ ok(detail.includes('val scopedTracks = remember(visibleIndexed)') &&
   nav.includes('onDetailPlayAll = { shuffle, scopedTracks ->'),
   'suggestion1 artist scope buttons/header/prefetch');
 ok(player.includes('标题防折行') &&
-  player.includes('"歌词同步微调"') &&
+  player.includes('"歌词校准"') &&
   player.includes('softWrap = false,'),
   'suggestion2 pace title no wrap fix265 layout');
 ok(ds.includes('key(cardWidthContinue)') &&

@@ -43,8 +43,12 @@ enum class DiscoverCardWidthMode(val label: String) {
  * 一首歌曲卡片封面，避开上次同张，停留不跳变）。 */
 enum class TopicDetailCoverMode(val label: String) {
     CUSTOM_ART("自制固定图"),
+    // fix267 详情补首字选项（横幅已有），默认口径不变
+    FIRST_CHAR("首字封面"),
     FIRST_TRACK("第一首歌"),
     RANDOM_TRACK("随机动态"),
+    // fix267 上传图片（系统选图存 app 本地，横幅/详情共用）
+    UPLOADED("上传图片"),
 }
 
 /** fix264 专题横幅封面来源（fix265 补随机动态，
@@ -60,6 +64,8 @@ enum class TopicBannerCoverSource(val label: String) {
     TOPIC_ART("专题封面图"),
     FIRST_TRACK("第一首歌"),
     RANDOM_TRACK("随机动态"),
+    // fix267 上传图片（与详情共用同一本地文件）
+    UPLOADED("上传图片"),
 }
 
 /**
@@ -78,7 +84,8 @@ fun resolveTopicBannerCoverSource(
         ?: TopicBannerCoverSource.FIRST_CHAR
     return when (stored) {
         TopicBannerCoverSource.FIRST_TRACK,
-        TopicBannerCoverSource.RANDOM_TRACK -> stored
+        TopicBannerCoverSource.RANDOM_TRACK,
+        TopicBannerCoverSource.UPLOADED -> stored
         else -> TopicBannerCoverSource.FIRST_CHAR
     }
 }
@@ -161,6 +168,8 @@ data class DiscoverSourceSettings(
     /** fix266 榜单卡印戳位置，默认与封面居中。 */
     val chartStampPosition: ChartStampPosition =
         ChartStampPosition.CENTERED_WITH_COVER,
+    /** fix267 专题上传封面本地文件路径（空=未上传）。 */
+    val topicUploadedCoverPath: String = "",
     /** fix264 平台下拉排序：其余插件按名称（默认）/
      * 导入时间；常用默认不参与重排固定排前。 */
     val pluginDropdownSortMode: PluginDropdownSortMode =
@@ -276,6 +285,8 @@ class DiscoverSourceSettingsStore(
                 } ?: PluginDropdownSortMode.NAME,
             pluginDropdownCommonParticipates =
                 dao.get(KEY_PLUGIN_DROPDOWN_COMMON) == "true",
+            topicUploadedCoverPath =
+                dao.get(KEY_TOPIC_UPLOADED_COVER).orEmpty(),
             order = dao.get(KEY_ORDER)?.split(",")
                 ?.filter { it in setOf("LOCAL", "NAS", "ONLINE") }
                 ?.distinct()
@@ -379,6 +390,8 @@ class DiscoverSourceSettingsStore(
                     safe.pluginDropdownSortMode.name))
                 dao.put(AppSettingRow(KEY_PLUGIN_DROPDOWN_COMMON,
                     safe.pluginDropdownCommonParticipates.toString()))
+                dao.put(AppSettingRow(KEY_TOPIC_UPLOADED_COVER,
+                    safe.topicUploadedCoverPath))
                 dao.put(AppSettingRow(KEY_ORDER, safe.order.joinToString(",")))
             }
         }
@@ -434,5 +447,7 @@ class DiscoverSourceSettingsStore(
             "discover.plugin_dropdown_sort"
         const val KEY_PLUGIN_DROPDOWN_COMMON =
             "discover.plugin_dropdown_common_participates"
+        const val KEY_TOPIC_UPLOADED_COVER =
+            "discover.topic_uploaded_cover_path"
     }
 }

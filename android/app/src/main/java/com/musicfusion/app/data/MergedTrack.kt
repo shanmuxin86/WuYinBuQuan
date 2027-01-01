@@ -34,6 +34,9 @@ data class MergedTrackUi(
     val album: String? = null,
     val durationMs: Long? = null,
     val coverUrl: String? = null,
+    /** fix267 歌手宣传照（插件歌手图字段，无则 null，
+     * 热门歌手卡优先用，内列表封面仍用 coverUrl）。 */
+    val artistCoverUrl: String? = null,
     val hasMv: Boolean = false,
     /** 任一在线来源自带的 MV 标识，播放页据此构造 MV 候选。 */
     val mvId: String? = null,

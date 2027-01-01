@@ -47,12 +47,13 @@ check("四角标数据源", library.includes("state.playlists.size") &&
 check("每页独立 LazyColumn+空态", library.includes("EmptyHint(") &&
   (library.match(/EmptyHint\(/g) || []).length >= 5);
 
-// 2) NAS 提示卡页面最下面（每页内容末尾 item）
+// 2) NAS 同步卡在独立同步设置界面（fix267 移入，页签底部不重复）
 const pagerIdx = library.indexOf("HorizontalPager(");
-const hintIdx = library.indexOf("NasHintCard(\n                        state = state,");
-check("NAS 提示卡在分页内容末尾", hintIdx > pagerIdx &&
-  library.includes("页面最下面"));
-check("选项卡在提示卡之前", library.indexOf("TabRow(") < hintIdx);
+const hintIdx = library.indexOf("NasHintCard(\n                    state = state,");
+check("NAS 同步卡在独立同步设置界面", hintIdx > 0 && hintIdx < pagerIdx &&
+  library.includes("独立同步设置界面"));
+check("同步图标入口在标题行", library.indexOf("同步设置") < pagerIdx &&
+  library.includes("ic_library_sync"));
 
 // 3) NAS 三态：枚举文案/灯色/状态驱动
 check("三态文案", ["NAS服务器未配置", "NAS服务器已连接", "NAS服务器已断开"]

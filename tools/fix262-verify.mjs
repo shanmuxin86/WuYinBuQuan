@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix262');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix262');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -28,7 +28,7 @@ ok(ds.includes('enum class DiscoverTopicKind') &&
 ok(ds.includes('DiscoverTopicKind.ARTISTS') &&
   ds.includes('fun <T> groupByArtist('), 'artist grouping logic');
 ok(ds.includes('onOpenTopic: (DiscoverBanner) -> Unit') &&
-  ds.split('topicBannerCoverDisplay,\n                            onOpenTopic)').length - 1 === 5,
+  ds.split('uploadedCoverPath =').length - 1 === 5,
   'banner opens detail not search');
 ok(dvm.includes('fun onOpenTopic(') &&
   dvm.includes('CollectionDetailUi(') &&
@@ -118,7 +118,7 @@ ok(control.includes('keyPrefix') &&
   !control.includes('dao.get("player." + name)'),
   'lyric timing independent store');
 
-// 6 歌词全屏睡眠/步调贴边，面板开双隐藏，关闭/保存恢复
+// 6 歌词全屏睡眠/校准贴边，面板开双隐藏，关闭/保存恢复
 ok(player.includes('图标贴左右屏幕边缘') &&
   player.includes('.offset(x = -tokens.screenPadding)') &&
   player.includes('.offset(x = tokens.screenPadding)'),

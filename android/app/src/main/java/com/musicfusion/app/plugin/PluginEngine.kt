@@ -100,6 +100,8 @@ data class PluginTrack(
     val album: String? = null,
     val durationMs: Long? = null,
     val coverUrl: String? = null,
+    /** fix267 歌手宣传照（raw 歌手图字段别名，无则 null）。 */
+    val artistCoverUrl: String? = null,
     /** 插件歌曲对象自带 MV 标识（mvId/mvid/videoId 等别名归一），无则 null。 */
     val mvId: String? = null,
     val qualities: List<String> = emptyList(),

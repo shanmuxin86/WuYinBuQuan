@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.71');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix261');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.71');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -86,7 +86,7 @@ const mv = r('android/app/src/main/java/com/musicfusion/app/ui/MvDetailScreen.kt
 const mvRow = mv.slice(mv.indexOf('private fun MvDetailActionRow'));
 const mvOrder = ['mvQualityShortLabel', 'MvSpeedButton', 'MvSleepTimerButton',
   'ic_visualizer', 'ic_player_favorite', 'description = "桌面歌词"',
-  'ic_lyric_adjust', 'ic_player_download'].map(s => mvRow.indexOf(s));
+  'LyricCalibrationIcon(', 'ic_player_download'].map(s => mvRow.indexOf(s));
 ok(mvOrder.every((v, i) => v >= 0 &&
   (i === 0 || v > mvOrder[i - 1])),
   'mv action order quality speed sleep settings fav lrc calibration download fix254');

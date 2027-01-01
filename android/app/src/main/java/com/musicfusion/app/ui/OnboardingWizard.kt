@@ -420,7 +420,7 @@ private fun WizardWelcomeStep(
             "没有也可以跳过，本地使用，之后随时在设置里连接。")
     WizardActionCard(
         title = "登录 NAS 服务器还原",
-        subtitle = "去设置 › 曲库与存储填写服务器" +
+        subtitle = "去设置 › 账号登录填写服务器" +
             "（五音 / Jellyfin / Navidrome）",
         onClick = onGoNasSettings,
     )

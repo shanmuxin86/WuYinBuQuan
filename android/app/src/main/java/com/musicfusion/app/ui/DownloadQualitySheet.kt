@@ -191,7 +191,7 @@ fun DownloadQualitySheet(
                     )
                     Text(
                         "不勾只本次生效；勾上后以后下载默认预选这一档" +
-                            "（设置 › 曲库与存储 › 下载设置可改）",
+                            "（设置 › 下载存储 › 下载设置可改）",
                         fontSize = 12.sp, color = tokens.onSurfaceMuted,
                     )
                 }

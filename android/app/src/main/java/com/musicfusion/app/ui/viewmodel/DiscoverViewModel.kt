@@ -2110,8 +2110,13 @@ st.chartCommonNames.indexOf(it.pluginName)
                         loading = true, collectable = true,
                         // fix263 每日推荐卡第一行歌名、
                         // 第二行只歌手
+                        // fix267 六专题歌手行只留姓名
+                        // （每日原口径扩六专题，含热门
+                        // 歌手内列表；NAS 自定义不变）
                         artistOnlySubtitle =
-                            banner.id == "daily",
+                            banner.id in com.musicfusion
+                                .app.ui.DiscoverBannerLogic
+                                .SIX_TOPIC_IDS,
                         // fix264 专题封面自定义只对专题生效
                         topicId = banner.id,
                     ),
@@ -2208,6 +2213,39 @@ st.chartCommonNames.indexOf(it.pluginName)
                                 .DiscoverTopicKind.ARTISTS &&
                             track.artists.isEmpty()
                     }
+                // fix267 六专题质量门+去重合并（搜索页
+                // 分条不动，NAS 自定义不生效）：营销
+                // 标题整首剔；歌手行只留姓名（剥·歌名/
+                // 专辑/时长尾巴）；清理后无歌手整首剔
+                // （《精卫》「30年前，50年后」真名保留）；
+                // 同歌名+歌手合并一首、来源挂 sources
+                // 供播放页换源。热门歌手同口径，歌手卡
+                // 优先宣传照、内列表封面保持
+                if (banner.id in logic.SIX_TOPIC_IDS) {
+                    tracks = logic.dedupeTopicTracks(
+                        tracks
+                            .filterNot { track ->
+                                logic.isMarketingTopicTitle(
+                                    track.title)
+                            }
+                            .map { track ->
+                                track.copy(
+                                    artists = track.artists
+                                        .map { artist ->
+                                            logic
+                                                .cleanTopicArtistName(
+                                                    artist,
+                                                    track.title,
+                                                    track.album)
+                                        }
+                                        .filter {
+                                            it.isNotBlank() }
+                                        .distinct())
+                            }
+                            .filter { track ->
+                                track.artists.isNotEmpty()
+                            })
+                }
                 // fix263 每首显自己封面：同曲任一来源
                 // 有封面即回填，真无封面才首字占位
                 tracks = logic.backfillCovers(
@@ -2240,7 +2278,11 @@ st.chartCommonNames.indexOf(it.pluginName)
                             it.artists.firstOrNull()
                                 .orEmpty()
                         },
-                        coverOf = { it.coverUrl },
+                        // fix267 歌手卡优先宣传照，
+                        // 无则代表曲封面（现状回落）
+                        coverOf = {
+                            it.artistCoverUrl ?: it.coverUrl
+                        },
                     )
                 } else emptyList()
                 val done = remaining == 0
@@ -2408,7 +2450,9 @@ st.chartCommonNames.indexOf(it.pluginName)
                             it.artists.firstOrNull()
                                 .orEmpty()
                         },
-                        coverOf = { it.coverUrl },
+                        coverOf = {
+                            it.artistCoverUrl ?: it.coverUrl
+                        },
                     )
                 }
                 state.copy(detail = d.copy(
@@ -3689,6 +3733,7 @@ st.chartCommonNames.indexOf(it.pluginName)
                 title = track.title, artists = track.artists,
                 album = track.album, durationMs = track.durationMs,
                 coverUrl = track.coverUrl,
+                artistCoverUrl = track.artistCoverUrl,
                 mvId = track.mvId, hasMv = track.mvId != null,
                 sources = listOf(
                     SourceBadgeUi(

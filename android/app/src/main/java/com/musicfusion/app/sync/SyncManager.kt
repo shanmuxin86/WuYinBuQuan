@@ -256,12 +256,15 @@ class SyncManager(
                 reason = "服务器多出此收藏",
                 repairAction = "同步下行合并到本地，不删本地")
         }
+        // fix267 修复报告纳入 sync: nas/mv 行（upload
+        // 口径同上行），同 id 多行只报一条
         val localDownloads = database.downloadTasks().listAll()
             .mapNotNull { row ->
                 DownloadSyncLogic.uploadRecordId(
                     row.id, row.target, row.status)
                     ?.let { recordId -> row to recordId }
             }
+            .distinctBy { it.second }
         val serverDownloadIds =
             details.downloadRecords.map { it.id }.toSet()
         val serverTaskIds = details.downloadRecords
@@ -278,16 +281,19 @@ class SyncManager(
             .filter { (_, recordId) ->
                 recordId !in serverDownloadIds
             }.map { (row, recordId) ->
-                if (isNasMirror(row)) {
+                if (isNasMirror(row) ||
+                    row.id.startsWith("sync:")) {
                     downloadItem(row, recordId,
-                        "服务器缺失此下载记录/任务" +
+                        "《${row.title}》服务器缺失此" +
+                            "下载记录/任务" +
                             "（重建后任务表为空）",
                         if (row.url.isNotBlank())
                             "自动下载修复到服务器并上行记录"
                         else "记录上行补齐（无直链不能自动下载）")
                 } else {
                     downloadItem(row, recordId,
-                        "服务器缺失此下载记录",
+                        "《${row.title}》服务器缺失此" +
+                            "下载记录",
                         "记录上行补齐（本机文件不上传）")
                 }
             }
@@ -297,12 +303,14 @@ class SyncManager(
             .taskMissingExcludingDuplicateConfirmed(
                 localDownloads
                     .filter { (row, recordId) ->
-                        isNasMirror(row) &&
+                        (isNasMirror(row) ||
+                            row.id.startsWith("sync:")) &&
                             recordId in serverDownloadIds &&
                             recordId !in serverTaskIds
                     }.map { (row, recordId) ->
                         downloadItem(row, recordId,
-                            "服务器有记录但下载任务/文件缺失",
+                            "《${row.title}》服务器有记录" +
+                                "但下载任务/文件缺失",
                             if (row.url.isNotBlank())
                                 "自动下载修复到服务器"
                             else "无直链，不能自动下载，请重新下载")
@@ -1152,9 +1160,16 @@ class SyncManager(
             nasLibrary = sources
                 .filter { it.kind == "nas_file" }
                 .map { it.recordingId }.distinct().size,
+            // fix267 本机下载数按记录 id 去重
+            // （nas:/sync: 同 id 只数一条，与上行/
+            // 服务器并集计数同套，不再 2 对 1）
             downloadRecords =
                 database.downloadTasks().listAll()
-                .count { it.status != "deleted" },
+                    .filter { it.status != "deleted" }
+                    .mapNotNull {
+                        DownloadSyncLogic.knownRecordId(
+                            it.id, it.target)
+                    }.distinct().size,
         )
     }
 
@@ -1222,11 +1237,13 @@ class SyncManager(
         // 历史增殖残留 sync:sync: 行直接清掉，不上报不展示
         allDownloadRows.filter { it.id.startsWith("sync:sync:") }
             .forEach { database.downloadTasks().delete(it.id) }
+        // fix267 sync: nas/mv 行同口径上行补齐；
+        // 同 id（nas:/sync: 并存）只报一条防重复信封
         val downloadRecords = allDownloadRows.mapNotNull { row ->
             DownloadSyncLogic.uploadRecordId(
                 row.id, row.target, row.status)
                 ?.let { row to it }
-        }
+        }.distinctBy { it.second }
         val presentRecordIds = allDownloadRows
             .filter { it.status != "deleted" }
             .mapNotNull {

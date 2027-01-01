@@ -935,6 +935,219 @@ object DiscoverBannerLogic {
             .any { it.length >= 2 }
     }
 
+    /** fix267 六专题 id（质量门/去重只对六专题，
+     * NAS 自定义专题与搜索页分条口径不动）。 */
+    val SIX_TOPIC_IDS = setOf(
+        "daily", "new", "hot", "artists", "douyin",
+        "classic")
+
+    /**
+     * fix267 营销/短视频标题判定：#话题标签、今日推荐/
+     * 抖音爆火/上热门类推广文案混进专题词搜索结果
+     * （汽水等短视频条目），整首剔。只认强营销短语，
+     * 真歌名不误杀：「新歌」Swing 类真歌、含「推荐」
+     * 二字但非推广短语的歌名保留。
+     */
+    private val MARKETING_PHRASES = listOf(
+        "今日推荐", "抖音爆火", "爆火全网", "火遍抖音",
+        "抖音热门歌曲", "上热门", "热门歌曲推荐",
+        "必听歌曲", "刷爆朋友圈", "全网都在听",
+        "抖音神曲", "热门神曲",
+    )
+
+    fun isMarketingTopicTitle(title: String): Boolean {
+        val raw = title.trim()
+        if (raw.isEmpty()) return false
+        // #话题标签：标题带 #/＃ 且标签含营销/专题词，
+        // 或以 # 开头（短视频文案形态）
+        if (raw.startsWith("#") || raw.startsWith("＃")) {
+            return true
+        }
+        val tagAt = maxOf(raw.indexOf('#'),
+            raw.indexOf('＃'))
+        if (tagAt >= 0) {
+            val tag = raw.substring(tagAt)
+            if (MARKETING_PHRASES.any { it in tag } ||
+                TOPIC_PHRASES.any { it in tag } ||
+                "抖音" in tag || "热门" in tag ||
+                "推荐" in tag) return true
+        }
+        val norm = normalizeTopicText(raw)
+        return MARKETING_PHRASES.any { it in norm }
+    }
+
+    /**
+     * fix267 歌手行只留姓名：剥「·歌名/·专辑/·时长」
+     * 等尾巴（插件把歌名/专辑/时长拼进歌手字段）。
+     * 合作歌手分隔（/、,，&）保留；「30年前，50年后」
+     * 这类含中文逗号的真歌手名不剥（逗号不在剥离
+     * 分隔符内）。尾巴与本曲歌名/专辑相同必剥，
+     * ·/| 后任意尾巴按非姓名信息剥。
+     */
+    fun cleanTopicArtistName(
+        raw: String, title: String = "",
+        album: String? = null,
+    ): String {
+        var name = raw.trim()
+        if (name.isEmpty()) return ""
+        // 尾随时长：歌手 3:45 / 歌手·03:45
+        name = name.replace(
+            Regex("""[\s·・|/／-]*\d{1,2}:\d{2}(:\d{2})?\s*$"""),
+            "").trim()
+        for (sep in listOf(" · ", "・", " | ", "｜")) {
+            val at = name.indexOf(sep)
+            if (at > 0) {
+                name = name.substring(0, at).trim()
+                break
+            }
+        }
+        // 歌手 - 歌名/专辑 形态：尾巴与歌名或专辑
+        // 归一相同才剥（防剥掉带连字符的真名）
+        val dashAt = name.lastIndexOf(" - ")
+        if (dashAt > 0) {
+            val tail = coverNormText(
+                name.substring(dashAt + 3))
+            if (tail.isNotEmpty() &&
+                (tail == coverNormText(title) ||
+                    tail == coverNormText(album.orEmpty()))) {
+                name = name.substring(0, dashAt).trim()
+            }
+        }
+        return name.trim().trimEnd('·', '・', '|', '｜', '-')
+            .trim()
+    }
+
+    /**
+     * fix267 专题同歌判定（去重合并门）：歌名归一全等
+     * （不剥版本后缀，Live/现场/Remix/伴奏/翻唱标记
+     * 集合须一致防误并）+歌手分词重合（coverMatch
+     * 同口径，单字名整组全等）+时长容差（双方已知
+     * 差≤10 秒，ArtistMatchLogic 同门槛；一方未知
+     * 不挡）。伴奏版与原版不并（isAccompanimentOnly）。
+     */
+    fun topicSameTrack(
+        titleA: String, artistsA: List<String>,
+        durationA: Long?, albumA: String?,
+        titleB: String, artistsB: List<String>,
+        durationB: Long?, albumB: String?,
+    ): Boolean {
+        val normA = coverNormText(titleA)
+        if (normA.isEmpty() ||
+            normA != coverNormText(titleB)) return false
+        fun versionMarks(title: String): Set<String> {
+            val n = coverNormText(title)
+            return listOf(
+                "live", "现场", "remix", "伴奏", "纯音乐",
+                "翻唱", "dj版", "spedup", "slowed",
+            ).filter { it in n }.toSet()
+        }
+        if (versionMarks(titleA) != versionMarks(titleB)) {
+            return false
+        }
+        if (com.musicfusion.app.player.ArtistMatchLogic
+                .isAccompanimentOnly(
+                    titleA, albumA, titleB, albumB) ||
+            com.musicfusion.app.player.ArtistMatchLogic
+                .isAccompanimentOnly(
+                    titleB, albumB, titleA, albumA)) {
+            return false
+        }
+        if (!coverArtistOverlap(
+                coverArtistTokens(artistsA),
+                coverArtistTokens(artistsB))) return false
+        if (durationA != null && durationB != null &&
+            durationA > 0 && durationB > 0 &&
+            kotlin.math.abs(durationA - durationB) >
+            com.musicfusion.app.player.ArtistMatchLogic
+                .MAX_DURATION_DIFF_MS) return false
+        return true
+    }
+
+    /**
+     * fix267 六专题去重合并：同歌名+歌手多来源合并
+     * 一首（首现顺序保留，常用优先来源在前作默认
+     * 播放源），被合并来源全挂 sources 供播放页
+     * 换源承接（来源带各自歌名/歌手/封面/专辑，
+     * 换源后信息同步实际来源）；封面/时长/专辑/
+     * MV 标识取首个非空。搜索页分条不动（fix59
+     * 口径仅专题例外，用户定版）。
+     */
+    fun dedupeTopicTracks(
+        tracks: List<MergedTrackUi>,
+    ): List<MergedTrackUi> {
+        val merged = mutableListOf<MergedTrackUi>()
+        for (track in tracks) {
+            val at = merged.indexOfFirst { kept ->
+                topicSameTrack(
+                    kept.title, kept.artists,
+                    kept.durationMs, kept.album,
+                    track.title, track.artists,
+                    track.durationMs, track.album)
+            }
+            if (at < 0) {
+                merged += track.copy(
+                    sources = track.sources.map { src ->
+                        src.copy(
+                            trackTitle = src.trackTitle
+                                ?: track.title,
+                            trackArtists =
+                                src.trackArtists
+                                    .ifEmpty {
+                                        track.artists },
+                            trackCoverUrl =
+                                src.trackCoverUrl
+                                    ?: track.coverUrl,
+                            trackAlbum = src.trackAlbum
+                                ?: track.album,
+                        )
+                    })
+            } else {
+                val kept = merged[at]
+                val knownLocators = kept.sources
+                    .map { it.locator }.toSet()
+                merged[at] = kept.copy(
+                    album = kept.album ?: track.album,
+                    durationMs = kept.durationMs
+                        ?: track.durationMs,
+                    coverUrl = kept.coverUrl
+                        ?.takeIf { it.isNotBlank() }
+                        ?: track.coverUrl,
+                    artistCoverUrl = kept.artistCoverUrl
+                        ?: track.artistCoverUrl,
+                    hasMv = kept.hasMv || track.hasMv,
+                    mvId = kept.mvId ?: track.mvId,
+                    hasAccompaniment =
+                        kept.hasAccompaniment ||
+                            track.hasAccompaniment,
+                    sources = kept.sources +
+                        track.sources
+                            .filter {
+                                it.locator !in
+                                    knownLocators }
+                            .map { src ->
+                                src.copy(
+                                    trackTitle =
+                                        src.trackTitle
+                                            ?: track.title,
+                                    trackArtists =
+                                        src.trackArtists
+                                            .ifEmpty {
+                                                track.artists
+                                            },
+                                    trackCoverUrl =
+                                        src.trackCoverUrl
+                                            ?: track.coverUrl,
+                                    trackAlbum =
+                                        src.trackAlbum
+                                            ?: track.album,
+                                )
+                            },
+                )
+            }
+        }
+        return merged
+    }
+
     /**
      * fix263 专题封面回填，fix266 容错匹配：同一首
      * 歌（歌名核心全等+歌手分词重合）在任一插件
@@ -1287,6 +1500,8 @@ private fun DiscoverTopicBanner(
         com.musicfusion.app.settings.TopicBannerCoverDisplay
             .THUMBNAIL,
     onPick: (DiscoverBanner) -> Unit,
+    /** fix267 上传图片本地路径（横幅/详情共用）。 */
+    uploadedCoverPath: String = "",
 ) {
     val tokens = LocalMusicFusionTokens.current
     val banners = DiscoverBannerLogic.banners(
@@ -1377,6 +1592,13 @@ private fun DiscoverTopicBanner(
                     randomCover
                         ?: state.topicFirstCovers[banner.id]
                             ?.takeIf { it.isNotBlank() }
+                // fix267 上传图片：本地文件直载，
+                // 未上传/文件失效回落专题图不空白
+                com.musicfusion.app.settings
+                    .TopicBannerCoverSource.UPLOADED ->
+                    uploadedCoverPath.takeIf {
+                        it.isNotBlank() }
+                        ?.let { "file://$it" }
                 else -> null
             }
             val firstCharCover = coverSource ==
@@ -1619,6 +1841,8 @@ private fun SearchPage(
     // fix266 榜单卡印戳位置（同版式搜索行卡同受控）
     chartStampPosition: com.musicfusion.app.settings.ChartStampPosition =
         com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
+    /** fix267 专题上传封面本地路径。 */
+    topicUploadedCoverPath: String = "",
 ) {
     val tokens = LocalMusicFusionTokens.current
     androidx.activity.compose.BackHandler { onBack() }
@@ -2434,7 +2658,7 @@ fun DiscoverScreen(
     /** fix266 榜单卡印戳位置（设置›发现页›榜单）。 */
     chartStampPosition: com.musicfusion.app.settings.ChartStampPosition =
         com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
-    /** 页眉 NAS 三态点按：跳设置曲库与存储配置位置并高亮。 */
+    /** 页眉 NAS 三态点按：跳设置账号登录配置位置并高亮。 */
     onNasStatusClick: () -> Unit = {},
     /** 行内 MV 快捷：播放该曲并进 MV（无 MV 音源时按钮置灰不触发）。 */
     onPlayMv: (MergedTrackUi, Int) -> Unit = { _, _ -> },
@@ -3153,7 +3377,9 @@ state.chartCommonNames.indexOf(it.pluginName)
                             state, cardWidthBanner,
                             topicBannerCoverSource,
                             topicBannerCoverDisplay,
-                            onOpenTopic)
+                            onOpenTopic,
+                            uploadedCoverPath =
+                                topicUploadedCoverPath)
                     }
                 }
                 if (continueEntryCount > 0) {
@@ -3237,7 +3463,9 @@ state.chartCommonNames.indexOf(it.pluginName)
                             state, cardWidthBanner,
                             topicBannerCoverSource,
                             topicBannerCoverDisplay,
-                            onOpenTopic)
+                            onOpenTopic,
+                            uploadedCoverPath =
+                                topicUploadedCoverPath)
                     }
                 }
                 if (state.recommendedPlaylists.isNotEmpty() ||
@@ -3357,7 +3585,9 @@ state                                                         .playlistCommonNam
                             state, cardWidthBanner,
                             topicBannerCoverSource,
                             topicBannerCoverDisplay,
-                            onOpenTopic)
+                            onOpenTopic,
+                            uploadedCoverPath =
+                                topicUploadedCoverPath)
                     }
                 }
                 if (mvPreviewEnabled &&
@@ -3433,7 +3663,9 @@ state.mvCommonNames.indexOf(it.pluginName)
                             state, cardWidthBanner,
                             topicBannerCoverSource,
                             topicBannerCoverDisplay,
-                            onOpenTopic)
+                            onOpenTopic,
+                            uploadedCoverPath =
+                                topicUploadedCoverPath)
                     }
                 }
                 if (state.chartCards.isNotEmpty() ||
@@ -3638,7 +3870,9 @@ state.mvCommonNames.indexOf(it.pluginName)
                             state, cardWidthBanner,
                             topicBannerCoverSource,
                             topicBannerCoverDisplay,
-                            onOpenTopic)
+                            onOpenTopic,
+                            uploadedCoverPath =
+                                topicUploadedCoverPath)
                     }
                 }
                 recommendationSection(
@@ -3695,6 +3929,8 @@ state.mvCommonNames.indexOf(it.pluginName)
             miniPlayerVisible = miniPlayerVisible,
             onVisibleTracks = onDetailVisibleTracks,
             topicDetailCoverMode = topicDetailCoverMode,
+            topicUploadedCoverPath =
+                topicUploadedCoverPath,
         )
     }
     // fix258小修 搜索一页三态覆盖层：详情打开时让位，
@@ -4303,16 +4539,11 @@ private fun ChartCard(
         .DiscoverCardWidthMode =
         com.musicfusion.app.settings.DiscoverCardWidthMode.SQUARE,
 ) {
-    // fix262 榜单宽度：方卡两列封面52（默认旧尺寸）/
-    // 横卡一列封面64/全幅一列封面80，列数在宿主切换
-    val chartCoverSize = when (widthMode) {
-        com.musicfusion.app.settings
-            .DiscoverCardWidthMode.SQUARE -> 52.dp
-        com.musicfusion.app.settings
-            .DiscoverCardWidthMode.WIDE -> 64.dp
-        com.musicfusion.app.settings
-            .DiscoverCardWidthMode.FULL -> 80.dp
-    }
+    // fix267 榜单方形封面统一尺寸：各平台/各卡宽模式
+    // 同为 56dp 方封面（卡宽模式只管列数/卡宽，
+    // 不再各模式封面大小不一）；网易云等长印戳
+    // 入行布局不与封面/标题重叠，间距全平台一致
+    val chartCoverSize = 56.dp
     val tokens = LocalMusicFusionTokens.current
     Card(
         modifier = modifier.clickable { onClick() }
@@ -4360,8 +4591,17 @@ private fun ChartCard(
                 }
                 Column(
                     modifier = Modifier.weight(1f)
-                        // fix101 榜单标题避让最右印戳
-                        .padding(end = sourceStampReserve(card.pluginName)),
+                        // fix267 居中模式印戳入行占位，标题
+                        // 只需避让右上角模式的悬浮印戳
+                        .then(
+                            if (stampPosition ==
+                                com.musicfusion.app.settings
+                                    .ChartStampPosition
+                                    .TOP_END)
+                                Modifier.padding(
+                                    end = sourceStampReserve(
+                                        card.pluginName))
+                            else Modifier),
                 ) {
                     Text(
                         card.chartTitle, fontSize = tokens.itemTitleSize,
@@ -4370,20 +4610,30 @@ private fun ChartCard(
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // fix267 印戳与封面居中（默认）：入行布局
+                // 参与占位，Row 居中对齐使印戳与方形
+                // 封面同高、卡内最右、右距 cardPadding
+                // 与封面左距等距；长印戳（网易云音乐）
+                // 挤压标题截断，绝不与封面/标题重叠，
+                // 标题-印戳间距 chipSpacing 全平台一致
+                if (stampPosition ==
+                    com.musicfusion.app.settings
+                        .ChartStampPosition
+                        .CENTERED_WITH_COVER) {
+                    SourceStampCard(card.pluginName)
+                }
             }
-            // fix266 印戳位置可自定义：默认与方形封面
-            // 垂直居中对齐、卡内最右、右距 cardPadding
-            // 与封面左距等距；可选旧右上角位置
-            SourceStampCard(
-                card.pluginName,
-                modifier = if (stampPosition ==
-                    com.musicfusion.app.settings.ChartStampPosition
-                        .CENTERED_WITH_COVER)
-                    Modifier.align(Alignment.CenterEnd)
-                        .padding(end = tokens.cardPadding)
-                else Modifier.align(Alignment.TopEnd)
-                    .padding(4.dp),
-            )
+            // fix266 印戳位置可自定义：右上角为旧悬浮
+            // 位置（标题按 reserve 避让）
+            if (stampPosition ==
+                com.musicfusion.app.settings
+                    .ChartStampPosition.TOP_END) {
+                SourceStampCard(
+                    card.pluginName,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(4.dp),
+                )
+            }
         }
     }
 }
@@ -5173,12 +5423,12 @@ private fun SearchCollectionCard(
             ) {
                 if (!coverUrl.isNullOrBlank()) {
                     CoverImage(
-                        CoverSource(coverUrl), title, 52.dp,
+                        CoverSource(coverUrl), title, 56.dp,
                         corner = tokens.cardRadius,
                     )
                 } else {
                     Box(
-                        modifier = Modifier.size(52.dp)
+                        modifier = Modifier.size(56.dp)
                             .background(
                                 tokens.primary.copy(alpha = 0.22f),
                                 RoundedCornerShape(tokens.cardRadius),
@@ -5195,7 +5445,15 @@ private fun SearchCollectionCard(
                 }
                 Column(
                     modifier = Modifier.weight(1f)
-                        .padding(end = sourceStampReserve(sourceLabel)),
+                        .then(
+                            if (stampPosition ==
+                                com.musicfusion.app.settings
+                                    .ChartStampPosition
+                                    .TOP_END)
+                                Modifier.padding(
+                                    end = sourceStampReserve(
+                                        sourceLabel))
+                            else Modifier),
                 ) {
                     Text(
                         title, fontSize = tokens.itemTitleSize,
@@ -5210,20 +5468,24 @@ private fun SearchCollectionCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (stampPosition ==
+                    com.musicfusion.app.settings
+                        .ChartStampPosition
+                        .CENTERED_WITH_COVER) {
+                    SourceStampCard(sourceLabel)
+                }
             }
-            // fix266 同榜单卡印戳位置设置：默认与方形
-            // 封面垂直居中对齐、卡内最右、右距与封面
-            // 左距等距；可选旧右上角
-            SourceStampCard(
-                sourceLabel,
-                modifier = if (stampPosition ==
-                    com.musicfusion.app.settings.ChartStampPosition
-                        .CENTERED_WITH_COVER)
-                    Modifier.align(Alignment.CenterEnd)
-                        .padding(end = tokens.cardPadding)
-                else Modifier.align(Alignment.TopEnd)
-                    .padding(4.dp),
-            )
+            // fix267 同榜单卡：居中模式印戳已入行占位
+            // （见上方 Row 内），此处只渲染右上角旧位置
+            if (stampPosition ==
+                com.musicfusion.app.settings
+                    .ChartStampPosition.TOP_END) {
+                SourceStampCard(
+                    sourceLabel,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(4.dp),
+                )
+            }
         }
     }
 }

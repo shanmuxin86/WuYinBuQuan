@@ -26,7 +26,7 @@ fun nasDotColor(state: NasConnectionState): Color = when (state) {
 
 /**
  * NAS 三态状态行（灯 + 文案 + ›）：三态均可点，
- * 跳设置「曲库与存储」NAS 配置位置并高亮（AppNav 接线）。
+ * 跳设置「账号登录」NAS 配置位置并高亮（AppNav 接线）。
  */
 @Composable
 fun NasStatusRow(

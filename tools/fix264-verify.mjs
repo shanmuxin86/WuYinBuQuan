@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.86"') && b.includes('?: 586000'), 'version 0.5.86');
-ok(s.includes('"0.5.86"') && s.includes('"fix266"'), 'server fix264');
+ok(b.includes('?: "0.5.87"') && b.includes('?: 587000'), 'version 0.5.87');
+ok(s.includes('"0.5.87"') && s.includes('"fix267"'), 'server fix264');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -159,10 +159,10 @@ ok(ds.includes('结果/历史/联想任一态返回直达发现页') &&
 ok(ds.includes('清搜索词（×/删空）回空词态'),
   'clear keyword back to blank kept');
 
-// 8 步调面板美化：160dp/标题不截断/按钮完整/×保留
-ok(player.includes('Modifier.width(160.dp)') &&
+// 8 歌词校准面板美化：148dp缩窄/标题不截断/按钮完整/×保留
+ok(player.includes('Modifier.width(148.dp)') &&
   player.includes('标题完整单行') &&
-  player.includes('关闭歌词步调面板') &&
+  player.includes('关闭歌词校准面板') &&
   player.includes('buttonSize = 44.dp, iconSize = 26.dp'),
   'pace panel beautified');
 

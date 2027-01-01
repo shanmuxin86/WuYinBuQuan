@@ -131,7 +131,7 @@ fun PlayerAppearanceEditor(
                     (if (appearance.showLyricSleepButton)
                         "睡眠开" else "睡眠关") + " · " +
                         (if (appearance.showLyricPaceButton)
-                            "步调开" else "步调关"),
+                            "校准开" else "校准关"),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -155,7 +155,7 @@ fun PlayerAppearanceEditor(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "显示歌词步调按钮",
+                        "显示歌词校准按钮",
                         fontSize = tokens.bodySize,
                         color = tokens.onSurface,
                     )

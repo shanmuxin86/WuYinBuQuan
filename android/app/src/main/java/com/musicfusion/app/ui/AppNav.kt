@@ -362,7 +362,7 @@ private fun AppNavContent(
     }
     /** NAS 状态点按直达填写界面（fix38）：未配置直接弹连接服务端
      *  弹窗（发现页页眉/我的提示卡/设置三处一致，不多跳一步）；
-     *  已连接进设置曲库与存储定位 NAS 卡（同步/断开在卡上）。 */
+     *  已连接进设置账号登录定位 NAS 卡（同步/断开在卡上）。 */
     var highlightNasNonce by rememberSaveable { mutableStateOf(0) }
     var highlightVisualizerNonce by rememberSaveable { mutableStateOf(0) }
     var highlightPluginsNonce by rememberSaveable { mutableStateOf(0) }
@@ -2435,6 +2435,8 @@ private fun AppNavContent(
             },
             desktopLyricOn = desktopLyricOn,
             onToggleDesktopLyric = toggleDesktopLyric,
+            lyricCalibrationIcon =
+                navSettings.lyricCalibrationIcon,
             onPlayPreviousMv =
                 container.playerViewModel::playPreviousMv,
             onPlayNextMv = container.playerViewModel::playNextMv,
@@ -2808,7 +2810,10 @@ private fun AppNavContent(
         }
     }
     val miniPlayerBar: @Composable (Boolean) -> Unit = { transparent ->
-        MiniPlayerBar(
+        // fix267 胶囊总开关关：不渲染胶囊（底部预留
+        // 随 miniPlayerVisible 同步回收，桌面歌词/
+        // 通知走会话同源不受影响）
+        if (navSettings.capsuleEnabled) MiniPlayerBar(
             state = playerState,
             session = nowPlayingSession,
             onTogglePlay = {
@@ -2969,7 +2974,8 @@ private fun AppNavContent(
             ) {
             when (current) {
                 Tab.DISCOVER -> DiscoverScreen(
-                    miniPlayerVisible = playerState.title.isNotEmpty(),
+                    miniPlayerVisible = navSettings.capsuleEnabled &&
+                        playerState.title.isNotEmpty(),
                     // 下载提交状态/反馈由 AppNav 持有注入（VM 状态不含）
                     state = discoverState.copy(
                         downloadMessage = discoverDownloadMessage,
@@ -3087,6 +3093,9 @@ private fun AppNavContent(
                     chartStampPosition =
                         discoverSourceSettings
                             .chartStampPosition,
+                    topicUploadedCoverPath =
+                        discoverSourceSettings
+                            .topicUploadedCoverPath,
                     // 行内 MV 快捷：乐观切到该曲（current 同步更新）
                     // 后进 MV 候选/剧院，与播放页 MV 入口同链路
                     onPlayMv = { _, index ->
@@ -4427,6 +4436,11 @@ private fun AppNavContent(
                                 navSettings.capsuleTwoLine,
                             capsuleBadgeVisible =
                                 navSettings.capsuleBadgeVisible,
+                            capsuleEnabled =
+                                navSettings.capsuleEnabled,
+                            lyricCalibrationIcon =
+                                navSettings
+                                    .lyricCalibrationIcon,
                             deviceConnection = deviceConnection,
                             pluginSubscription = pluginSubscription,
                             qualitySettings = qualitySettings,
@@ -5171,6 +5185,12 @@ private fun AppNavContent(
                         onCapsuleBadgeVisibleChange =
                             container.navSettingsStore
                                 ::setCapsuleBadgeVisible,
+                        onCapsuleEnabledChange =
+                            container.navSettingsStore
+                                ::setCapsuleEnabled,
+                        onLyricCalibrationIconChange =
+                            container.navSettingsStore
+                                ::setLyricCalibrationIcon,
                         onOpenMyLibrary = { current = Tab.LIBRARY },
                         onDeviceConnectionChange =
                             container.deviceConnectionSettingsStore::set,

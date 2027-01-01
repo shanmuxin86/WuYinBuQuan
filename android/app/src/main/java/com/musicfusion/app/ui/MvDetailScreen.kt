@@ -185,6 +185,12 @@ fun MvDetailScreen(
     /** fix247 桌面歌词开关（与播放胶囊 LRC 同状态源）。 */
     desktopLyricOn: Boolean = false,
     onToggleDesktopLyric: () -> Unit = {},
+    /** fix267 歌词校准图标样式（与听歌入口同受控）。 */
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
     /** fix247 MV 队列上一支/下一支（进度控制行播放键两侧）。 */
     onPlayPreviousMv: () -> Unit = {},
     onPlayNextMv: () -> Unit = {},
@@ -299,6 +305,9 @@ fun MvDetailScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                // fix267 邀请一起看纯图标（分享旁，点按3秒提示）
+                InviteTogetherButton(
+                    watch = true, tint = tokens.onSurface)
                 // fix251 右上分享图标（印戳移来源行，
                 // 不与来源行重复）
                 val shareContext = LocalContext.current
@@ -342,6 +351,7 @@ fun MvDetailScreen(
                 onMvLyricOffsetReset = onMvLyricOffsetReset,
                 desktopLyricOn = desktopLyricOn,
                 onToggleDesktopLyric = onToggleDesktopLyric,
+                lyricCalibrationIcon = lyricCalibrationIcon,
                 sleepTimerRemainingMinutes =
                     sleepTimerRemainingMinutes,
                 sleepTimerSetMinutes = sleepTimerSetMinutes,
@@ -867,6 +877,11 @@ private fun MvDetailActionRow(
     onMvLyricOffsetReset: () -> Unit = {},
     desktopLyricOn: Boolean = false,
     onToggleDesktopLyric: () -> Unit = {},
+    lyricCalibrationIcon:
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle =
+        com.musicfusion.app.settings
+            .LyricCalibrationIconStyle.B,
     // fix253 睡眠/倍速移总设置行
     sleepTimerRemainingMinutes: Int? = null,
     sleepTimerSetMinutes: Int? = null,
@@ -1043,11 +1058,20 @@ private fun MvDetailActionRow(
             contentAlignment = Alignment.Center,
         ) {
         ControlIconTipButton(
-            iconRes = R.drawable.ic_lyric_adjust,
             description = "歌词校准",
             onClick = { calibrationOpen = !calibrationOpen },
             tint = tokens.onSurface,
-        )
+        ) {
+            // fix267 歌词校准图标四选项（默认 B，
+            // 与听歌全屏入口同受控；桌面歌词 LRC
+            // 开关相邻不并入）
+            LyricCalibrationIcon(
+                style = lyricCalibrationIcon,
+                tint = tokens.onSurface,
+                size = 24.dp,
+                badgeTextColor = tokens.background,
+            )
+        }
         }
         // fix247 下载 MV 改下载图标，下拉选去向口径不变
         Box(
@@ -1094,9 +1118,11 @@ private fun MvDetailActionRow(
 }
 
 /**
- * fix239 MV 歌词校准面板：实底不透明，边调桌面歌词实时
- * 跟随，每次点按即保存。歌词比声音快点「延后」，
- * 比声音慢点「提前」；范围 ±60 秒。
+ * fix239 MV 歌词校准面板；fix267 与听歌歌词校准
+ * 同布局同命名（左竖排 0.5s/1s/5s 窄胶囊、右竖排
+ * 上箭头/重置/下箭头、偏移两行、去「与歌声同步」
+ * 缩窄 148dp）；保存口径各自保留——MV 点按即保存
+ * 按这支 MV，面板小字标明。范围 ±60 秒不变。
  */
 @Composable
 private fun MvLyricCalibrationPanel(
@@ -1106,90 +1132,152 @@ private fun MvLyricCalibrationPanel(
     onClose: () -> Unit,
 ) {
     val tokens = LocalMusicFusionTokens.current
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .padding(bottom = tokens.itemSpacing)
-            .clip(RoundedCornerShape(tokens.cardRadius))
-            // 实底不透明：部分主题 card 半透明，面板走 dialogSurface
-            .background(tokens.dialogSurface)
-            .padding(tokens.cardPadding),
-        verticalArrangement = Arrangement.spacedBy(tokens.itemSpacing),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "歌词校准",
-                fontSize = tokens.bodySize,
-                fontWeight = FontWeight.Bold,
-                color = tokens.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                MvLyricCalibration.label(offsetMs),
-                fontSize = tokens.bodySize,
-                color = tokens.primary,
-                maxLines = 1,
-            )
+    var stepMs by androidx.compose.runtime.saveable
+        .rememberSaveable {
+            androidx.compose.runtime.mutableLongStateOf(
+                1_000L)
         }
+    val offsetSec = offsetMs / 1000.0
+    val offsetLine1 = when {
+        offsetMs > 0 ->
+            "歌词前进 ${"%.1f".format(offsetSec)} 秒"
+        offsetMs < 0 ->
+            "歌词后退 ${"%.1f".format(-offsetSec)} 秒"
+        else -> "偏移 0.0 秒"
+    }
+    val offsetLine2 = when {
+        offsetMs > 0 -> "（提前显示）"
+        offsetMs < 0 -> "（延后显示）"
+        else -> ""
+    }
+    Box(
+        modifier = Modifier.fillMaxWidth()
+            .padding(bottom = tokens.itemSpacing),
+        contentAlignment = Alignment.Center,
+    ) {
+    Column(
+        modifier = Modifier.width(148.dp)
+            .clip(RoundedCornerShape(16.dp))
+            // 实底不透明：部分主题 card 半透明，
+            // 面板走 dialogSurface
+            .background(tokens.dialogSurface)
+            .border(
+                1.dp, tokens.outline.copy(alpha = 0.5f),
+                RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
-            "歌词比声音快，点延后；比声音慢，点提前。" +
-                "调好自动保存，下次播这支 MV 自动生效。",
-            fontSize = tokens.captionSize,
-            color = tokens.onSurfaceMuted,
+            "歌词校准", fontSize = tokens.bodySize,
+            fontWeight = FontWeight.SemiBold,
+            color = tokens.onBackground,
+            maxLines = 1, softWrap = false,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement =
-                Arrangement.spacedBy(tokens.chipSpacing),
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            listOf(
-                -5_000L to "延后5秒",
-                -1_000L to "延后1秒",
-                1_000L to "提前1秒",
-                5_000L to "提前5秒",
-            ).forEach { (deltaMs, label) ->
-                OutlinedButton(
-                    onClick = { onAdjust(deltaMs) },
-                    modifier = Modifier.weight(1f)
-                        .height(48.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                ) {
+            listOf(offsetLine1, offsetLine2)
+                .filter { it.isNotEmpty() }
+                .forEach { line ->
                     Text(
-                        label,
-                        fontSize = tokens.bodySize,
-                        color = tokens.onSurface,
-                        maxLines = 1,
+                        line,
+                        fontSize = tokens.captionSize,
+                        maxLines = 1, softWrap = false,
+                        color = tokens.onSurfaceMuted,
                     )
                 }
-            }
         }
+        Text(
+            "歌词比声音快点延后，比声音慢点提前",
+            fontSize = tokens.captionSize,
+            color = tokens.onSurfaceMuted,
+            maxLines = 2,
+        )
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement =
-                Arrangement.spacedBy(tokens.chipSpacing),
+            modifier = Modifier.width(104.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(
-                onClick = onReset,
-                modifier = Modifier.weight(1f).height(48.dp),
+            Column(
+                modifier = Modifier.width(52.dp),
+                verticalArrangement =
+                    Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    "重置",
-                    fontSize = tokens.bodySize,
-                    color = tokens.onSurface,
-                    maxLines = 1,
-                )
+                listOf(500L to "0.5s", 1_000L to "1s",
+                    5_000L to "5s").forEach { (ms, label) ->
+                    val selected = stepMs == ms
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                if (selected) tokens.primary
+                                else tokens.card)
+                            .border(
+                                1.dp,
+                                if (selected) tokens.primary
+                                else tokens.outline,
+                                RoundedCornerShape(20.dp))
+                            .clickable { stepMs = ms },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label, maxLines = 1,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected)
+                                tokens.background
+                            else tokens.onSurface,
+                        )
+                    }
+                }
             }
-            OutlinedButton(
-                onClick = onClose,
-                modifier = Modifier.weight(1f).height(48.dp),
+            Column(
+                horizontalAlignment =
+                    Alignment.CenterHorizontally,
+                verticalArrangement =
+                    Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    "收起",
-                    fontSize = tokens.bodySize,
-                    color = tokens.onSurface,
-                    maxLines = 1,
+                ControlIconTipButton(
+                    iconRes = R.drawable.ic_lyric_up,
+                    description = "歌词后退",
+                    tipText = "歌词后退（延后显示）",
+                    onClick = { onAdjust(-stepMs) },
+                    tint = tokens.onSurface,
+                    buttonSize = 44.dp, iconSize = 26.dp,
+                )
+                ControlIconTipButton(
+                    iconRes = R.drawable.ic_lyric_reset,
+                    description = "重置为 0",
+                    onClick = onReset,
+                    tint = tokens.onSurfaceMuted,
+                    buttonSize = 44.dp, iconSize = 26.dp,
+                )
+                ControlIconTipButton(
+                    iconRes = R.drawable.ic_lyric_down,
+                    description = "歌词前进",
+                    tipText = "歌词前进（提前显示）",
+                    onClick = { onAdjust(stepMs) },
+                    tint = tokens.onSurface,
+                    buttonSize = 44.dp, iconSize = 26.dp,
                 )
             }
         }
+        // fix267 保存口径小字：MV 按这支保存、点按即存
+        Text(
+            "按这支 MV 保存 · 点按即保存",
+            fontSize = tokens.captionSize,
+            color = tokens.onSurfaceMuted,
+            maxLines = 1,
+        )
+        ControlIconTipButton(
+            iconRes = R.drawable.ic_close,
+            description = "关闭歌词校准面板",
+            onClick = onClose,
+            tint = tokens.onSurfaceMuted,
+        )
+    }
     }
 }
 
