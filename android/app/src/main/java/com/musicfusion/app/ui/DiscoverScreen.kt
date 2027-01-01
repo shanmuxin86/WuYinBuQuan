@@ -2658,6 +2658,8 @@ fun DiscoverScreen(
     /** fix266 榜单卡印戳位置（设置›发现页›榜单）。 */
     chartStampPosition: com.musicfusion.app.settings.ChartStampPosition =
         com.musicfusion.app.settings.ChartStampPosition.CENTERED_WITH_COVER,
+    /** fix267 专题上传封面本地路径。 */
+    topicUploadedCoverPath: String = "",
     /** 页眉 NAS 三态点按：跳设置账号登录配置位置并高亮。 */
     onNasStatusClick: () -> Unit = {},
     /** 行内 MV 快捷：播放该曲并进 MV（无 MV 音源时按钮置灰不触发）。 */
