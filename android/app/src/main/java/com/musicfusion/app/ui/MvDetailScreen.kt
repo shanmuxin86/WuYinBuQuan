@@ -191,6 +191,9 @@ fun MvDetailScreen(
             .LyricCalibrationIconStyle =
         com.musicfusion.app.settings
             .LyricCalibrationIconStyle.B,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     /** fix268 校准图标选项在 MV 详情独立设置。 */
     onLyricCalibrationIconChange:
         (com.musicfusion.app.settings
@@ -887,6 +890,9 @@ private fun MvDetailActionRow(
             .LyricCalibrationIconStyle =
         com.musicfusion.app.settings
             .LyricCalibrationIconStyle.B,
+    onLyricCalibrationIconChange:
+        (com.musicfusion.app.settings
+            .LyricCalibrationIconStyle) -> Unit = {},
     // fix253 睡眠/倍速移总设置行
     sleepTimerRemainingMinutes: Int? = null,
     sleepTimerSetMinutes: Int? = null,
