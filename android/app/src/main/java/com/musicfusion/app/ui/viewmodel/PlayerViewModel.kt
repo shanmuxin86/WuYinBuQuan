@@ -1264,7 +1264,8 @@ class PlayerViewModel(
             var relatedFailed = relatedRaw == null
             // fix284 虚拟演奏类过滤（预留演奏页 v0.8 素材）
             var related = MvVirtualPerformanceFilter
-                .filterMvCandidates(relatedRaw.orEmpty())
+                .filterRelatedMvCandidates(
+                    relatedRaw.orEmpty(), artist)
                 .filter { it.platformMvId != candidate.platformMvId }
                 .take(12).map { mvCandidateUiOf(plugin, it) }
             // fix192 同歌名相关推荐兜底：插件无 getRelatedMv
@@ -1303,7 +1304,8 @@ class PlayerViewModel(
                     related = outcomes
                         .flatMap { (p, list) ->
                             MvVirtualPerformanceFilter
-                                .filterMvCandidates(list.orEmpty())
+                                .filterRelatedMvCandidates(
+                                    list.orEmpty(), artist)
                                 .filter {
                                 it.platformMvId !=
                                     candidate.platformMvId &&

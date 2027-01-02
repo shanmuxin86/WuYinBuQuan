@@ -61,4 +61,36 @@ class MvVirtualPerformanceFilterTest {
             it.platformMvId
         })
     }
+
+    /** fix285 真机条目特征：标题只有歌名、无歌手、卷帘封面。 */
+    @Test
+    fun relatedDropsNoKeywordPianoRollEntry() {
+        val list = listOf(
+            MvCandidate("roll", "雨爱"),
+            MvCandidate("uploader", "雨爱",
+                artists = listOf("某上传者")),
+            MvCandidate("official", "雨爱 - 杨丞琳",
+                artists = listOf("杨丞琳")),
+            MvCandidate("live", "雨爱 Live 现场版"),
+            MvCandidate("titled", "杨丞琳 雨爱 MV"),
+        )
+        val kept = MvVirtualPerformanceFilter
+            .filterRelatedMvCandidates(list, "杨丞琳")
+        assertEquals(
+            listOf("official", "live", "titled"),
+            kept.map { it.platformMvId })
+    }
+
+    @Test
+    fun relatedBlankArtistFallsBackToKeywordFilter() {
+        val list = listOf(
+            MvCandidate("1", "雨爱"),
+            MvCandidate("2", "雨爱 虚拟演奏"),
+        )
+        val kept = MvVirtualPerformanceFilter
+            .filterRelatedMvCandidates(list, "")
+        assertEquals(listOf("1"), kept.map {
+            it.platformMvId
+        })
+    }
 }

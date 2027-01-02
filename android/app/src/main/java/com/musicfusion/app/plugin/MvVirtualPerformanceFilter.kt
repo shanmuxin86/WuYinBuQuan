@@ -56,4 +56,30 @@ object MvVirtualPerformanceFilter {
     ): List<MvCandidate> = list.filterNot {
         isVirtualPerformance(it.title, it.description)
     }
+
+    /**
+     * fix285 同歌名相关推荐强过滤。真机证据：《雨爱》首条
+     * 卷帘条目标题/简介无任何关键词，歌手字段为空或上传者，
+     * 关键词口径必然漏。无可判别信号时只保留同歌手条目
+     * （歌手字段含当前歌手或标题含当前歌手）与官方/Live
+     * 标记条目；无歌手、异歌手、无标记的同名条目一律不入
+     * 相关推荐（官方 MV 必带歌手或官方标记，不误杀）。
+     * 当前歌手为空时退回关键词过滤，不整段清空。
+     */
+    fun filterRelatedMvCandidates(
+        list: List<MvCandidate>,
+        artist: String,
+    ): List<MvCandidate> {
+        val base = filterMvCandidates(list)
+        val who = artist.trim()
+        if (who.isBlank()) return base
+        return base.filter { c ->
+            val text = (c.title + " " +
+                c.description.orEmpty()).lowercase()
+            c.artists.any {
+                it.contains(who) || who.contains(it.trim())
+            } || c.title.contains(who) ||
+                officialMarks.any { text.contains(it) }
+        }
+    }
 }
