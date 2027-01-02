@@ -133,15 +133,41 @@ fun PlayerAppearanceEditor(
         )
     }
     val sectionDisplay: @Composable () -> Unit = {
-                // fix261 显示开关（歌词全屏设置首项）
+                // fix261 显示开关（歌词全屏设置首项）；fix291
+                // 详情/歌词全屏都加换源按钮开关（各自独立份，
+                // 默认开，关只隐藏图标自动换源不受影响）
                 CustomizeCategoryHeader(
                     tokens, "显示开关",
-                    (if (appearance.showLyricSleepButton)
-                        "睡眠开" else "睡眠关") + " · " +
-                        (if (appearance.showLyricPaceButton)
-                            "校准开" else "校准关"),
+                    (if (controlSettings.showSwitchSourceButton)
+                        "换源开" else "换源关") +
+                        if (lyricMode) " · " +
+                            (if (appearance.showLyricSleepButton)
+                                "睡眠开" else "睡眠关") + " · " +
+                            (if (appearance.showLyricPaceButton)
+                                "校准开" else "校准关")
+                        else "",
                 )
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "显示换源按钮",
+                        fontSize = tokens.bodySize,
+                        color = tokens.onSurface,
+                    )
+                    Switch(
+                        checked =
+                            controlSettings.showSwitchSourceButton,
+                        onCheckedChange = { show ->
+                            onPlayerControlSettingsChange(
+                                controlSettings.copy(
+                                    showSwitchSourceButton = show))
+                        },
+                    )
+                }
+                if (lyricMode) Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -157,7 +183,7 @@ fun PlayerAppearanceEditor(
                             onShowLyricSleepButtonChange,
                     )
                 }
-                Row(
+                if (lyricMode) Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -798,6 +824,7 @@ fun PlayerAppearanceEditor(
                     sectionTiming()
                     sectionBackground()
                 } else {
+                    sectionDisplay()
                     sectionIconFx()
                     sectionCalibrationIcon()
                     sectionBackground()
@@ -843,6 +870,7 @@ fun PlayerAppearanceEditor(
                                 timeLabelPosition =
                                     TimeLabelPosition
                                         .BELOW_PROGRESS,
+                                showSwitchSourceButton = true,
                             ),
                         )
                     },

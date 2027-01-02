@@ -909,7 +909,9 @@ private fun ClassicPlayer(
         Spacer(Modifier.height(
             maxOf(tokens.itemSpacing - 8.dp, 0.dp)))
         PlayerTitleBlock(state, tokens, muted = tokens.onSurfaceMuted,
-            onSwitchSource = onSwitchSource)
+            onSwitchSource = onSwitchSource,
+            showSwitchSourceButton =
+                playerControlSettings.showSwitchSourceButton)
         // fix249 小修 标题-封面间距缩小，封面歌词整体上移
         Spacer(Modifier.height(4.dp))
         // fix73 封面原位不动，只换呈现效果；可视化已移控制条上方
@@ -1138,6 +1140,8 @@ private fun StagePlayer(
                 // 亮封面渐变上令牌 muted 对比度约 1.8:1，用取色派生色
                 muted = gradient?.muted ?: tokens.onSurfaceMuted,
                 onSwitchSource = onSwitchSource,
+                showSwitchSourceButton =
+                    playerControlSettings.showSwitchSourceButton,
             )
             // fix249 小修 同经典标题-封面间距缩小
             Spacer(Modifier.height(4.dp))
@@ -1239,6 +1243,9 @@ private fun PlayerTitleBlock(
         tokens.playerTitleSize,
     artistSize: androidx.compose.ui.unit.TextUnit = tokens.bodySize,
     onSwitchSource: () -> Unit = {},
+    /** fix291 手动换源图标开关（详情/歌词全屏独立设置，
+     * 默认开；关只隐藏图标，自动换源不受影响）。 */
+    showSwitchSourceButton: Boolean = true,
     // fix167 歌词全屏把返回/歌词调整移到歌名行左右两端，
     // 与歌名垂直居中，不再挤占歌手/来源音质行的宽度；
     // 经典/舞台不传槽位，标题布局与原来完全一致
@@ -1349,8 +1356,10 @@ private fun PlayerTitleBlock(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // fix150 换源图标移到歌名下音源名前
-            IconButton(onClick = onSwitchSource,
+            // fix150 换源图标移到歌名下音源名前；fix291
+            // 可在独立设置关闭隐藏（自动换源不受影响）
+            if (showSwitchSourceButton) IconButton(
+                onClick = onSwitchSource,
                 modifier = Modifier.size(32.dp)) {
                 Icon(painterResource(R.drawable.ic_player_switch_source),
                     contentDescription = "换源", tint = muted,
@@ -1378,7 +1387,8 @@ private fun PlayerTitleBlock(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onSwitchSource,
+        if (showSwitchSourceButton) IconButton(
+            onClick = onSwitchSource,
             modifier = Modifier.size(32.dp)) {
             Icon(painterResource(R.drawable.ic_player_switch_source),
                 contentDescription = "换源", tint = muted,
@@ -1565,6 +1575,8 @@ private fun FullscreenLyricPlayer(
             titleSize = tokens.playerTitleSize, // fix142 歌名字体放大
             artistSize = tokens.bodySize,
             onSwitchSource = onSwitchSource,
+            showSwitchSourceButton =
+                playerControlSettings.showSwitchSourceButton,
             titleLeading = {
                 IconButton(onClick = onBack,
                     modifier = Modifier.size(48.dp)) {

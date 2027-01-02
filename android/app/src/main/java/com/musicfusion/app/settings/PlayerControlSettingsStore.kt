@@ -76,6 +76,9 @@ data class PlayerControlSettings(
         Seek10DisplayStyle.TEXT_10S,
     val timeLabelPosition: TimeLabelPosition =
         TimeLabelPosition.BELOW_ALIGNED_SEEK10,
+    /** fix291 显示手动换源按钮图标（详情/歌词全屏各一份
+     * 独立设置，默认开；关只隐藏图标，自动换源不受影响）。 */
+    val showSwitchSourceButton: Boolean = true,
 )
 
 
@@ -96,6 +99,7 @@ fun mergePlayerControlDelta(
         progressRowMode = pick(pending.progressRowMode, base.progressRowMode, loaded.progressRowMode),
         seek10DisplayStyle = pick(pending.seek10DisplayStyle, base.seek10DisplayStyle, loaded.seek10DisplayStyle),
         timeLabelPosition = pick(pending.timeLabelPosition, base.timeLabelPosition, loaded.timeLabelPosition),
+        showSwitchSourceButton = pick(pending.showSwitchSourceButton, base.showSwitchSourceButton, loaded.showSwitchSourceButton),
     )
 }
 
@@ -189,6 +193,8 @@ class PlayerControlSettingsStore(
                         it.name == stored("time_label_position")
                     } ?: TimeLabelPosition.BELOW_ALIGNED_SEEK10
                 else TimeLabelPosition.BELOW_ALIGNED_SEEK10,
+            showSwitchSourceButton =
+                stored("show_switch_source_button") != "false",
         )
         if (stored("time_label_position_fix262") != "true") {
             runCatching {
@@ -224,6 +230,8 @@ class PlayerControlSettingsStore(
                     settings.timeLabelPosition.name)
                 persistLocked(key("time_label_position_fix262"),
                     "true")
+                persistLocked(key("show_switch_source_button"),
+                    settings.showSwitchSourceButton.toString())
             }
         }
     }
