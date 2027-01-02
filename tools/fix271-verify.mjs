@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.94"') && b.includes('?: 594000'), 'version 0.5.94');
-ok(s.includes('"0.5.94"') && s.includes('"fix274"'), 'server fix271');
+ok(b.includes('?: "0.5.95"') && b.includes('?: 595000'), 'version 0.5.95');
+ok(s.includes('"0.5.95"') && s.includes('"fix275"'), 'server fix271');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -97,14 +97,15 @@ ok(kar.indexOf('alwaysShow = true') <
   kar.indexOf('// 歌名 + 分数占位'),
   'accompaniment section under chain card');
 
-// 6 听歌校准面板缩窄，MV校准不动
+// 6 听歌校准面板缩窄；fix275 MV同步缩窄+步进输入
 ok(player.includes('Modifier.width(132.dp)') &&
   player.includes('Modifier.width(80.dp)') &&
   !player.includes('"按这首歌保存"'),
   'lyric panel narrowed, hint removed');
 const mvDetail = ui('MvDetailScreen.kt');
-ok(mvDetail.includes('Modifier.width(148.dp)'),
-  'mv calibration panel untouched 148');
+ok(mvDetail.includes('Modifier.width(132.dp)') &&
+  mvDetail.includes('LyricCalibrationStepInput('),
+  'mv calibration panel narrowed 132 + step input fix275');
 
 // 冻结面抽查：fix270合成接线、邀请、继续听、全屏去白条
 ok(mv.includes('state.recommendedNotes') &&

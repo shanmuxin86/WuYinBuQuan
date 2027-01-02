@@ -1127,9 +1127,13 @@ private fun MvDetailActionRow(
 /**
  * fix239 MV 歌词校准面板；fix267 与听歌歌词校准
  * 同布局同命名（左竖排 0.5s/1s/5s 窄胶囊、右竖排
- * 上箭头/重置/下箭头、偏移两行、去「与歌声同步」
- * 缩窄 148dp）；保存口径各自保留——MV 点按即保存
- * 按这支 MV，面板小字标明。范围 ±60 秒不变。
+ * 上箭头/重置/下箭头、偏移两行、去「与歌声同步」）；
+ * fix275 补步进秒数输入框（照听歌同款，自定义
+ * 0.1–60 秒，上/下按该步进调整，三档与自定义互斥
+ * 选中），面板宽与听歌缩窄后一致 132dp 不撑宽，
+ * 去保存提示文字；听歌/歌词全屏面板冻结不动。
+ * 保存口径不变——MV 点按即保存按这支 MV。
+ * 范围 ±60 秒不变。
  */
 @Composable
 private fun MvLyricCalibrationPanel(
@@ -1143,6 +1147,12 @@ private fun MvLyricCalibrationPanel(
         .rememberSaveable {
             androidx.compose.runtime.mutableLongStateOf(
                 1_000L)
+        }
+    // fix275 步进输入文本独立保存中间态，点三档同步回写
+    var stepText by androidx.compose.runtime.saveable
+        .rememberSaveable {
+            androidx.compose.runtime.mutableStateOf(
+                lyricStepTextOf(stepMs))
         }
     val offsetSec = offsetMs / 1000.0
     val offsetLine1 = when {
@@ -1163,7 +1173,7 @@ private fun MvLyricCalibrationPanel(
         contentAlignment = Alignment.Center,
     ) {
     Column(
-        modifier = Modifier.width(148.dp)
+        modifier = Modifier.width(132.dp)
             .clip(RoundedCornerShape(16.dp))
             // 实底不透明：部分主题 card 半透明，
             // 面板走 dialogSurface
@@ -1171,7 +1181,7 @@ private fun MvLyricCalibrationPanel(
             .border(
                 1.dp, tokens.outline.copy(alpha = 0.5f),
                 RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1202,12 +1212,12 @@ private fun MvLyricCalibrationPanel(
             maxLines = 2,
         )
         Row(
-            modifier = Modifier.width(104.dp),
+            modifier = Modifier.width(100.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
-                modifier = Modifier.width(52.dp),
+                modifier = Modifier.width(48.dp),
                 verticalArrangement =
                     Arrangement.spacedBy(8.dp),
             ) {
@@ -1226,7 +1236,10 @@ private fun MvLyricCalibrationPanel(
                                 if (selected) tokens.primary
                                 else tokens.outline,
                                 RoundedCornerShape(20.dp))
-                            .clickable { stepMs = ms },
+                            .clickable {
+                                stepMs = ms
+                                stepText = lyricStepTextOf(ms)
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -1271,15 +1284,19 @@ private fun MvLyricCalibrationPanel(
                 )
             }
         }
+        // fix275 步进秒数输入（共用组件，80dp）：
+        // 自定义后上/下按该步进调整
+        LyricCalibrationStepInput(
+            stepText = stepText,
+            maxStepSec = 60.0,
+            onStepTextChange = { stepText = it },
+            onStepMsChange = { stepMs = it },
+        )
         // fix269 校准图标四选项不在校准面板，移总设置
         // 独立设置界面（MV 播放控制）按顺序摆放
-        // fix267 保存口径小字：MV 按这支保存、点按即存
-        Text(
-            "按这支 MV 保存 · 点按即保存",
-            fontSize = tokens.captionSize,
-            color = tokens.onSurfaceMuted,
-            maxLines = 1,
-        )
+        // fix275 去「按这支 MV 保存 · 点按即保存」提示
+        // 文字（与听歌去「按这首歌保存」同口径，
+        // 保存口径不变，√保存×关闭保留）
         // fix269 底 √保存 ×关闭（与听歌侧同口径；
         // MV 点按即保存，√ 确认保存并关闭）
         Row(
