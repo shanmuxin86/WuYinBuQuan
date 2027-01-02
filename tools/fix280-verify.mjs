@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.1"') && b.includes('?: 601000'), 'version 0.6.1');
-ok(s.includes('"0.6.1"') && s.includes('"fix281"'), 'server fix280');
+ok(b.includes('?: "0.6.2"') && b.includes('?: 602000'), 'version 0.6.2');
+ok(s.includes('"0.6.2"') && s.includes('"fix282"'), 'server fix280');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('MilestoneProgress("v0.6", "MV", 2, 14)') &&
   mp.includes('fix280 升 v0.6.0 进入 MV 阶段') &&
@@ -65,7 +65,7 @@ ok(main.includes('onPictureInPictureModeChanged') &&
   main.includes('MvPipState.inPip'),
   'pip state callback');
 ok(mv.includes('if (MvPipState.inPip)') &&
-  mv.includes('restoreFromMvPip(pipContext)') &&
+  pip.includes('ACTION_PIP_RESTORE') &&
   mv.includes('此设备不支持画中画') &&
   mv.includes('画中画未开启，请在系统设置允许') &&
   mv.includes('R.drawable.ic_pip_enter'),

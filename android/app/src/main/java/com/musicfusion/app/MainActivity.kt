@@ -1,6 +1,11 @@
 package com.musicfusion.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -20,7 +25,28 @@ import java.io.File
  * 此处不再套裸 MaterialTheme。
  */
 class MainActivity : ComponentActivity() {
+    // fix282 画中画中间恢复图标广播：把本任务拉回
+    // 前台退出小窗口回 MV 详情（直接拉起同 Activity
+    // 真机不可靠，曾要点多次才恢复）
+    private val pipRestoreReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            startActivity(
+                Intent(context, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val pipFilter = IntentFilter(
+            com.musicfusion.app.ui.ACTION_PIP_RESTORE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(pipRestoreReceiver, pipFilter,
+                Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(pipRestoreReceiver, pipFilter)
+        }
         super.onCreate(savedInstanceState)
         // 封面磁盘缓存（fix45）：显式配置 Coil 全局 loader，
         // 二次打开封面秒出、不重复下载；忽略源站 no-cache 头
@@ -49,6 +75,11 @@ class MainActivity : ComponentActivity() {
             val container = remember { AppContainer(applicationContext) }
             AppNav(container)
         }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(pipRestoreReceiver) }
+        super.onDestroy()
     }
 
     // fix280 系统画中画进出回写状态，MV 详情据此

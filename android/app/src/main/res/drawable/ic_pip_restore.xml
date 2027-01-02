@@ -1,11 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <!-- fix280 恢复详情：小框放大箭头 -->
-    <path android:pathData="M9,4H4v5M15,4h5v5M9,20H4v-5M15,20h5v-5"
+    <!-- fix282 恢复详情：方框+向上箭头，与系统全屏
+         四角图标不同形，小窗口中间唯一恢复图标 -->
+    <path android:pathData="M5,13v6h14v-6M12,3v10M7.5,7.5L12,3l4.5,4.5"
         android:fillColor="#00000000" android:strokeColor="#FF000000"
-        android:strokeWidth="2" android:strokeLineCap="round"
+        android:strokeWidth="2.2" android:strokeLineCap="round"
         android:strokeLineJoin="round"/>
-    <path android:pathData="M8,10h8v5h-8z"
-        android:fillColor="#FF000000"/>
 </vector>

@@ -218,25 +218,15 @@ fun MvDetailScreen(
 ) {
     val tokens = LocalMusicFusionTokens.current
     var authorPageOpen by remember { mutableStateOf(false) }
-    // fix280 画中画精简小窗口：只留视频区，中间
-    // 恢复详情图标（系统浮层 RemoteAction 同功能，
-    // 小窗口触摸由系统接管、点按浮层中间图标恢复）
+    // fix282 画中画精简小窗口：只留视频区，不再自绘
+    // 恢复钮（与系统浮层叠加、真机分不清点哪个）；
+    // 点小窗口出系统浮层，中间唯一恢复图标回详情页
     if (MvPipState.inPip) {
-        val pipContext = LocalContext.current
         Box(
             modifier = Modifier.fillMaxSize()
                 .background(Color.Black),
-            contentAlignment = Alignment.Center,
         ) {
             MvVideoSurface(mvPlayer, Modifier.fillMaxSize())
-            ControlIconTipButton(
-                iconRes = R.drawable.ic_pip_restore,
-                description = "恢复详情",
-                onClick = { restoreFromMvPip(pipContext) },
-                tint = Color.White,
-                buttonSize = 48.dp, iconSize = 28.dp,
-                backgroundColor = Color.Black.copy(alpha = 0.45f),
-            )
         }
         return
     }
