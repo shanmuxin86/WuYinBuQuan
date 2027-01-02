@@ -109,6 +109,8 @@ data class MvDetailUiState(
     val sectionsApplicable: Boolean = false,
     /** fix246 相关/更多加载中（骨架占位预留高度不跳版）。 */
     val loadingSections: Boolean = false,
+    /** fix286 作者更多跨插件合成后台补齐中（不阻塞详情/播放）。 */
+    val moreLoading: Boolean = false,
     /** 画质切换取链中。 */
     val switchingQuality: Boolean = false,
     val message: String? = null,
@@ -502,7 +504,7 @@ fun MvDetailScreen(
                             }
                         }
                     }
-                    detail.loadingSections ->
+                    detail.loadingSections || detail.moreLoading ->
                         MvMoreSkeleton()
                     else -> Text(
                         detail.moreError

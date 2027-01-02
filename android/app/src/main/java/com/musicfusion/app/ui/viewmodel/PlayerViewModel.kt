@@ -1317,16 +1317,94 @@ class PlayerViewModel(
             }
             val moreRaw = moreDeferred.await()
             val relatedKeys = related.map { it.key }.toSet()
-            val more = MvVirtualPerformanceFilter
+            var more = MvVirtualPerformanceFilter
                 .filterMvCandidates(moreRaw.orEmpty())
                 .filter { it.platformMvId != candidate.platformMvId }
                 .map { mvCandidateUiOf(plugin, it) }
                 .filter { it.key !in relatedKeys }
                 .distinctBy { it.key }.take(12)
+            // fix286 作者的更多 MV 跨插件合成：当前源查不了
+            // （如 agg 空）时其他 MV 插件按作者搜，合并去重
+            // 带来源印戳，逐插件上屏；当前源有结果不退化
+            var moreSynthFailed = false
+            if (more.isEmpty() && artist.isNotBlank()) {
+                // fix286 保险方案：详情先出不阻塞播放，相关段
+                // 先上屏，作者段后台逐插件补（单插件超时），
+                // 慢源/失败不拖整页，全失败才明示暂未取到
+                if (detailSectionsKey == key) {
+                    _mvDetail.update {
+                        it.copy(
+                            related = related,
+                            loadingSections = false,
+                            moreLoading = true,
+                            moreError = null,
+                        )
+                    }
+                }
+                val seen = mutableSetOf<String>()
+                val collected = mutableListOf<MvCandidateUi>()
+                val others = pluginManager.mvPlugins()
+                    .filter { it.manifest.id != plugin.manifest.id }
+                var anyOk = false
+                others.map { p ->
+                    async {
+                        val list = withTimeoutOrNull(
+                            MV_SEARCH_TIMEOUT_MS) {
+                            runCatching {
+                                p.mvSearch(
+                                    PluginTrack(
+                                        platformSongId = "",
+                                        title = title,
+                                        artists = candidate.artists,
+                                    ),
+                                    "$artist MV",
+                                    com.musicfusion.app.plugin
+                                        .EvalPriority.MV_SECTIONS,
+                                )
+                            }.getOrNull()
+                        }
+                        if (list != null) {
+                            anyOk = true
+                            val accepted = com.musicfusion.app
+                                .plugin.AuthorMvSynthesis.accept(
+                                    list, artist, title)
+                            synchronized(collected) {
+                                accepted.forEach { c ->
+                                    val dk = com.musicfusion.app
+                                        .plugin.AuthorMvSynthesis
+                                        .dedupKey(c, artist)
+                                    if (seen.add(dk) &&
+                                        collected.size < 12) {
+                                        collected.add(
+                                            mvCandidateUiOf(p, c))
+                                    }
+                                }
+                            }
+                            // 逐插件上屏，不等全部插件返回
+                            if (detailSectionsKey == key &&
+                                collected.isNotEmpty()) {
+                                val snapshot = synchronized(
+                                    collected) { collected.toList() }
+                                _mvDetail.update {
+                                    it.copy(
+                                        moreByArtist = snapshot,
+                                        moreError = null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }.forEach { it.await() }
+                more = synchronized(collected) {
+                    collected.toList()
+                }.filter { it.key !in relatedKeys }
+                moreSynthFailed = others.isNotEmpty() && !anyOk
+            }
             val result = MvSectionsResult(
                 moreByArtist = more,
                 related = related,
-                moreError = if (moreRaw == null)
+                moreError = if (more.isEmpty() &&
+                    (moreRaw == null || moreSynthFailed))
                     "作者的更多 MV 加载失败（插件超时或出错），" +
                         "可退出重进 MV 再试" else null,
                 relatedError = if (related.isEmpty() &&
@@ -1349,6 +1427,7 @@ class PlayerViewModel(
                         moreError = result.moreError,
                         relatedError = result.relatedError,
                         loadingSections = false,
+                        moreLoading = false,
                     )
                 }
             }

@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.5"') && b.includes('?: 605000'), 'version 0.6.5');
-ok(s.includes('"0.6.5"') && s.includes('"fix285"'), 'server fix285');
+ok(b.includes('?: "0.6.6"') && b.includes('?: 606000'), 'version 0.6.6');
+ok(s.includes('"0.6.6"') && s.includes('"fix286"'), 'server fix286');
 const f = r('android/app/src/main/java/com/musicfusion/app/plugin/MvVirtualPerformanceFilter.kt');
 ok(f.includes('虚拟演奏') && f.includes('piano roll') &&
   f.includes('synthesia') && f.includes('扒谱演示'),
@@ -22,4 +22,4 @@ ok(synth.includes('filterMvCandidates'), 'synthesis filtered');
 const test = r('android/app/src/test/java/com/musicfusion/app/plugin/MvVirtualPerformanceFilterTest.kt');
 ok(test.includes('officialAndLiveNotKilled') &&
   test.includes('雨爱'), 'unit tests');
-console.log(`fix285-verify ${n} checks ok`);
+console.log(`fix286-verify ${n} checks ok`);
