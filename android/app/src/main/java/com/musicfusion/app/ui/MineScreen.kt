@@ -469,6 +469,8 @@ fun MineScreen(
     highlightVisualizerNonce: Int = 0,
     /** 打开独立可视化窗口（fix47 入口移至播放可视化设置卡）。 */
     onOpenVisualizer: () -> Unit = {},
+    /** fix292 歌词翻译开关（全局一份，只在设置界面）。 */
+    onShowLyricTranslationChange: (Boolean) -> Unit = {},
     /** fix116 向导来源步指路：nonce 变化时进插件与音源子页。 */
     highlightPluginsNonce: Int = 0,
     /** fix194 下载弹窗直达：nonce 变化时进下载存储展开
@@ -587,6 +589,12 @@ fun MineScreen(
                 state.playerControlSettings.seek10DisplayStyle,
             timeLabelPosition =
                 state.playerControlSettings.timeLabelPosition,
+            backgroundStyle = state.appearance.backgroundStyle,
+            coverRotationEnabled =
+                state.appearance.coverRotationEnabled,
+            lyricAlign = state.appearance.lyricAlign,
+            lyricPreviewPosition =
+                state.appearance.lyricPreviewPosition,
         )
     fun pickThemeBundle(
         bundle: com.musicfusion.app.settings.ThemeBundleSnapshot,
@@ -796,6 +804,9 @@ fun MineScreen(
         SettingsEntry("在线播放默认音质", "设置 › 播放",
             "音质 播放音质 默认音质 在线播放",
             SettingsPage.PLAYBACK, sectionBase + 2),
+        SettingsEntry("显示歌词翻译", "设置 › 播放 › 播放设置",
+            "歌词翻译 翻译 译文 显示歌词翻译",
+            SettingsPage.PLAYBACK, sectionBase + 3),
         SettingsEntry("播放设置", "设置 › 播放",
             "省流 码率 睡眠定时 转码",
             SettingsPage.PLAYBACK, sectionBase + 3),
@@ -4521,6 +4532,33 @@ fun MineScreen(
                         color = tokens.onSurfaceMuted,
                     )
                     SleepTimerChips(state.sleepTimer, onSleepTimer)
+                    // fix292 歌词翻译开关只放设置界面，
+                    // 详情/歌词全屏不加按钮图标不乱布局
+                    Row(
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment
+                                .CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "显示歌词翻译",
+                                fontSize = tokens.bodySize,
+                                color = tokens.onSurface,
+                            )
+                            Text(
+                                "有译文的歌词在原文下方显示；" +
+                                    "关闭后只显原文",
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                        Switch(
+                            checked = state.appearance
+                                .showLyricTranslation,
+                            onCheckedChange =
+                                onShowLyricTranslationChange,
+                        )
+                    }
                     // fix268 打开可视化窗口安置于此
                     // （原播放页外观卡已删，外观编辑
                     // 在听歌/MV详情面板里改）

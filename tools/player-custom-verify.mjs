@@ -47,7 +47,7 @@ check("收起改返回图标", existsSync(join(root,
     .includes("colorControlNormal"));
 check("点歌词进全屏歌词页", player.includes("FullscreenLyricPlayer") &&
   player.includes("lyricFullscreen") &&
-  player.includes("clickable { onOpenLyrics() }") &&
+  player.includes(") { onOpenLyrics() }") &&
   player.includes("expanded = true") &&
   player.includes("showActions = false"));
 if (failures) { console.log(`player-custom-verify: ${failures} FAIL`); process.exit(1); }

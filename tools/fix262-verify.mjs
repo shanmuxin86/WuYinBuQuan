@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.11"') && b.includes('?: 611000'), 'version 0.5.89');
-ok(s.includes('"0.6.11"') && s.includes('"fix291"'), 'server fix262');
+ok(b.includes('?: "0.6.12"') && b.includes('?: 612000'), 'version 0.5.89');
+ok(s.includes('"0.6.12"') && s.includes('"fix292"'), 'server fix262');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -120,8 +120,8 @@ ok(control.includes('keyPrefix') &&
 
 // 6 歌词全屏睡眠/校准贴边，面板开双隐藏，关闭/保存恢复
 ok(player.includes('图标贴左右屏幕边缘') &&
-  player.includes('.offset(x = -tokens.screenPadding)') &&
-  player.includes('.offset(x = tokens.screenPadding)'),
+  player.includes('.offset(x = -effTokens.screenPadding)') &&
+  player.includes('.offset(x = effTokens.screenPadding)'),
   'sleep/pace edge docked');
 ok(player.includes('appearance.showLyricSleepButton &&\n                !lyricPaceOpen') &&
   player.includes('appearance.showLyricPaceButton &&\n                !lyricPaceOpen'),

@@ -43,9 +43,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicfusion.app.player.VisualizerEffect
+import com.musicfusion.app.settings.BackgroundStyle
 import com.musicfusion.app.settings.CoverFx
 import com.musicfusion.app.settings.CoverStyle
+import com.musicfusion.app.settings.LyricAlign
 import com.musicfusion.app.settings.LyricEffect
+import com.musicfusion.app.settings.LyricPreviewPosition
 import com.musicfusion.app.settings.PlayerAppearanceSettings
 import com.musicfusion.app.settings.PlayerControlSettings
 import com.musicfusion.app.settings.ProgressDynamic
@@ -113,6 +116,9 @@ fun PlayerAppearanceEditor(
             .LyricCalibrationIconStyle) -> Unit = {},
     onShowLyricSleepButtonChange: (Boolean) -> Unit = {},
     onShowLyricPaceButtonChange: (Boolean) -> Unit = {},
+    /** fix292 新外观项整份回调（背景样式/旋转开关/
+     * 歌词对齐/预览位置），调用方按字段落盘。 */
+    onAppearanceChange: (PlayerAppearanceSettings) -> Unit = {},
     /** 面板形态标题（详情页传「可视化特效自定义」，设置卡传 null）。 */
     title: String? = null,
     /** 面板形态限高滚动；设置卡内随列表展开不嵌套滚动。 */
@@ -347,6 +353,39 @@ fun PlayerAppearanceEditor(
                         enabled = dynamicAvailable,
                     )
                 }
+                // fix292 背景样式：当前样式第一作默认，
+                // 流光/模糊封面/纯黑为新增；动态背景开时
+                // 优先级最高、背景样式不生效并明示
+                CustomizeCategoryHeader(
+                    tokens, "背景样式",
+                    appearance.backgroundStyle.label,
+                )
+                FlowRow(horizontalArrangement =
+                    Arrangement.spacedBy(tokens.chipSpacing)) {
+                    BackgroundStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected =
+                                appearance.backgroundStyle == style,
+                            onClick = {
+                                onAppearanceChange(
+                                    appearance.copy(
+                                        backgroundStyle = style))
+                            },
+                            label = { Text(style.label) },
+                        )
+                    }
+                }
+                Text(
+                    if (dynamicOn)
+                        "动态背景开启中，背景样式暂不生效，" +
+                            "关闭动态背景后按所选样式显示"
+                    else "当前样式为现在在用的取色渐变；" +
+                        "全屏背景封面样式时背景样式不生效；" +
+                        "流光为流动光斑，模糊封面为封面" +
+                        "铺满模糊，纯黑为纯黑底",
+                    fontSize = tokens.captionSize,
+                    color = tokens.onSurfaceMuted,
+                )
                 if (!lyricMode) {
                 // fix250 封面跟随两开关（背景分类内，与设置
                 // 主题卡同状态源）：全局管其他页面，局部只管
@@ -425,6 +464,35 @@ fun PlayerAppearanceEditor(
                         ) { CoverStylePreview(tokens, style) }
                     }
                 }
+                // fix292 封面旋转开关只放本面板封面段
+                // （歌词全屏无封面本体不显示，防死开关），
+                // 不上详情页；关后黑胶/CD/唱片机/磁带
+                // 静止保留样子
+                if (!lyricMode) Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("封面旋转动画",
+                            fontSize = tokens.bodySize,
+                            color = tokens.onSurface)
+                        Text(
+                            "黑胶/CD/唱片机/磁带播放时转动；" +
+                                "关闭后静止保留样子",
+                            fontSize = tokens.captionSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                    Switch(
+                        checked = appearance.coverRotationEnabled,
+                        onCheckedChange = { on ->
+                            onAppearanceChange(
+                                appearance.copy(
+                                    coverRotationEnabled = on))
+                        },
+                    )
+                }
                 CustomizeCategoryHeader(
                     tokens, "封面特效", appearance.coverFx.label,
                 )
@@ -451,6 +519,52 @@ fun PlayerAppearanceEditor(
                             onClick = { onLyricEffectChange(effect) },
                         ) { LyricEffectPreview(tokens, effect) }
                     }
+                }
+                // fix292 歌词对齐（默认居中）与预览位置
+                // （默认封面下方；底部=控制区上方，
+                // 隐藏=不显预览封面放大占位）
+                CustomizeCategoryHeader(
+                    tokens, "歌词对齐", appearance.lyricAlign.label,
+                )
+                FlowRow(horizontalArrangement =
+                    Arrangement.spacedBy(tokens.chipSpacing)) {
+                    LyricAlign.entries.forEach { align ->
+                        FilterChip(
+                            selected = appearance.lyricAlign == align,
+                            onClick = {
+                                onAppearanceChange(
+                                    appearance.copy(lyricAlign = align))
+                            },
+                            label = { Text(align.label) },
+                        )
+                    }
+                }
+                if (!lyricMode) {
+                CustomizeCategoryHeader(
+                    tokens, "歌词预览位置",
+                    appearance.lyricPreviewPosition.label,
+                )
+                FlowRow(horizontalArrangement =
+                    Arrangement.spacedBy(tokens.chipSpacing)) {
+                    LyricPreviewPosition.entries.forEach { pos ->
+                        FilterChip(
+                            selected =
+                                appearance.lyricPreviewPosition == pos,
+                            onClick = {
+                                onAppearanceChange(
+                                    appearance.copy(
+                                        lyricPreviewPosition = pos))
+                            },
+                            label = { Text(pos.label) },
+                        )
+                    }
+                }
+                Text(
+                    "隐藏时封面放大占位；纯歌词样式本身" +
+                        "整页显歌词，不受预览位置影响",
+                    fontSize = tokens.captionSize,
+                    color = tokens.onSurfaceMuted,
+                )
                 }
     }
     val sectionVisualizer: @Composable () -> Unit = {
@@ -852,6 +966,15 @@ fun PlayerAppearanceEditor(
                         onSettingIconFxChange(SettingIconFx.ROTATE)
                         onSettingIconSyncCoverImageChange(false)
                         onLyricFullscreenVisualizerChange(null)
+                        onAppearanceChange(
+                            appearance.copy(
+                                backgroundStyle =
+                                    BackgroundStyle.CURRENT,
+                                coverRotationEnabled = true,
+                                lyricAlign = LyricAlign.CENTER,
+                                lyricPreviewPosition =
+                                    LyricPreviewPosition.BELOW_COVER,
+                            ))
                         onCoverStyleChange(CoverStyle.SQUARE)
                         onCoverFxChange(CoverFx.NONE)
                         onLyricEffectChange(LyricEffect.SWEEP)
@@ -1197,6 +1320,23 @@ private fun CoverFxPreview(tokens: MusicFusionTokens, fx: CoverFx) {
                     drawCircle(
                         tokens.primary.copy(alpha = 0.4f + seed * 0.5f),
                         radius = 2f + seed * 3f,
+                        center = Offset(
+                            center.x + kotlin.math.cos(angle) * radius,
+                            center.y + kotlin.math.sin(angle) * radius),
+                    )
+                }
+                body()
+            }
+            CoverFx.PARTICLES_OUTWARD -> {
+                // 粒子外散预览：中心向外半径递增、渐小渐淡
+                for (i in 0 until 18) {
+                    val seed = (i * 2654435761L % 1000) / 1000f
+                    val angle = seed * 6.28318f
+                    val radius = w * (0.10f + seed * 0.38f)
+                    drawCircle(
+                        tokens.primary.copy(
+                            alpha = 0.85f - seed * 0.6f),
+                        radius = 3.5f - seed * 2f,
                         center = Offset(
                             center.x + kotlin.math.cos(angle) * radius,
                             center.y + kotlin.math.sin(angle) * radius),

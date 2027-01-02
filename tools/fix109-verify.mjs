@@ -12,7 +12,7 @@ const read = (p) => readFileSync(join(r, p), "utf8");
 let n = 0;
 const ok = (c, m) => { assert(c, m); n++; console.log("ok -", m); };
 const gradle = read("android/app/build.gradle.kts");
-ok(gradle.includes('?: "0.6.11"') && gradle.includes("?: 611000"),
+ok(gradle.includes('?: "0.6.12"') && gradle.includes("?: 612000"),
   "version 0.5.6/548000");
 const discover = read(
   "android/app/src/main/java/com/musicfusion/app/ui/DiscoverScreen.kt");
@@ -92,7 +92,8 @@ ok((player.match(/PlayerTitleBlock\(/g) || []).length === 4 &&
   "歌名歌手分行居中（fix126），来源音质下一行，三处共用");
 ok(!player.includes('"${state.artistText} · ${state.sourceLabel}"'),
   "旧歌手·来源同行拆分");
-ok(!player.includes("centered = false") &&
-   (player.match(/centered = true/g) || []).length >= 6,
+// fix292 歌词对齐可选（默认居中）：三处 LyricBlock
+// centered 由 lyricAlign 决定，不再写死
+ok((player.match(/centered = appearance\.lyricAlign ==/g) || []).length >= 3,
   "播放详情歌词行+搜索歌词胶囊居中，歌词全屏一致");
 console.log(`fix109-verify ${n}/${n} 通过`);

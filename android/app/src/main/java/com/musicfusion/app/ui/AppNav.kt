@@ -504,6 +504,16 @@ private fun AppNavContent(
             container.playerAppearanceSettingsStore
                 .setLyricFullscreenVisualizer(
                     bundle.lyricFullscreenVisualizer)
+            container.playerAppearanceSettingsStore
+                .setBackgroundStyle(bundle.backgroundStyle)
+            container.playerAppearanceSettingsStore
+                .setCoverRotationEnabled(
+                    bundle.coverRotationEnabled)
+            container.playerAppearanceSettingsStore
+                .setLyricAlign(bundle.lyricAlign)
+            container.playerAppearanceSettingsStore
+                .setLyricPreviewPosition(
+                    bundle.lyricPreviewPosition)
             container.visualizerSettingsStore
                 .setEnabled(bundle.vizEnabled)
             container.visualizerSettingsStore.setParams(
@@ -2131,6 +2141,8 @@ private fun AppNavContent(
         // 电视展开播放走环境模式（封面+大字歌词+最小控件，焦点导航）
         TvAmbientScreen(
             state = playerState,
+            showLyricTranslation =
+                appearance.showLyricTranslation,
             onTogglePlay = { container.playerViewModel.togglePlay() },
             onNext = { container.playerViewModel.next() },
             onPrevious = { container.playerViewModel.previous() },
@@ -2279,6 +2291,30 @@ private fun AppNavContent(
             onLyricFullscreenVisualizerChangeLyric = container
                 .lyricAppearanceSettingsStore
                 ::setLyricFullscreenVisualizer,
+            onAppearanceChange = { next ->
+                container.playerAppearanceSettingsStore
+                    .setBackgroundStyle(next.backgroundStyle)
+                container.playerAppearanceSettingsStore
+                    .setCoverRotationEnabled(
+                        next.coverRotationEnabled)
+                container.playerAppearanceSettingsStore
+                    .setLyricAlign(next.lyricAlign)
+                container.playerAppearanceSettingsStore
+                    .setLyricPreviewPosition(
+                        next.lyricPreviewPosition)
+            },
+            onLyricAppearanceChange = { next ->
+                container.lyricAppearanceSettingsStore
+                    .setBackgroundStyle(next.backgroundStyle)
+                container.lyricAppearanceSettingsStore
+                    .setCoverRotationEnabled(
+                        next.coverRotationEnabled)
+                container.lyricAppearanceSettingsStore
+                    .setLyricAlign(next.lyricAlign)
+                container.lyricAppearanceSettingsStore
+                    .setLyricPreviewPosition(
+                        next.lyricPreviewPosition)
+            },
             playerStyle = themeSettings.playerStyle,
             // fix250 局部开关关则播放页回令牌底、特效不用取色，
             // 全局页面不受影响；两开关状态传面板与设置同步
@@ -5197,6 +5233,17 @@ private fun AppNavContent(
                             container.lyricAppearanceSettingsStore
                                 .setLyricCoverFollow(
                                     next.lyricCoverFollow)
+                            container.lyricAppearanceSettingsStore
+                                .setBackgroundStyle(
+                                    next.backgroundStyle)
+                            container.lyricAppearanceSettingsStore
+                                .setCoverRotationEnabled(
+                                    next.coverRotationEnabled)
+                            container.lyricAppearanceSettingsStore
+                                .setLyricAlign(next.lyricAlign)
+                            container.lyricAppearanceSettingsStore
+                                .setLyricPreviewPosition(
+                                    next.lyricPreviewPosition)
                         },
                         onLyricVisualizerSettingsChange = { next ->
                             container.lyricVisualizerSettingsStore
@@ -5241,6 +5288,9 @@ private fun AppNavContent(
                         onDynamicBackgroundChange =
                             container.playerViewModel
                                 ::setDynamicBackground,
+                        onShowLyricTranslationChange = container
+                            .playerAppearanceSettingsStore
+                            ::setShowLyricTranslation,
                         onDataSaverChange =
                             container.playbackSettingsStore::setDataSaver,
                         onManualBitrateChange =

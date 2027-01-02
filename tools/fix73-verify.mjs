@@ -12,7 +12,7 @@ ok(!store.includes("ControlBarStyle"),"fix74 whole-area skin removed");
 // fix258 一键组合/绑定编辑取消，旧绑定只作迁移读取
 ok(!store.includes("APPEARANCE_COMBOS"),"combos removed fix258");
 ok(store.includes("theme.binding."),"binding migration read kept");
-ok(player.includes("CoverStyleView(state, tokens, coverSize")&&player.includes("196.dp"),"cover original position classic"); // fix82 自适应尺寸
+ok(player.includes("CoverStyleView(state, effTokens,")&&player.includes("196.dp"),"cover original position classic"); // fix82 自适应尺寸
 ok(player.includes("160.dp"),"cover original position stage"); // fix82 自适应尺寸
 ok((player.match(/PlayerVisualizerOverlay\(/g)||[]).length>=3,"viz strip detail+stage"); // fix75 全屏收起
 ok(player.indexOf("PlayerVisualizerOverlay(")<player.indexOf("PlayerControls(\n            state"),"viz above controls");

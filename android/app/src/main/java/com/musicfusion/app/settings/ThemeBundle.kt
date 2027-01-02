@@ -64,6 +64,13 @@ data class ThemeBundleSnapshot(
     /** fix260 计时数字位置随主题（旧快照默认进度条下方）。 */
     val timeLabelPosition: TimeLabelPosition =
         TimeLabelPosition.BELOW_ALIGNED_SEEK10,
+    /** fix292 背景样式随主题（旧快照回落当前样式，
+     * 八预设默认当前样式不改动）。 */
+    val backgroundStyle: BackgroundStyle = BackgroundStyle.CURRENT,
+    val coverRotationEnabled: Boolean = true,
+    val lyricAlign: LyricAlign = LyricAlign.CENTER,
+    val lyricPreviewPosition: LyricPreviewPosition =
+        LyricPreviewPosition.BELOW_COVER,
 ) {
     /** 只换颜色时保留当前外观，只取本快照的颜色部分。 */
     fun colorOnlyOver(current: ThemeBundleSnapshot):
@@ -98,7 +105,11 @@ data class ThemeBundleSnapshot(
             lyricFullscreenVisualizer ==
                 other.lyricFullscreenVisualizer &&
             seek10DisplayStyle == other.seek10DisplayStyle &&
-            timeLabelPosition == other.timeLabelPosition
+            timeLabelPosition == other.timeLabelPosition &&
+            backgroundStyle == other.backgroundStyle &&
+            coverRotationEnabled == other.coverRotationEnabled &&
+            lyricAlign == other.lyricAlign &&
+            lyricPreviewPosition == other.lyricPreviewPosition
 
     /** 颜色部分是否一致（风格/模式/跟随/强调色）。 */
     fun sameColorAs(other: ThemeBundleSnapshot): Boolean =
@@ -125,6 +136,9 @@ data class ThemeBundleSnapshot(
         lyricFullscreenVisualizer?.toString() ?: "",
         seek10DisplayStyle.name,
         timeLabelPosition.name,
+        // fix292 尾部追加，向后兼容旧快照
+        backgroundStyle.name, coverRotationEnabled.toString(),
+        lyricAlign.name, lyricPreviewPosition.name,
     ).joinToString("|")
 
     companion object {
@@ -209,6 +223,19 @@ data class ThemeBundleSnapshot(
                     TimeLabelPosition.entries,
                     p.getOrNull(27) ?: "",
                     TimeLabelPosition.BELOW_ALIGNED_SEEK10),
+                backgroundStyle = enumOf(
+                    BackgroundStyle.entries,
+                    p.getOrNull(28) ?: "",
+                    BackgroundStyle.CURRENT),
+                coverRotationEnabled =
+                    p.getOrNull(29) != "false",
+                lyricAlign = enumOf(
+                    LyricAlign.entries,
+                    p.getOrNull(30) ?: "", LyricAlign.CENTER),
+                lyricPreviewPosition = enumOf(
+                    LyricPreviewPosition.entries,
+                    p.getOrNull(31) ?: "",
+                    LyricPreviewPosition.BELOW_COVER),
             )
         }
     }

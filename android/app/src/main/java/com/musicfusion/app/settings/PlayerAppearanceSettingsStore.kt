@@ -61,6 +61,9 @@ enum class CoverFx(val label: String) {
     SPECTRUM("频谱条"),
     PARTICLES("粒子"),
     WAVE("海浪翻滚"),
+    // fix292 新增第 8 项粒子外散：现有粒子原样保留，
+    // 外散为独立选项（中心向外发散渐隐），不替换不改造
+    PARTICLES_OUTWARD("粒子外散"),
     NONE("无"),
 }
 
@@ -165,6 +168,7 @@ fun resolveSettingIconFx(
         CoverFx.RIPPLE -> SettingIconFx.SWAY
         CoverFx.SPECTRUM -> SettingIconFx.PULSE
         CoverFx.PARTICLES -> SettingIconFx.GLOW
+        CoverFx.PARTICLES_OUTWARD -> SettingIconFx.GLOW
         CoverFx.WAVE -> SettingIconFx.SWAY
         CoverFx.NONE -> when (coverStyle) {
             CoverStyle.VINYL, CoverStyle.TURNTABLE,
@@ -175,6 +179,28 @@ fun resolveSettingIconFx(
             CoverStyle.LYRICS_ONLY -> SettingIconFx.GLOW
         }
     }
+}
+
+/** fix292 背景样式：当前样式排第一作默认值（现渲染
+ * 路径原样），其后流光/模糊封面/纯黑为新增选项。 */
+enum class BackgroundStyle(val label: String) {
+    CURRENT("当前样式"),
+    FLOW("流光"),
+    BLUR_COVER("模糊封面"),
+    PURE_BLACK("纯黑"),
+}
+
+/** fix292 歌词对齐（默认居中，左对齐接通入口）。 */
+enum class LyricAlign(val label: String) {
+    CENTER("居中"),
+    LEFT("左对齐"),
+}
+
+/** fix292 歌词预览位置（默认封面下方）。 */
+enum class LyricPreviewPosition(val label: String) {
+    BELOW_COVER("封面下方"),
+    BOTTOM("底部"),
+    HIDDEN("隐藏"),
 }
 
 data class PlayerAppearanceSettings(
@@ -201,6 +227,17 @@ data class PlayerAppearanceSettings(
      */
     val lyricDynamicBackground: Boolean = true,
     val lyricCoverFollow: Boolean = true,
+    /** fix292 背景样式（默认当前样式=升级零变化）。 */
+    val backgroundStyle: BackgroundStyle = BackgroundStyle.CURRENT,
+    /** fix292 封面旋转开关（默认开，只在外观编辑面板）。 */
+    val coverRotationEnabled: Boolean = true,
+    /** fix292 歌词对齐/预览位置（默认居中/封面下方）。 */
+    val lyricAlign: LyricAlign = LyricAlign.CENTER,
+    val lyricPreviewPosition: LyricPreviewPosition =
+        LyricPreviewPosition.BELOW_COVER,
+    /** fix292 歌词翻译开关（全局一份，设置界面改，
+     * 默认开保持现常显；详情/全屏不加按钮图标）。 */
+    val showLyricTranslation: Boolean = true,
     val bindings: Map<ThemeStyle, ThemeAppearanceBinding> = emptyMap(),
 ) {
     fun bindingFor(style: ThemeStyle): ThemeAppearanceBinding =
@@ -332,6 +369,21 @@ class PlayerAppearanceSettingsStore(
                 dao.get(key("dynamic_background")) != "false",
             lyricCoverFollow =
                 dao.get(key("cover_follow")) != "false",
+            backgroundStyle = BackgroundStyle.entries.firstOrNull {
+                it.name == dao.get(key("background_style"))
+            } ?: BackgroundStyle.CURRENT,
+            coverRotationEnabled =
+                dao.get(key("cover_rotation_enabled")) != "false",
+            lyricAlign = LyricAlign.entries.firstOrNull {
+                it.name == dao.get(key("lyric_align"))
+            } ?: LyricAlign.CENTER,
+            lyricPreviewPosition =
+                LyricPreviewPosition.entries.firstOrNull {
+                    it.name == dao.get(key("lyric_preview_position"))
+                } ?: LyricPreviewPosition.BELOW_COVER,
+            // 全局一份：固定 player. 键，详情/全屏同读同写
+            showLyricTranslation =
+                dao.get(KEY_SHOW_LYRIC_TRANSLATION) != "false",
             bindings = bindings,
         )
         finishLoad(loaded)
@@ -390,6 +442,31 @@ class PlayerAppearanceSettingsStore(
         persist(key("dynamic_background"), enabled.toString())
     }
 
+    fun setBackgroundStyle(style: BackgroundStyle) {
+        applyUserChange { it.copy(backgroundStyle = style) }
+        persist(key("background_style"), style.name)
+    }
+
+    fun setCoverRotationEnabled(enabled: Boolean) {
+        applyUserChange { it.copy(coverRotationEnabled = enabled) }
+        persist(key("cover_rotation_enabled"), enabled.toString())
+    }
+
+    fun setLyricAlign(align: LyricAlign) {
+        applyUserChange { it.copy(lyricAlign = align) }
+        persist(key("lyric_align"), align.name)
+    }
+
+    fun setLyricPreviewPosition(pos: LyricPreviewPosition) {
+        applyUserChange { it.copy(lyricPreviewPosition = pos) }
+        persist(key("lyric_preview_position"), pos.name)
+    }
+
+    fun setShowLyricTranslation(show: Boolean) {
+        applyUserChange { it.copy(showLyricTranslation = show) }
+        persist(KEY_SHOW_LYRIC_TRANSLATION, show.toString())
+    }
+
     fun setLyricCoverFollow(enabled: Boolean) {
         applyUserChange { it.copy(lyricCoverFollow = enabled) }
         persist(key("cover_follow"), enabled.toString())
@@ -420,6 +497,8 @@ class PlayerAppearanceSettingsStore(
             "player.lyric_show_sleep_button"
         const val KEY_SHOW_LYRIC_PACE =
             "player.lyric_show_pace_button"
+        const val KEY_SHOW_LYRIC_TRANSLATION =
+            "player.show_lyric_translation"
         fun bindingKey(style: ThemeStyle, part: String): String =
             "theme.binding.${style.name.lowercase()}.$part"
     }

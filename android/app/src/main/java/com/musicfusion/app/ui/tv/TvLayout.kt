@@ -216,6 +216,7 @@ fun TvNavRail(
 @Composable
 fun TvAmbientScreen(
     state: PlayerUiState,
+    showLyricTranslation: Boolean = true,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -300,7 +301,9 @@ fun TvAmbientScreen(
                                 fontWeight = if (active) FontWeight.Bold
                                 else FontWeight.Normal,
                             )
-                            line.translation?.let { translation ->
+                            line.translation
+                                ?.takeIf { showLyricTranslation }
+                                ?.let { translation ->
                                 Text(
                                     text = translation,
                                     color = Color.White.copy(alpha = 0.5f),

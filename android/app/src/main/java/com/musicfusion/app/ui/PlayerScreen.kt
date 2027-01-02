@@ -72,6 +72,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.compositeOver
@@ -133,7 +134,10 @@ import com.musicfusion.app.settings.ProgressDynamic
 import com.musicfusion.app.settings.ProgressRowMode
 import com.musicfusion.app.settings.Seek10DisplayStyle
 import com.musicfusion.app.settings.TimeLabelPosition
+import com.musicfusion.app.settings.BackgroundStyle
 import com.musicfusion.app.settings.CoverFx
+import com.musicfusion.app.settings.LyricAlign
+import com.musicfusion.app.settings.LyricPreviewPosition
 import com.musicfusion.app.settings.CoverStyle
 import com.musicfusion.app.settings.TurntableGeometry
 import com.musicfusion.app.settings.LyricEffect
@@ -328,6 +332,10 @@ fun PlayerScreen(
      */
     onLyricSurfaceChange: (Boolean) -> Unit = {},
     onLyricCoverFollowChange: (Boolean) -> Unit = {},
+    /** fix292 新外观项整份回调（详情/歌词全屏各一份）。 */
+    onAppearanceChange: (PlayerAppearanceSettings) -> Unit = {},
+    onLyricAppearanceChange:
+        (PlayerAppearanceSettings) -> Unit = {},
     onLyricFullscreenVisualizerChangeLyric: (Boolean?) -> Unit = {},
     appearance: PlayerAppearanceSettings = PlayerAppearanceSettings(),
     playerStyle: PlayerStyle = PlayerStyle.FOLLOW_GLOBAL,
@@ -676,6 +684,12 @@ fun PlayerScreen(
                         onCoverFollowGlobalChange,
                     onCoverFollowPlayerChange =
                         onLyricCoverFollowChange,
+                    onAppearanceChange = onLyricAppearanceChange,
+                    coverPalette =
+                        if (lyricAppearance.lyricCoverFollow)
+                            lyricCoverPalette else null,
+                    showLyricTranslation =
+                        appearance.showLyricTranslation,
                 )
                 }
             } else when (effective) {
@@ -723,6 +737,7 @@ fun PlayerScreen(
                     lyricCalibrationIcon = lyricCalibrationIcon,
                     onLyricCalibrationIconChange =
                         onLyricCalibrationIconChange,
+                    onAppearanceChange = onAppearanceChange,
                 )
                 ThemeStyle.STAGE -> StagePlayer(
                     state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
@@ -765,6 +780,7 @@ fun PlayerScreen(
                     lyricCalibrationIcon = lyricCalibrationIcon,
                     onLyricCalibrationIconChange =
                         onLyricCalibrationIconChange,
+                    onAppearanceChange = onAppearanceChange,
                 )
             }
             }
@@ -796,6 +812,109 @@ fun PlayerScreen(
                     onClose = onCloseLyricSearch,
                 )
             }
+        }
+    }
+}
+
+/** fix292 深色背景样式前景令牌：流光/模糊/纯黑底上
+ * 文字转浅色保对比（当前样式原样返回零变化）。 */
+private fun playerBgTokens(
+    tokens: MusicFusionTokens,
+    appearance: PlayerAppearanceSettings,
+    dynamicOn: Boolean,
+): MusicFusionTokens =
+    if (dynamicOn ||
+        appearance.backgroundStyle == BackgroundStyle.CURRENT
+    ) tokens else tokens.copy(
+        isDark = true,
+        background = Color.Black,
+        surface = Color(0xFF14151B),
+        card = Color(0xFF1B1D24),
+        onBackground = Color.White,
+        onSurface = Color.White,
+        onSurfaceMuted = Color(0xFFC9CDD6),
+        lyricActive = Color.White,
+        lyricInactive = Color(0xFFB9BEC9),
+        outline = Color.White.copy(alpha = 0.38f),
+    )
+
+/**
+ * fix292 共用背景层（经典/舞台/歌词全屏三处）：
+ * 当前样式不绘（原渲染路径不变）；流光=三团径向光斑
+ * 正弦轨迹缓慢漂移（颜色取封面取色压暗，跟随关传
+ * null 用主题色，暂停冻结）；模糊封面=封面铺满+模糊
+ * +暗罩（Android 12 以下回落暗罩铺满，minSdk 26）；
+ * 纯黑=纯黑底。动态背景开启时调用方不绘本层。
+ */
+@Composable
+private fun PlayerBackgroundLayer(
+    style: BackgroundStyle,
+    state: PlayerUiState,
+    tokens: MusicFusionTokens,
+    coverPalette: CoverPalette?,
+) {
+    when (style) {
+        BackgroundStyle.CURRENT -> Unit
+        BackgroundStyle.PURE_BLACK ->
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        BackgroundStyle.BLUR_COVER -> {
+            val blurMod =
+                if (android.os.Build.VERSION.SDK_INT >= 31)
+                    Modifier.blur(48.dp) else Modifier
+            CoverImage(
+                state.coverSource, state.title, 1.dp,
+                modifier = Modifier.fillMaxSize().then(blurMod),
+                corner = 0.dp, fillParent = true,
+            )
+            Box(Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.55f)))
+        }
+        BackgroundStyle.FLOW -> {
+            val gradient = coverPalette?.let { stageGradientFrom(it) }
+            val base = gradient?.end ?: Color(0xFF101116)
+            val blobA = gradient?.glow ?: tokens.primary
+            val blobB = gradient?.lyricActive ?: tokens.secondary
+            var phase by remember { mutableStateOf(0f) }
+            LaunchedEffect(state.isPlaying) {
+                if (!state.isPlaying) return@LaunchedEffect
+                var last = -1L
+                while (true) {
+                    withFrameMillis { frame ->
+                        if (last > 0) {
+                            phase = (phase +
+                                (frame - last) / 14000f) % 1f
+                        }
+                        last = frame
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize().background(base))
+            Canvas(Modifier.fillMaxSize()) {
+                val blobs = listOf(
+                    Triple(blobA, 0.30f, 0f),
+                    Triple(blobB, 0.24f, 2.1f),
+                    Triple(blobA, 0.18f, 4.2f),
+                )
+                for ((color, alpha, off) in blobs) {
+                    val cx = size.width * (0.5f + 0.34f *
+                        kotlin.math.sin(
+                            phase * 6.28318f + off))
+                    val cy = size.height * (0.42f + 0.30f *
+                        kotlin.math.cos(
+                            phase * 6.28318f * 0.8f + off * 1.7f))
+                    val r = size.minDimension * 0.55f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(
+                                color.copy(alpha = alpha),
+                                Color.Transparent),
+                            center = Offset(cx, cy), radius = r),
+                        radius = r, center = Offset(cx, cy),
+                    )
+                }
+            }
+            Box(Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.35f)))
         }
     }
 }
@@ -862,8 +981,17 @@ private fun ClassicPlayer(
     onLyricCalibrationIconChange:
         (com.musicfusion.app.settings
             .LyricCalibrationIconStyle) -> Unit = {},
+    onAppearanceChange: (PlayerAppearanceSettings) -> Unit = {},
 ) {
     var customizeOpen by rememberSaveable { mutableStateOf(false) }
+    // fix292 背景样式深色底前景转浅（动态背景优先不生效）
+    val effTokens = playerBgTokens(
+        tokens, appearance, dynamicBackgroundEnabled)
+    // fix292 纯歌词样式整页显歌词，预览位置不生效
+    val previewPos =
+        if (appearance.coverStyle == CoverStyle.LYRICS_ONLY)
+            LyricPreviewPosition.BELOW_COVER
+        else appearance.lyricPreviewPosition
     // fix82 自适应屏高：封面/歌词窗/可视化按可用高度压缩，
     // 控制区永远完整落在屏内，不再溢出设备屏幕之外
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -893,8 +1021,13 @@ private fun ClassicPlayer(
         Box(Modifier.fillMaxSize()
             .background(Color.Black.copy(alpha = 0.45f)))
     }
-    Column(modifier = Modifier.fillMaxSize().padding(tokens.screenPadding)) {
-        PlayerTopBar(tokens, state, onCollapse, onPlayModeSelected,
+    if (!dynamicBackgroundEnabled &&
+        appearance.coverStyle != CoverStyle.FULLSCREEN)
+        PlayerBackgroundLayer(
+            appearance.backgroundStyle, state, effTokens,
+            coverPalette)
+    Column(modifier = Modifier.fillMaxSize().padding(effTokens.screenPadding)) {
+        PlayerTopBar(effTokens, state, onCollapse, onPlayModeSelected,
             onToggleCustomize = { customizeOpen = !customizeOpen },
             customizeOpen = customizeOpen,
             settingIconFxEnabled = appearance.settingIconFxEnabled,
@@ -907,8 +1040,8 @@ private fun ClassicPlayer(
         // fix230 歌名到歌词整体再上移 8dp：只收顶栏下间距，
         // 歌词区 weight 底部不变，可视化及以下位置不变。
         Spacer(Modifier.height(
-            maxOf(tokens.itemSpacing - 8.dp, 0.dp)))
-        PlayerTitleBlock(state, tokens, muted = tokens.onSurfaceMuted,
+            maxOf(effTokens.itemSpacing - 8.dp, 0.dp)))
+        PlayerTitleBlock(state, effTokens, muted = effTokens.onSurfaceMuted,
             onSwitchSource = onSwitchSource,
             showSwitchSourceButton =
                 playerControlSettings.showSwitchSourceButton)
@@ -923,7 +1056,12 @@ private fun ClassicPlayer(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            CoverStyleView(state, tokens, coverSize, appearance,
+            // fix292 预览底部/隐藏时封面放大占位
+            CoverStyleView(state, effTokens,
+                if (previewPos ==
+                    LyricPreviewPosition.BELOW_COVER) coverSize
+                else coverSize * 1.3f,
+                appearance,
                 coverPalette, onOpenCoverSearch, visualizerFrameSource)
         }
         // fix77 歌词顶部锚定：紧贴封面下方固定间距，不随行数漂移
@@ -934,20 +1072,44 @@ private fun ClassicPlayer(
         // 区内增高，下方功能框/可视化/控制行固定底部不被挤出
         // fix195 歌词区最小预留96dp：当前行+前后行/加载暂无
         // 状态必有处显示，可视化叠放区高度不为零，封面不挤没
+        // fix292 预览位置：底部=弹性空白后贴控制区上方
+        // 固定高歌词窗；隐藏=不绘歌词只留可视化带；
+        // 封面下方=原弹性区。矮屏固定高收小不挤控制行
+        if (previewPos ==
+            LyricPreviewPosition.BOTTOM) {
+            Spacer(Modifier.weight(1f))
+        }
         Box(
-            modifier = Modifier.fillMaxWidth().weight(1f)
-                .heightIn(min = 96.dp)
+            modifier = Modifier.fillMaxWidth()
+                .then(
+                    when (previewPos) {
+                        LyricPreviewPosition.BOTTOM ->
+                            Modifier.height(
+                                if (compact) 108.dp else 132.dp)
+                        LyricPreviewPosition.HIDDEN ->
+                            Modifier.height(vizHeight.dp)
+                        LyricPreviewPosition.BELOW_COVER ->
+                            Modifier.weight(1f)
+                                .heightIn(min = 96.dp)
+                    })
                 .clipToBounds()
                 .semantics {
                     contentDescription = "点歌词进歌词全屏"
                 }
-                .clickable { onOpenLyrics() },
+                .clickable(
+                    enabled = previewPos !=
+                        LyricPreviewPosition.HIDDEN,
+                ) { onOpenLyrics() },
         ) {
-            // fix247 取消波形带底部预留：波形全透明，
-            // 当前句下几句延伸到波形下方透出展示；
+            // fix247 取消波形带底部预留，歌词透出；
             // 关可视化照常多行不空白
-            LyricBlock(state, tokens, centered = true,
+            if (previewPos !=
+                LyricPreviewPosition.HIDDEN) LyricBlock(
+                state, effTokens,
+                centered = appearance.lyricAlign ==
+                    LyricAlign.CENTER,
                 lyricEffect = appearance.lyricEffect,
+                showTranslation = appearance.showLyricTranslation,
                 modifier = Modifier.fillMaxSize())
             // fix157 可视化背景全透明叠在歌词区下部，歌词透出
             PlayerVisualizerOverlay(
@@ -960,11 +1122,11 @@ private fun ClassicPlayer(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
-        LyricFallbackActions(state, tokens, centered = true,
+        LyricFallbackActions(state, effTokens, centered = true,
             onOpenLyricSearch, onUploadLyric)
         Spacer(Modifier.height(4.dp))
         PlayerControls(
-            state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
+            state, effTokens, onTogglePlay, onNext, onPrevious, onSeek,
             onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
             controlSettings = playerControlSettings,
             onCyclePlayOrder = onCyclePlayOrder,
@@ -978,7 +1140,7 @@ private fun ClassicPlayer(
     // fix98 可视化面板改独立浮层（底部抽屉）：不顶动详情内容、
     // 不挤控制行；点遮罩/再点图标/关闭按钮退出
     if (customizeOpen) CustomizeOverlay(
-        tokens, state, appearance, visualizerEnabled, visualizerParams,
+        effTokens, state, appearance, visualizerEnabled, visualizerParams,
         visualizerHeightDp,
         playerControlSettings, onCoverStyleChange, onCoverFxChange,
         onLyricEffectChange, onVisualizerSettingsChange,
@@ -998,6 +1160,7 @@ private fun ClassicPlayer(
         lyricCalibrationIcon = lyricCalibrationIcon,
         onLyricCalibrationIconChange =
             onLyricCalibrationIconChange,
+        onAppearanceChange = onAppearanceChange,
         onClose = { customizeOpen = false },
     )
     }
@@ -1068,18 +1231,25 @@ private fun StagePlayer(
     onLyricCalibrationIconChange:
         (com.musicfusion.app.settings
             .LyricCalibrationIconStyle) -> Unit = {},
+    onAppearanceChange: (PlayerAppearanceSettings) -> Unit = {},
 ) {
+    val effTokens = playerBgTokens(
+        tokens, appearance, dynamicBackgroundEnabled)
+    val previewPos =
+        if (appearance.coverStyle == CoverStyle.LYRICS_ONLY)
+            LyricPreviewPosition.BELOW_COVER
+        else appearance.lyricPreviewPosition
     val gradient = coverPalette?.let { stageGradientFrom(it) }
     // 切歌取色到达后渐变平滑过渡（原直接换色跳变；取色未到时保留
     // 上一首氛围再 crossfade 到新色，比先闪令牌紫再跳封面色自然）
     val gradStart by animateColorAsState(
-        gradient?.start ?: tokens.stageGradientStart, tween(600), label = "gradStart")
+        gradient?.start ?: effTokens.stageGradientStart, tween(600), label = "gradStart")
     val gradMid by animateColorAsState(
-        gradient?.mid ?: tokens.stageGradientMid, tween(600), label = "gradMid")
+        gradient?.mid ?: effTokens.stageGradientMid, tween(600), label = "gradMid")
     val gradEnd by animateColorAsState(
-        gradient?.end ?: tokens.stageGradientEnd, tween(600), label = "gradEnd")
+        gradient?.end ?: effTokens.stageGradientEnd, tween(600), label = "gradEnd")
     val glow by animateColorAsState(
-        gradient?.glow ?: tokens.primary, tween(600), label = "glow")
+        gradient?.glow ?: effTokens.primary, tween(600), label = "glow")
     // fix82 自适应屏高（与经典同口径）：小屏压缩封面/歌词窗/可视化
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
@@ -1120,9 +1290,14 @@ private fun StagePlayer(
             Box(Modifier.fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.35f)))
         }
+        if (!dynamicBackgroundEnabled &&
+            appearance.coverStyle != CoverStyle.FULLSCREEN)
+            PlayerBackgroundLayer(
+                appearance.backgroundStyle, state, effTokens,
+                coverPalette)
         var customizeOpen by rememberSaveable { mutableStateOf(false) }
-        Column(modifier = Modifier.fillMaxSize().padding(tokens.screenPadding)) {
-            PlayerTopBar(tokens, state, onCollapse, onPlayModeSelected,
+        Column(modifier = Modifier.fillMaxSize().padding(effTokens.screenPadding)) {
+            PlayerTopBar(effTokens, state, onCollapse, onPlayModeSelected,
                 onToggleCustomize = { customizeOpen = !customizeOpen },
                 customizeOpen = customizeOpen,
                 settingIconFxEnabled = appearance.settingIconFxEnabled,
@@ -1133,12 +1308,12 @@ private fun StagePlayer(
                 coverFx = appearance.coverFx)
             // fix230 歌名到歌词整体上移 8dp，可视化及以下不变
             Spacer(Modifier.height(
-                maxOf(tokens.itemSpacing - 8.dp, 0.dp)))
+                maxOf(effTokens.itemSpacing - 8.dp, 0.dp)))
             // fix156 封面以上整体上移
             PlayerTitleBlock(
-                state, tokens,
+                state, effTokens,
                 // 亮封面渐变上令牌 muted 对比度约 1.8:1，用取色派生色
-                muted = gradient?.muted ?: tokens.onSurfaceMuted,
+                muted = gradient?.muted ?: effTokens.onSurfaceMuted,
                 onSwitchSource = onSwitchSource,
                 showSwitchSourceButton =
                     playerControlSettings.showSwitchSourceButton,
@@ -1151,24 +1326,50 @@ private fun StagePlayer(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                CoverStyleView(state, tokens, coverSize, appearance,
+                CoverStyleView(state, effTokens,
+                    if (previewPos ==
+                        LyricPreviewPosition.BELOW_COVER) coverSize
+                    else coverSize * 1.3f,
+                    appearance,
                     coverPalette, onOpenCoverSearch,
                     visualizerFrameSource)
             }
             // fix77 歌词顶部锚定：去掉封面与歌词间 weight，固定间距
             Spacer(Modifier.height(6.dp)) // fix249 小修 封面-歌词间距缩小
             // fix195 舞台同经典：歌词区最小预留96dp
+            if (previewPos ==
+                LyricPreviewPosition.BOTTOM) {
+                Spacer(Modifier.weight(1f))
+            }
             Box(
-                modifier = Modifier.fillMaxWidth().weight(1f)
-                    .heightIn(min = 96.dp)
+                modifier = Modifier.fillMaxWidth()
+                    .then(
+                        when (previewPos) {
+                            LyricPreviewPosition.BOTTOM ->
+                                Modifier.height(
+                                    if (compact) 108.dp else 132.dp)
+                            LyricPreviewPosition.HIDDEN ->
+                                Modifier.height(vizHeight.dp)
+                            LyricPreviewPosition.BELOW_COVER ->
+                                Modifier.weight(1f)
+                                    .heightIn(min = 96.dp)
+                        })
                     .clipToBounds()
                 .semantics {
                     contentDescription = "点歌词进歌词全屏"
                 }
-                .clickable { onOpenLyrics() },
+                .clickable(
+                    enabled = previewPos !=
+                        LyricPreviewPosition.HIDDEN,
+                ) { onOpenLyrics() },
             ) {
-                LyricBlock(
-                    state, tokens, centered = true,
+                if (previewPos !=
+                    LyricPreviewPosition.HIDDEN) LyricBlock(
+                    state, effTokens,
+                    centered = appearance.lyricAlign ==
+                        LyricAlign.CENTER,
+                    showTranslation =
+                        appearance.showLyricTranslation,
                     lyricActive = gradient?.lyricActive,
                     lyricInactive = gradient?.lyricInactive,
                     muted = gradient?.muted,
@@ -1186,10 +1387,10 @@ private fun StagePlayer(
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
-            LyricFallbackActions(state, tokens, centered = true,
+            LyricFallbackActions(state, effTokens, centered = true,
                 onOpenLyricSearch, onUploadLyric)
             PlayerControls(
-                state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
+                state, effTokens, onTogglePlay, onNext, onPrevious, onSeek,
                 onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
                 accent = gradient?.lyricActive,
                 muted = gradient?.muted,
@@ -1204,7 +1405,7 @@ private fun StagePlayer(
         }
         // fix98 同经典布局：独立浮层，不与详情/歌词混排
         if (customizeOpen) CustomizeOverlay(
-            tokens, state, appearance, visualizerEnabled,
+            effTokens, state, appearance, visualizerEnabled,
             visualizerParams, visualizerHeightDp, playerControlSettings,
             onCoverStyleChange, onCoverFxChange, onLyricEffectChange,
             onVisualizerSettingsChange, onPlayerControlSettingsChange,
@@ -1223,6 +1424,7 @@ private fun StagePlayer(
             lyricCalibrationIcon = lyricCalibrationIcon,
             onLyricCalibrationIconChange =
                 onLyricCalibrationIconChange,
+            onAppearanceChange = onAppearanceChange,
             onClose = { customizeOpen = false },
         )
     }
@@ -1470,11 +1672,17 @@ private fun FullscreenLyricPlayer(
     coverFollowPlayer: Boolean = true,
     onCoverFollowGlobalChange: (Boolean) -> Unit = {},
     onCoverFollowPlayerChange: (Boolean) -> Unit = {},
+    onAppearanceChange: (PlayerAppearanceSettings) -> Unit = {},
+    coverPalette: CoverPalette? = null,
+    /** fix292 翻译开关全局一份（详情份传入）。 */
+    showLyricTranslation: Boolean = true,
 ) {
     // fix261 歌词全屏设置补全：显示开关→设置图标特效→
     // 歌词展现特效→音频可视化→进度条→计时与±10s→
     // 背景特效，全部歌词独立份（lyric. 前缀），与播放
     // 详情完全独立不关联同步
+    val effTokens = playerBgTokens(
+        tokens, appearance, dynamicBackgroundEnabled)
     var lyricSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var lyricPaceOpen by rememberSaveable { mutableStateOf(false) }
     // fix262 歌词校准面板打开时返回先关面板恢复双图标，
@@ -1559,6 +1767,7 @@ private fun FullscreenLyricPlayer(
                     onShowLyricSleepButtonChange,
                 onShowLyricPaceButtonChange =
                     onShowLyricPaceButtonChange,
+                onAppearanceChange = onAppearanceChange,
                 scrollable = true,
             )
         }
@@ -1566,14 +1775,19 @@ private fun FullscreenLyricPlayer(
     }
     // fix82 自适应屏高：小屏压缩歌词窗，控制区不溢出屏外
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(tokens.screenPadding)) { // fix142 标题下移避状态栏
+    if (!dynamicBackgroundEnabled &&
+        appearance.coverStyle != CoverStyle.FULLSCREEN)
+        PlayerBackgroundLayer(
+            appearance.backgroundStyle, state, effTokens,
+            coverPalette)
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(effTokens.screenPadding)) { // fix142 标题下移避状态栏
         // fix167 返回/歌词调整移到歌名行左右两端垂直居中，
         // 歌手行与来源+音质行整行可用，长插件名不再把
         // 音质胶囊挤成竖排（用户 2026-12-27 截图方案）
         PlayerTitleBlock(
-            state, tokens, muted = tokens.onSurfaceMuted,
-            titleSize = tokens.playerTitleSize, // fix142 歌名字体放大
-            artistSize = tokens.bodySize,
+            state, effTokens, muted = effTokens.onSurfaceMuted,
+            titleSize = effTokens.playerTitleSize, // fix142 歌名字体放大
+            artistSize = effTokens.bodySize,
             onSwitchSource = onSwitchSource,
             showSwitchSourceButton =
                 playerControlSettings.showSwitchSourceButton,
@@ -1583,7 +1797,7 @@ private fun FullscreenLyricPlayer(
                     Icon(
                         painterResource(R.drawable.ic_player_back),
                         contentDescription = "返回播放详情",
-                        tint = tokens.onBackground,
+                        tint = effTokens.onBackground,
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -1594,7 +1808,7 @@ private fun FullscreenLyricPlayer(
                 // 移歌词右中同一水平线
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PlayerSettingIconButton(
-                        tokens = tokens,
+                        tokens = effTokens,
                         state = state,
                         open = lyricSettingsOpen,
                         settingIconFxEnabled =
@@ -1625,11 +1839,11 @@ private fun FullscreenLyricPlayer(
                         if (sleepTimerRemainingMinutes != null)
                             76.dp else 48.dp)
                         .fillMaxHeight()
-                        .offset(x = -tokens.screenPadding),
+                        .offset(x = -effTokens.screenPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     SleepTimerButton(
-                        tokens = tokens,
+                        tokens = effTokens,
                         remainingMinutes =
                             sleepTimerRemainingMinutes,
                         setMinutes = sleepTimerSetMinutes,
@@ -1641,7 +1855,10 @@ private fun FullscreenLyricPlayer(
                 modifier = Modifier.weight(1f).fillMaxHeight()
                     .clipToBounds(),
             ) {
-                LyricBlock(state, tokens, centered = true,
+                LyricBlock(state, effTokens,
+                    centered = appearance.lyricAlign ==
+                        LyricAlign.CENTER,
+                    showTranslation = showLyricTranslation,
                     expanded = true,
                     lyricEffect = appearance.lyricEffect,
                     // fix246 从这句播：seek 到该句，暂停态起播
@@ -1658,7 +1875,7 @@ private fun FullscreenLyricPlayer(
                     contentAlignment = Alignment.Center,
                 ) {
                     LyricOffsetPanel(
-                        state, tokens,
+                        state, effTokens,
                         onAdjust = onLyricOffsetAdjust,
                         onReset = onLyricOffsetReset,
                         onSave = onLyricOffsetSave,
@@ -1673,7 +1890,7 @@ private fun FullscreenLyricPlayer(
                 Box(
                     modifier = Modifier.width(48.dp)
                         .fillMaxHeight()
-                        .offset(x = tokens.screenPadding),
+                        .offset(x = effTokens.screenPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     IconButton(
@@ -1687,17 +1904,17 @@ private fun FullscreenLyricPlayer(
                         LyricCalibrationIcon(
                             style = lyricCalibrationIcon,
                             tint = if (lyricPaceOpen)
-                                tokens.primary
-                            else tokens.onBackground,
+                                effTokens.primary
+                            else effTokens.onBackground,
                             size = 26.dp,
                             badgeTextColor =
-                                tokens.background,
+                                effTokens.background,
                         )
                     }
                 }
             }
         }
-        LyricFallbackActions(state, tokens, centered = true,
+        LyricFallbackActions(state, effTokens, centered = true,
             onOpenLyricSearch, onUploadLyric, fullscreen = true)
         // fix258 删中间 -10/睡眠/+10 行：进度条与详情
         // 一致新式（模式可选；模式①±10 在进度行不另设
@@ -1724,7 +1941,7 @@ private fun FullscreenLyricPlayer(
             )
         }
         PlayerControls(
-            state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
+            state, effTokens, onTogglePlay, onNext, onPrevious, onSeek,
             onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
             controlSettings = playerControlSettings,
             showActions = false,
@@ -2073,13 +2290,25 @@ private fun CoverStyleView(
         }
     }
     val transition = rememberInfiniteTransition(label = "coverStyle")
-    val rotation by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            tween(9000, easing = LinearEasing), RepeatMode.Restart,
-        ),
-        label = "coverRotation",
-    )
+    // fix292 旋转角累积：暂停冻结当前角度不归零跳变；
+    // 旋转开关关时静止保留样子（9 秒一圈同原速）
+    var rotation by remember { mutableStateOf(0f) }
+    LaunchedEffect(state.isPlaying, appearance.coverRotationEnabled) {
+        if (!state.isPlaying ||
+            !appearance.coverRotationEnabled) {
+            return@LaunchedEffect
+        }
+        var lastFrame = -1L
+        while (true) {
+            withFrameMillis { frame ->
+                if (lastFrame > 0) {
+                    rotation = (rotation +
+                        (frame - lastFrame) * 360f / 9000f) % 360f
+                }
+                lastFrame = frame
+            }
+        }
+    }
     val breath by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -2087,7 +2316,26 @@ private fun CoverStyleView(
         ),
         label = "coverBreath",
     )
-    val spin = if (state.isPlaying) rotation else 0f
+    val spin = rotation
+    // fix292 粒子外散相位时钟：仅外散开启且播放时跑，
+    // 暂停冻结（现有粒子分支不动）
+    var outwardPhase by remember { mutableStateOf(0f) }
+    LaunchedEffect(fx, state.isPlaying) {
+        if (fx != CoverFx.PARTICLES_OUTWARD ||
+            !state.isPlaying) {
+            return@LaunchedEffect
+        }
+        var lastFrame = -1L
+        while (true) {
+            withFrameMillis { frame ->
+                if (lastFrame > 0) {
+                    outwardPhase = (outwardPhase +
+                        (frame - lastFrame) / 3600f) % 1f
+                }
+                lastFrame = frame
+            }
+        }
+    }
     // fix250 特效色互补 ensured：不再裸用 accent/dominant，
     // 与背景同族时反差小（红封面绿特效真机反馈）
     val fxGradient = coverPalette?.let { stageGradientFrom(it) }
@@ -2234,6 +2482,37 @@ private fun CoverStyleView(
                     }
                 }
             }
+            CoverFx.PARTICLES_OUTWARD -> {
+                // fix292 粒子外散：44 粒从中心向外发散，
+                // 半径随生命周期增大、渐隐渐小、循环重生；
+                // 画布扩到封面盒外（1.5 倍居中溢出绘制），
+                // 纯 Canvas 圆点无模糊，颜色互补确保色
+                Canvas(Modifier.size(size * 1.5f)) {
+                    val count = 44
+                    for (i in 0 until count) {
+                        val seed = (i * 2654435761L % 1000) / 1000f
+                        val seed2 = (i * 40503L % 1000) / 1000f
+                        val frac = (outwardPhase + seed) % 1f
+                        val angle = seed2 * 6.28318f + frac * 0.6f
+                        val radius = this.size.minDimension *
+                            (0.06f + frac * 0.42f)
+                        val pos = Offset(
+                            center.x + kotlin.math.cos(angle) *
+                                radius,
+                            center.y + kotlin.math.sin(angle) *
+                                radius,
+                        )
+                        drawCircle(
+                            glowColor.copy(
+                                alpha = ((1f - frac) * 0.85f *
+                                    (0.6f + level * 0.4f))
+                                    .coerceIn(0f, 1f)),
+                            radius = 1.5f + (1f - frac) * 4.5f,
+                            center = pos,
+                        )
+                    }
+                }
+            }
             // 海浪翻滚画在本体下缘前景（见本体后 WaveFxOverlay），
             // 外围层不重复绘制
             CoverFx.WAVE -> Unit
@@ -2288,6 +2567,7 @@ private fun CoverStyleView(
             CoverStyle.TURNTABLE -> TurntableCover(
                 state = state, tokens = tokens, size = bodySize,
                 onOpenCoverSearch = onOpenCoverSearch,
+                rotationEnabled = appearance.coverRotationEnabled,
             )
             CoverStyle.CD -> CdCover(
                 state = state, tokens = tokens, size = bodySize,
@@ -2561,6 +2841,7 @@ private fun TurntableCover(
     tokens: MusicFusionTokens,
     size: Dp,
     onOpenCoverSearch: () -> Unit,
+    rotationEnabled: Boolean = true,
 ) {
     val trackKey = state.title + "|" + state.artistText
     // 落针进度 0..1：0-0.45 唱片落位，0.45-0.85 长针摆下，
@@ -2579,8 +2860,10 @@ private fun TurntableCover(
     val landed = dropProgress >= 1f
     // 唱片转角：落针后且播放中才累积，暂停冻结不回零
     var recordAngle by remember(trackKey) { mutableStateOf(0f) }
-    LaunchedEffect(trackKey, landed, state.isPlaying) {
-        if (!landed || !state.isPlaying) return@LaunchedEffect
+    LaunchedEffect(trackKey, landed, state.isPlaying,
+        rotationEnabled) {
+        if (!landed || !state.isPlaying ||
+            !rotationEnabled) return@LaunchedEffect
         var lastFrame = -1L
         while (true) {
             withFrameMillis { frame ->
@@ -3321,6 +3604,7 @@ private fun CustomizeOverlay(
     onLyricCalibrationIconChange:
         (com.musicfusion.app.settings
             .LyricCalibrationIconStyle) -> Unit = {},
+    onAppearanceChange: (PlayerAppearanceSettings) -> Unit = {},
     onClose: () -> Unit,
 ) {
     BackHandler { onClose() }
@@ -3396,6 +3680,7 @@ private fun CustomizeOverlay(
                         lyricCalibrationIcon,
                     onLyricCalibrationIconChange =
                         onLyricCalibrationIconChange,
+                    onAppearanceChange = onAppearanceChange,
                     title = "可视化特效自定义",
                     scrollable = true,
                     onClose = onClose,
@@ -3793,6 +4078,8 @@ private fun LyricBlock(
     lyricEffect: LyricEffect = LyricEffect.SWEEP,
     /** fix246 全屏从这句播：回调 seek 目标 ms（宿主起播）。 */
     onPlayFromLine: ((Long) -> Unit)? = null,
+    /** fix292 歌词翻译开关（全局设置，默认开）。 */
+    showTranslation: Boolean = true,
     /** fix99 父级给定的固定分区（weight 弹性高度），内部裁切。 */
     modifier: Modifier = Modifier,
 ) {
@@ -4082,7 +4369,9 @@ private fun LyricBlock(
                 )
             }
             current.translation
-                ?.takeIf { it.isNotBlank() && it.trim() != current.text.trim() }
+                ?.takeIf {
+                    showTranslation && it.isNotBlank() &&
+                        it.trim() != current.text.trim() }
                 ?.let {
                 Text(
                     it,
