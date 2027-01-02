@@ -3523,7 +3523,10 @@ private fun MvPlaybackControlOverlay(
                     horizontalArrangement =
                         Arrangement.spacedBy(tokens.chipSpacing),
                 ) {
-                    SettingIconFx.entries.forEach { fx ->
+                    // fix293 同步解析形态不可手动选
+                    SettingIconFx.entries
+                        .filter { it.selectable }
+                        .forEach { fx ->
                         FilterChip(
                             selected =
                                 appearance.settingIconFx == fx,
@@ -3535,7 +3538,15 @@ private fun MvPlaybackControlOverlay(
                     }
                 }
             }
-            MvControlSwitchRow(
+            // fix293 同封面含图片，模式下隐藏独立开关
+            if (appearance.settingIconFx ==
+                SettingIconFx.SYNC_COVER) {
+                Text(
+                    "同封面已含封面图片+样式+特效",
+                    fontSize = tokens.captionSize,
+                    color = tokens.onSurfaceMuted,
+                )
+            } else MvControlSwitchRow(
                 tokens, "同步封面图片",
                 "图标中心显示当前封面小图，与特效开关独立",
                 appearance.settingIconSyncCoverImage,
@@ -3867,7 +3878,10 @@ private fun PlayerSettingIconButton(
                     center = Offset(center.x, center.y - r + 4f),
                 )
             }
-            if (settingIconSyncCoverImage) {
+            // fix293 同封面含图片：选同封面时图标中心
+            // 同款封面小图（独立图片开关只管手动形态）
+            if (settingIconSyncCoverImage ||
+                settingIconFx == SettingIconFx.SYNC_COVER) {
                 CoverImage(
                     state.coverSource, state.title, 20.dp,
                     modifier = Modifier.size(20.dp)

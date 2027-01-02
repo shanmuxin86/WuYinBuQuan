@@ -72,7 +72,7 @@ ok(player.includes('SettingIconFxBox('), 'top bar icon fx wired');
 ok(tb.includes('settingIconFx'), 'theme bundle includes icon fx');
 ok(fx.includes('resolveSettingIconFx'), 'sync cover resolve wired');
 const store = r('android/app/src/main/java/com/musicfusion/app/settings/PlayerAppearanceSettingsStore.kt');
-ok(store.includes('SYNC_COVER("同步封面特效")'), 'sync cover option');
+ok(store.includes('SYNC_COVER("同封面")'), 'sync cover option');
 ok(store.includes('settingIconSyncCoverImage'), 'sync cover image state');
 ok(editor.includes('"同步封面图片"'), 'editor sync cover image switch');
 ok(player.includes('settingIconSyncCoverImage'), 'top bar sync cover image');

@@ -40,7 +40,7 @@ ok(!mv.includes('description = "MV播放控制"'),
 // MV 独立设置面板同步图标特效自定义
 ok(ps.includes('"开启设置图标特效"') &&
   ps.includes('appearance.settingIconFxEnabled,\n                onSettingIconFxEnabledChange') &&
-  ps.includes('SettingIconFx.entries.forEach') &&
+  ps.includes('SettingIconFx.entries') &&
   ps.includes('"同步封面图片"'),
   'mv overlay icon fx custom');
 // 两处 overlay 调用都接线

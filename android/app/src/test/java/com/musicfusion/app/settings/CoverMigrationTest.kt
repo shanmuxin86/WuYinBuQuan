@@ -66,7 +66,7 @@ class CoverMigrationTest {
         assertEquals(
             listOf(
                 "音响振动", "光晕", "水波粼粼",
-                "频谱条", "粒子旋钮摆动", "海浪翻滚", "粒子律动扩散", "无",
+                "频谱条", "双环粒子摇摆", "海浪翻滚", "粒子律动扩散", "无",
             ),
             CoverFx.entries.map { it.label })
         for (name in listOf(

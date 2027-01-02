@@ -271,7 +271,7 @@ fun PlayerAppearanceEditor(
                         SettingIconFx.SYNC_COVER
                     ) {
                         Text(
-                            "随封面联动：当前封面" +
+                            "同封面：当前封面" +
                                 appearance.coverStyle.label + "·" +
                                 appearance.coverFx.label +
                                 "，图标" +
@@ -280,14 +280,22 @@ fun PlayerAppearanceEditor(
                                         appearance.settingIconFx,
                                         appearance.coverStyle,
                                         appearance.coverFx,
-                                    ).label,
+                                    ).let {
+                                    if (it == SettingIconFx.NO_FORM)
+                                        "无对应形态（静止）"
+                                    else it.label
+                                } + "（含封面图片）",
                             fontSize = tokens.captionSize,
                             color = tokens.onSurfaceMuted,
                         )
                     }
                     FlowRow(horizontalArrangement =
                         Arrangement.spacedBy(tokens.chipSpacing)) {
-                        SettingIconFx.entries.forEach { fx ->
+                        // fix293 同步解析形态不可手动选，
+                        // 选项只列可选五项
+                        SettingIconFx.entries
+                            .filter { it.selectable }
+                            .forEach { fx ->
                             FilterChip(
                                 selected =
                                     appearance.settingIconFx == fx,
@@ -297,7 +305,17 @@ fun PlayerAppearanceEditor(
                         }
                     }
                 }
-                Row(
+                // fix293 同封面含图片：同封面模式隐藏独立
+                // 图片开关并明示，手动形态才出现该开关
+                if (appearance.settingIconFx ==
+                    SettingIconFx.SYNC_COVER) {
+                    Text(
+                        "同封面已含封面图片+样式+特效，" +
+                            "无需单独开同步封面图片",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -508,7 +526,7 @@ fun PlayerAppearanceEditor(
                 }
                 // fix293 两粒子特效区别说明，避免混淆
                 Text(
-                    "粒子旋钮摆动：两圈粒子绕封面顺/逆时针" +
+                    "双环粒子摇摆：两圈粒子绕封面顺/逆时针" +
                         "摆转；粒子律动扩散：一轮轮圆点从" +
                         "唱片周围随音乐节奏往外扩散淡出。",
                     fontSize = tokens.bodySize,

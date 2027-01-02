@@ -59,12 +59,12 @@ enum class CoverFx(val label: String) {
     GLOW("光晕"),
     RIPPLE("水波粼粼"),
     SPECTRUM("频谱条"),
-    // fix293 改名粒子旋钮摆动（落盘枚举不变）：两圈粒子
+    // fix293 改名双环粒子摇摆（落盘枚举不变）：两圈粒子
     // 顺/逆时针摆转，效果原样保留不改造
-    PARTICLES("粒子旋钮摆动"),
+    PARTICLES("双环粒子摇摆"),
     WAVE("海浪翻滚"),
     // fix292 新增第 8 项粒子律动扩散（fix293 改名，落盘枚举不变）：
-    // 与粒子旋钮摆动为两个独立选项，不替换不改造
+    // 与双环粒子摇摆为两个独立选项，不替换不改造
     PARTICLES_OUTWARD("粒子律动扩散"),
     NONE("无"),
 }
@@ -139,23 +139,44 @@ data class ThemeAppearanceBinding(
     val lyricEffect: LyricEffect? = null,
 )
 
-/** fix258 设置图标特效（开关开启时选一生效，关=固定不动）。 */
-enum class SettingIconFx(val label: String) {
+/**
+ * fix258 设置图标特效（开关开启时选一生效，关=固定不动）。
+ * fix293 同步封面特效同形态：新增仅同步解析用的形态
+ * （selectable=false 不出现在选项里），与封面特效逐项
+ * 同名同形态，不再 fallback 呼吸光晕冒充同步；
+ * 无对应形态时明示无对应形态（静止）。
+ */
+enum class SettingIconFx(
+    val label: String,
+    val selectable: Boolean = true,
+) {
     ROTATE("旋转"),
     GLOW("呼吸光晕"),
     PULSE("脉冲缩放"),
     SWAY("摇摆"),
     /** 动态效果与封面样式/特效关联联动（映射见下）。 */
-    SYNC_COVER("同步封面特效"),
+    // fix293 改名同封面（枚举名不变，旧落盘值自动迁移）：
+    // 同步封面样式+特效+图片一整套
+    SYNC_COVER("同封面"),
+    // 以下仅同步封面特效解析形态，不可手动选
+    SPEAKER("音响振动", selectable = false),
+    RIPPLE("水波粼粼", selectable = false),
+    SPECTRUM("频谱条", selectable = false),
+    PARTICLES_SWAY("双环粒子摇摆", selectable = false),
+    PARTICLES_OUTWARD("粒子律动扩散", selectable = false),
+    WAVE("海浪翻滚", selectable = false),
+    NO_FORM("无对应形态", selectable = false),
 }
 
 /**
- * fix258 同步封面特效映射表（纯逻辑可单测）：
- * 封面特效优先（非无时）：音响振动→脉冲缩放、光晕→
- * 呼吸光晕、水波粼粼→摇摆、频谱条→脉冲缩放、
- * 粒子→呼吸光晕、海浪翻滚→摇摆；特效为无时按封面
- * 样式：黑胶旋转/唱片机/CD光盘/圆形→旋转、磁带→摇摆、
- * 全屏背景/方形/纯歌词→呼吸光晕。
+ * 同步封面特效映射表（纯逻辑可单测，fix293 全枚举
+ * 同形态）：封面特效 8 项逐项映射同名图标形态——
+ * 音响振动→音响振动、光晕→呼吸光晕、水波粼粼→
+ * 水波粼粼、频谱条→频谱条、双环粒子摇摆→双环粒子
+ * 摇摆、粒子律动扩散→粒子律动扩散、海浪翻滚→
+ * 海浪翻滚；特效为无时按封面样式：黑胶旋转/唱片机/
+ * CD光盘/圆形→旋转、磁带→摇摆、全屏背景/方形/
+ * 纯歌词→无对应形态（明示静止，不冒充呼吸光晕）。
  * 非同步选项原样返回。
  */
 fun resolveSettingIconFx(
@@ -165,20 +186,21 @@ fun resolveSettingIconFx(
 ): SettingIconFx {
     if (fx != SettingIconFx.SYNC_COVER) return fx
     return when (coverFx) {
-        CoverFx.SPEAKER -> SettingIconFx.PULSE
+        CoverFx.SPEAKER -> SettingIconFx.SPEAKER
         CoverFx.GLOW -> SettingIconFx.GLOW
-        CoverFx.RIPPLE -> SettingIconFx.SWAY
-        CoverFx.SPECTRUM -> SettingIconFx.PULSE
-        CoverFx.PARTICLES -> SettingIconFx.GLOW
-        CoverFx.PARTICLES_OUTWARD -> SettingIconFx.GLOW
-        CoverFx.WAVE -> SettingIconFx.SWAY
+        CoverFx.RIPPLE -> SettingIconFx.RIPPLE
+        CoverFx.SPECTRUM -> SettingIconFx.SPECTRUM
+        CoverFx.PARTICLES -> SettingIconFx.PARTICLES_SWAY
+        CoverFx.PARTICLES_OUTWARD ->
+            SettingIconFx.PARTICLES_OUTWARD
+        CoverFx.WAVE -> SettingIconFx.WAVE
         CoverFx.NONE -> when (coverStyle) {
             CoverStyle.VINYL, CoverStyle.TURNTABLE,
             CoverStyle.CD, CoverStyle.CIRCLE ->
                 SettingIconFx.ROTATE
             CoverStyle.CASSETTE -> SettingIconFx.SWAY
             CoverStyle.FULLSCREEN, CoverStyle.SQUARE,
-            CoverStyle.LYRICS_ONLY -> SettingIconFx.GLOW
+            CoverStyle.LYRICS_ONLY -> SettingIconFx.NO_FORM
         }
     }
 }

@@ -114,8 +114,14 @@ ok(screen.includes('0.55f + level * 1.1f'),
    'diffusion speed follows audio level');
 ok(screen.includes('3.2f + seed3 * 3.4f'),
    'random big particle size');
-ok(appearance.includes('PARTICLES("粒子旋钮摆动")'),
+ok(appearance.includes('PARTICLES("双环粒子摇摆")'),
    'renamed particles swing label, enum unchanged');
+ok(appearance.includes('CoverFx.PARTICLES -> SettingIconFx.PARTICLES_SWAY') &&
+   appearance.includes('CoverFx.PARTICLES_OUTWARD ->') &&
+   appearance.includes('SettingIconFx.NO_FORM'),
+   'sync icon fx same shape all cover fx, no glow fallback');
+ok(appearance.includes('SYNC_COVER("同封面")'),
+   'renamed same-cover label, enum unchanged migration');
 ok(mine.includes('粒子律动扩散 粒子外散'),
    'old name only search alias');
 // 现有粒子原样保留
