@@ -93,6 +93,9 @@ class ModeReturnLogicTest {
             193_000L, 240_000L))
         assertFalse(ArtistMatchLogic.isWrongTrackDuration(
             193_000L, 195_000L))
+        // fix288 当爱已成往事 5:02 vs 可播版4:38差24秒不误杀
+        assertFalse(ArtistMatchLogic.isWrongTrackDuration(
+            302_000L, 278_000L))
         assertFalse(ArtistMatchLogic.isWrongTrackDuration(
             null, 240_000L))
         assertFalse(ArtistMatchLogic.isWrongTrackDuration(

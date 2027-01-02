@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.7"') && b.includes('?: 607000'), 'version 0.6.3');
-ok(s.includes('"0.6.7"') && s.includes('"fix287"'), 'server fix283');
+ok(b.includes('?: "0.6.8"') && b.includes('?: 608000'), 'version 0.6.3');
+ok(s.includes('"0.6.8"') && s.includes('"fix288"'), 'server fix283');
 const pip = r('android/app/src/main/java/com/musicfusion/app/ui/PictureInPicture.kt');
 ok((pip.match(/RemoteAction\(/g) || []).length === 1 &&
   pip.includes('setActions(listOf(restoreAction))'),

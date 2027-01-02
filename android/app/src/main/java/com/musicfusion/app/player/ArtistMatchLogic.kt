@@ -49,6 +49,13 @@ object ArtistMatchLogic {
      * 歌手校验查不到，实际媒体时长与原曲差过大即判
      * 错歌/错版本拒绝换源。时长未知不误杀。
      */
+    // fix288 实际媒体时长容差放宽：真机张国荣《当爱已成
+    // 往事》列表时长5:02、可播专辑版4:38差24秒，旧10秒
+    // 容差把同歌手可播版误判错歌拒绝换源、全失败跳歌；
+    // MF等一会儿能播。不同专辑版前奏/尾奏差几十秒常见，
+    // 歌手严格校验仍把关错歌手，试听短片段另有判定。
+    const val MAX_MEDIA_DURATION_DIFF_MS = 35_000L
+
     fun isWrongTrackDuration(
         originalDurationMs: Long?,
         mediaDurationMs: Long,
@@ -56,7 +63,7 @@ object ArtistMatchLogic {
         val original = originalDurationMs ?: return false
         if (original <= 0 || mediaDurationMs <= 0) return false
         return kotlin.math.abs(original - mediaDurationMs) >
-            MAX_DURATION_DIFF_MS
+            MAX_MEDIA_DURATION_DIFF_MS
     }
 
     /**
