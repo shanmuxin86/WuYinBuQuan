@@ -461,7 +461,8 @@ class DiscoverSourceSettingsStore(
             }
             pendingBase = null
             pendingSnapshot = null
-            loaded = true
+            // this. 防与 load() 局部 val loaded 遮蔽
+            this.loaded = true
         }
     }
 
