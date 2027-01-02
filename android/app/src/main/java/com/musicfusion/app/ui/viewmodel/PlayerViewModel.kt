@@ -1271,8 +1271,10 @@ class PlayerViewModel(
             // fix192 同歌名相关推荐兜底：插件无 getRelatedMv
             // 时跨 MV 插件按歌名搜 MV（标题含歌名核心词才入选）
             if (related.isEmpty()) {
-                val core = title.substringBefore("(")
-                    .substringBefore("（").trim()
+                // fix287 长标题提取歌名再搜（如综艺标题
+                // 《快乐大本营》…朱正廷《旁观者》舞台首秀）
+                val core = com.musicfusion.app.plugin
+                    .MvTitleSongExtractor.extract(title, artist)
                 if (core.isNotBlank()) {
                     val synthetic = PluginTrack(
                         platformSongId = "", title = title,

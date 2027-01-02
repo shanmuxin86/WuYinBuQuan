@@ -6,8 +6,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 // 版本 v0.5.71/fix242 全仓一致
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.6"') && b.includes('?: 606000'), 'version 0.5.71');
-ok(s.includes('"0.6.6"') && s.includes('"fix286"'), 'server version fix242');
+ok(b.includes('?: "0.6.7"') && b.includes('?: 607000'), 'version 0.5.71');
+ok(s.includes('"0.6.7"') && s.includes('"fix287"'), 'server version fix242');
 
 // 1) 可视化下移：歌词区底部预留波形带（经典+舞台两处），
 //    关可视化/矮屏不预留；效果本体不动
