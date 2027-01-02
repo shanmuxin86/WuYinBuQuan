@@ -8,7 +8,7 @@ ok(lib.includes('stampLabel = "NAS曲库"')&&lib.includes('stampLabel = "本地�
 ok((lib.match(/state\.favorites\.any/g)||[]).length===2,"本地/NAS爱心同步收藏态");
 const act=read("android/app/src/main/java/com/musicfusion/app/ui/TrackCardActions.kt");
 ok(act.includes("ic_player_favorite_filled")&&act.includes("isFavorite: Boolean"),"爱心实心空心切换");
-ok(act.includes("object IconActionTip")&&act.includes("TransientNotice(current.first)")&&act.includes("key(current.second)"),"3秒说明提示浮层连点重计时");
+ok(act.includes("object IconActionTip")&&act.includes("TransientNotice(current.text)")&&act.includes("key(current.nonce)"),"3秒说明提示浮层连点重计时");
 for(const t of ["已添加到播放列表","添加到歌单","已收藏","已取消收藏","更多：MV / K歌 / 演奏"])ok(act.includes(t),"提示文案 "+t);
 ok(read("android/app/src/main/java/com/musicfusion/app/ui/TransientNotice.kt").includes("NOTICE_DELAY_MS = 3_000L"),"提示满3秒淡出同套计时");
 const stamp=read("android/app/src/main/java/com/musicfusion/app/ui/SourceStamp.kt");

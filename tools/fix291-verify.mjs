@@ -16,4 +16,8 @@ ok((screen.match(/if \(showSwitchSourceButton\) IconButton/g) || []).length === 
 const editor = r('android/app/src/main/java/com/musicfusion/app/ui/PlayerAppearanceEditor.kt');
 ok(editor.includes('"显示换源按钮"') && editor.includes('showSwitchSourceButton = show'), 'editor switch');
 ok(editor.includes('sectionDisplay()\n                    sectionIconFx()'), 'detail settings shows display section');
+const tip = r('android/app/src/main/java/com/musicfusion/app/ui/TrackCardActions.kt');
+ok(tip.includes('anchorCenterX') && tip.includes('positionInWindow()'), 'tip anchored to button');
+ok(!tip.includes('padding(top = 72.dp, start = 16.dp'), 'tip not fixed page top');
+ok((tip.match(/onGloballyPositioned/g) || []).length >= 5, 'all five icon tips anchored');
 console.log(`fix291-verify ${n} checks ok`);

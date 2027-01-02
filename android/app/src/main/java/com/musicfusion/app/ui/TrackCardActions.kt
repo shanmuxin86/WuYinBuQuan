@@ -18,6 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.musicfusion.app.R
@@ -32,28 +40,77 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * 共用不各自占位、不挤卡片布局。
  */
 object IconActionTip {
-    val state = MutableStateFlow<Pair<String, Long>?>(null)
+    /** fix291 提示锚点=被点按钮在窗口中的中心横坐标与
+     * 顶边纵坐标（px），提示定位按钮正上方不再跑页面顶部。 */
+    data class Tip(
+        val text: String,
+        val nonce: Long,
+        val anchorCenterX: Float = -1f,
+        val anchorTopY: Float = -1f,
+    )
+
+    val state = MutableStateFlow<Tip?>(null)
     private var nonce = 0L
 
-    fun show(text: String) {
+    fun show(text: String, anchor: LayoutCoordinates? = null) {
         nonce++
-        state.value = text to nonce
+        val pos = anchor?.takeIf { it.isAttached }
+            ?.positionInWindow()
+        state.value = Tip(
+            text, nonce,
+            anchorCenterX = if (pos != null && anchor != null)
+                pos.x + anchor.size.width / 2f else -1f,
+            anchorTopY = pos?.y ?: -1f,
+        )
     }
 }
 
-/** fix170 说明提示浮层宿主：顶部居中，不挡底部菜单/迷你条。 */
+/** fix291 说明提示浮层宿主：定位被点按钮正上方（横向
+ * 以按钮中心对齐并钳制屏内，纵向贴按钮顶边上方）；
+ * 无锚点时回退顶部居中。 */
 @Composable
 fun IconActionTipHost() {
     val tip by IconActionTip.state.collectAsState()
     val current = tip ?: return
+    val density = LocalDensity.current
+    var tipSize by remember { mutableStateOf(IntSize.Zero) }
+    var hostSize by remember { mutableStateOf(IntSize.Zero) }
     Box(
-        modifier = Modifier.fillMaxSize()
-            .padding(top = 72.dp, start = 16.dp, end = 16.dp),
-        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize().zIndex(20f)
+            .onSizeChanged { hostSize = it },
+        contentAlignment = Alignment.TopStart,
     ) {
         // key=nonce：同文案连点也重播 3 秒计时
-        androidx.compose.runtime.key(current.second) {
-            TransientNotice(current.first)
+        androidx.compose.runtime.key(current.nonce) {
+            val gapPx = with(density) { 4.dp.roundToPx() }
+            val marginPx = with(density) { 8.dp.roundToPx() }
+            val anchored = current.anchorCenterX >= 0f &&
+                current.anchorTopY >= 0f
+            val offset = if (anchored) IntOffset(
+                x = (current.anchorCenterX - tipSize.width / 2f)
+                    .toInt()
+                    .coerceIn(marginPx,
+                        maxOf(marginPx,
+                            hostSize.width - tipSize.width -
+                                marginPx)),
+                y = (current.anchorTopY - tipSize.height -
+                    gapPx).toInt().coerceAtLeast(marginPx),
+            ) else IntOffset(
+                x = maxOf(marginPx,
+                    (hostSize.width - tipSize.width) / 2),
+                y = with(density) { 72.dp.roundToPx() },
+            )
+            Box(
+                modifier = Modifier
+                    .onSizeChanged { tipSize = it }
+                    .padding(start = with(density) {
+                        offset.x.toDp()
+                    }, top = with(density) {
+                        offset.y.toDp()
+                    }),
+            ) {
+                TransientNotice(current.text)
+            }
         }
     }
 }
@@ -78,14 +135,24 @@ fun TrackCardIconActions(
     downloadMenu: @Composable () -> Unit = {},
 ) {
     val tokens = LocalMusicFusionTokens.current
+    var enqueueAnchor by remember {
+        mutableStateOf<LayoutCoordinates?>(null) }
+    var playlistAnchor by remember {
+        mutableStateOf<LayoutCoordinates?>(null) }
+    var favoriteAnchor by remember {
+        mutableStateOf<LayoutCoordinates?>(null) }
+    var downloadAnchor by remember {
+        mutableStateOf<LayoutCoordinates?>(null) }
     Row {
         onEnqueue?.let {
             IconButton(
                 onClick = {
-                    IconActionTip.show("已添加到播放列表")
+                    IconActionTip.show(
+                        "已添加到播放列表", enqueueAnchor)
                     it()
                 },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(40.dp)
+                    .onGloballyPositioned { enqueueAnchor = it },
             ) {
                 Icon(
                     painterResource(R.drawable.ic_player_queue),
@@ -98,10 +165,11 @@ fun TrackCardIconActions(
         onAddToPlaylist?.let {
             IconButton(
                 onClick = {
-                    IconActionTip.show("添加到歌单")
+                    IconActionTip.show("添加到歌单", playlistAnchor)
                     it()
                 },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(40.dp)
+                    .onGloballyPositioned { playlistAnchor = it },
             ) {
                 Icon(
                     painterResource(R.drawable.ic_track_add_playlist),
@@ -117,10 +185,12 @@ fun TrackCardIconActions(
                     IconActionTip.show(
                         if (isFavorite) "已取消收藏"
                         else "已收藏",
+                        favoriteAnchor,
                     )
                     it()
                 },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(40.dp)
+                    .onGloballyPositioned { favoriteAnchor = it },
             ) {
                 Icon(
                     painterResource(
@@ -139,10 +209,12 @@ fun TrackCardIconActions(
             Box {
                 IconButton(
                     onClick = {
-                        IconActionTip.show("下载")
+                        IconActionTip.show("下载", downloadAnchor)
                         it()
                     },
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(40.dp)
+                        .onGloballyPositioned {
+                            downloadAnchor = it },
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_player_download),
@@ -176,15 +248,19 @@ fun TrackMoreMenu(
 ) {
     val tokens = LocalMusicFusionTokens.current
     var expanded by remember { mutableStateOf(false) }
+    var moreAnchor by remember {
+        mutableStateOf<LayoutCoordinates?>(null) }
     Box {
         IconButton(
             onClick = {
                 IconActionTip.show(
                     if (onDelete != null && onPlayMv == null) "更多"
-                    else "更多：MV / K歌 / 演奏")
+                    else "更多：MV / K歌 / 演奏",
+                    moreAnchor)
                 expanded = true
             },
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(40.dp)
+                .onGloballyPositioned { moreAnchor = it },
         ) {
             Icon(
                 painterResource(R.drawable.ic_track_more),
