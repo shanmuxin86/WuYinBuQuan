@@ -250,6 +250,7 @@ class DiscoverViewModel(
                             trackArtists = hit.artists,
                             trackCoverUrl = hit.coverUrl,
                             trackAlbum = hit.album,
+                            trackDurationMs = hit.durationMs,
                         )
                     }
                 }
@@ -4063,6 +4064,7 @@ st.chartCommonNames.indexOf(it.pluginName)
                         trackArtists = track.artists,
                         trackCoverUrl = track.coverUrl,
                         trackAlbum = track.album,
+                        trackDurationMs = track.durationMs,
                     ),
                 ),
             )

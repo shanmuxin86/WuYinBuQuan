@@ -8,5 +8,5 @@ ok(q.includes('} ?: break'),'null outcome break outside lambda');
 ok(vm.includes('mvLyricKey'),'mv lyric dedupe key');
 ok(vm.includes('MV 歌词与取链并行提前匹配'),'early mv lyric');
 ok(vm.includes('同 MV 点击时已提前匹配歌词'),'playMvDirect keeps early job');
-ok(g.includes('?: "0.6.8"')&&g.includes('?: 608000'),'version');
+ok(g.includes('?: "0.6.9"')&&g.includes('?: 609000'),'version');
 console.log('fix221-verify',n,'ok');

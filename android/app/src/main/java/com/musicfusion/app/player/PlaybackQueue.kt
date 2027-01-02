@@ -1769,7 +1769,9 @@ class PlaybackQueue(
                     // 正确也拦），拒绝换源不整首播错
                     val wrongTrack = ArtistMatchLogic
                         .isWrongTrackDuration(
-                            originalDurationMs, player.duration)
+                            badge.trackDurationMs
+                                ?: originalDurationMs,
+                            player.duration)
                     if (wrongTrack || ShortClipLogic.isPromptClip(
                             track.durationMs, player.duration)) {
                         urlCache.remove(

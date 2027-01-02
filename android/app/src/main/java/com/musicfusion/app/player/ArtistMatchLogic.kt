@@ -12,7 +12,12 @@ package com.musicfusion.app.player
  * 时长也缺失则拒绝（宁可跳下一首不播错歌）。
  */
 object ArtistMatchLogic {
-    const val MAX_DURATION_DIFF_MS = 10_000L
+    // fix289 候选元数据时长容差35秒：列表条目时长可能
+    // 是异歌手版时长（当爱已成往事列表5:02=原唱合唱版，
+    // 张国荣版4:38差24秒），歌手严格匹配才是身份门，
+    // 时长只防差太远的错版；实际媒体时长另按候选自身
+    // 时长10秒校验（见 MAX_MEDIA_DURATION_DIFF_MS）。
+    const val MAX_DURATION_DIFF_MS = 35_000L
 
     fun normalize(value: String): String = value.lowercase()
         .replace(Regex("[\\s\\p{Punct}]+"), "")
@@ -49,12 +54,13 @@ object ArtistMatchLogic {
      * 歌手校验查不到，实际媒体时长与原曲差过大即判
      * 错歌/错版本拒绝换源。时长未知不误杀。
      */
-    // fix288 实际媒体时长容差放宽：真机张国荣《当爱已成
-    // 往事》列表时长5:02、可播专辑版4:38差24秒，旧10秒
-    // 容差把同歌手可播版误判错歌拒绝换源、全失败跳歌；
-    // MF等一会儿能播。不同专辑版前奏/尾奏差几十秒常见，
-    // 歌手严格校验仍把关错歌手，试听短片段另有判定。
-    const val MAX_MEDIA_DURATION_DIFF_MS = 35_000L
+    // fix289 实际媒体时长容差收回10秒：fix288放宽35秒
+    // 后真机播出林忆莲/李宗盛原唱合唱版——列表元数据
+    // 张国荣5:02、badge歌手与列表同源自证，身份校验
+    // 查不出，24秒时长差本是错版唯一信号。媒体时长改
+    // 按候选自身时长比（补源张国荣版4:38自洽放行），
+    // 主源错版媒体与列表差24秒拒绝换源找正确版。
+    const val MAX_MEDIA_DURATION_DIFF_MS = 10_000L
 
     fun isWrongTrackDuration(
         originalDurationMs: Long?,

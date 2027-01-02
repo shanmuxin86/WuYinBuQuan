@@ -93,9 +93,19 @@ class ModeReturnLogicTest {
             193_000L, 240_000L))
         assertFalse(ArtistMatchLogic.isWrongTrackDuration(
             193_000L, 195_000L))
-        // fix288 当爱已成往事 5:02 vs 可播版4:38差24秒不误杀
-        assertFalse(ArtistMatchLogic.isWrongTrackDuration(
+        // fix289 当爱已成往事列表5:02媒体4:38差24秒=
+        // 异歌手错版信号拒绝；候选自身4:38媒体4:38放行
+        assertTrue(ArtistMatchLogic.isWrongTrackDuration(
             302_000L, 278_000L))
+        assertFalse(ArtistMatchLogic.isWrongTrackDuration(
+            278_000L, 278_000L))
+        // 补源候选张国荣版时长差24秒歌手对上放行
+        assertTrue(ArtistMatchLogic.strictMatch(
+            listOf("张国荣"), listOf("张国荣"),
+            302_000L, 278_000L))
+        assertFalse(ArtistMatchLogic.strictMatch(
+            listOf("张国荣"), listOf("林忆莲", "李宗盛"),
+            302_000L, 302_000L))
         assertFalse(ArtistMatchLogic.isWrongTrackDuration(
             null, 240_000L))
         assertFalse(ArtistMatchLogic.isWrongTrackDuration(

@@ -26,6 +26,8 @@ data class SourceBadgeUi(
     val trackCoverUrl: String? = null,
     /** fix255 补源实际专辑：伴奏版常靠专辑名区分。 */
     val trackAlbum: String? = null,
+    /** fix289 候选自身时长：媒体时长按此校验防错版。 */
+    val trackDurationMs: Long? = null,
 )
 
 data class MergedTrackUi(
