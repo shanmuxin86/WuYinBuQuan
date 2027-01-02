@@ -2107,6 +2107,14 @@ fun MineScreen(
                         fontSize = tokens.bodySize,
                         fontWeight = FontWeight.Medium,
                     )
+                    Text(
+                        "默认水平并排：方形封面块和印戳" +
+                            "左右并排显示；上下垂直为长形" +
+                            "封面块在上、印戳在下的组合卡，" +
+                            "可自定义切换。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
                     FlowRow(
                         horizontalArrangement =
                             Arrangement.spacedBy(
@@ -2150,7 +2158,7 @@ fun MineScreen(
                         "两行两列为默认：榜单默认 4 个" +
                             "两行两列显示，点「更多」展开" +
                             "其余；横滑为一排左右滑动看" +
-                            "全部榜单。",
+                            "全部榜单，默认不显示「更多」行。",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )
@@ -2183,6 +2191,48 @@ fun MineScreen(
                                     },
                                 )
                             }
+                    }
+                    // fix278 横滑「更多」行开关：默认关
+                    // 不显示，打开才在横滑下显示更多
+                    // 胶囊行；两行两列不受影响
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement =
+                            Arrangement.SpaceBetween,
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment
+                                .CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "横滑时显示「更多」行",
+                                fontSize = tokens.bodySize,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                "关（默认）：横滑看全部榜单，" +
+                                    "下方不显示「更多在线音乐" +
+                                    "平台榜单」行；开：横滑时" +
+                                    "也显示该行。两行两列模式" +
+                                    "始终显示，不受此开关影响。",
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                        Switch(
+                            checked = state
+                                .discoverSourceSettings
+                                .chartScrollShowMore,
+                            onCheckedChange = { enabled ->
+                                onDiscoverSourceSettingsChange(
+                                    state.discoverSourceSettings
+                                        .copy(
+                                            chartScrollShowMore =
+                                                enabled,
+                                        ),
+                                )
+                            },
+                        )
                     }
                     // fix271 合并卡印戳全局统一设置：
                     // 不只榜单，所有歌曲列表（发现搜索/

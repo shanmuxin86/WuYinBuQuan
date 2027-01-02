@@ -203,12 +203,18 @@ data class DiscoverSourceSettings(
     /** fix266 榜单卡印戳位置，默认与封面居中。 */
     val chartStampPosition: ChartStampPosition =
         ChartStampPosition.CENTERED_WITH_COVER,
-    /** fix268 榜单排列，默认水平并排。 */
+    /** fix268 榜单排列，默认水平并排（方形封面块
+     * 与印戳左右并排）；fix278 上下垂直长胶囊
+     * 组合卡只作可自定义选项，已自定义保留。 */
     val chartLayoutMode: ChartLayoutMode =
         ChartLayoutMode.HORIZONTAL,
     /** fix276 榜单展现方式，默认两行两列。 */
     val chartDisplayMode: ChartDisplayMode =
         ChartDisplayMode.GRID_2X2,
+    /** fix278 横滑展现时是否显示「更多在线音乐
+     * 平台榜单」胶囊行，默认关（不显示，横滑已
+     * 能滑到全部）；两行两列模式更多行不受影响。 */
+    val chartScrollShowMore: Boolean = false,
     /** fix268 合并卡印戳，默认合并显示。 */
     val mergedStampMode: MergedStampMode =
         MergedStampMode.MERGED,
@@ -294,6 +300,8 @@ fun mergeDiscoverSettingsDelta(
             base.chartLayoutMode, loaded.chartLayoutMode),
         chartDisplayMode = pick(pending.chartDisplayMode,
             base.chartDisplayMode, loaded.chartDisplayMode),
+        chartScrollShowMore = pick(pending.chartScrollShowMore,
+            base.chartScrollShowMore, loaded.chartScrollShowMore),
         mergedStampMode = pick(pending.mergedStampMode,
             base.mergedStampMode, loaded.mergedStampMode),
         topicUploadedCoverPath = pick(pending.topicUploadedCoverPath,
@@ -429,6 +437,8 @@ class DiscoverSourceSettingsStore(
                 .firstOrNull {
                     it.name == dao.get(KEY_CHART_DISPLAY_MODE)
                 } ?: ChartDisplayMode.GRID_2X2,
+            chartScrollShowMore =
+                dao.get(KEY_CHART_SCROLL_SHOW_MORE) == "true",
             mergedStampMode = MergedStampMode.entries
                 .firstOrNull {
                     it.name == dao.get(KEY_MERGED_STAMP_MODE)
@@ -571,6 +581,9 @@ class DiscoverSourceSettingsStore(
                     KEY_CHART_DISPLAY_MODE,
                     safe.chartDisplayMode.name))
                 dao.put(AppSettingRow(
+                    KEY_CHART_SCROLL_SHOW_MORE,
+                    safe.chartScrollShowMore.toString()))
+                dao.put(AppSettingRow(
                     KEY_MERGED_STAMP_MODE,
                     safe.mergedStampMode.name))
                 dao.put(AppSettingRow(KEY_PLUGIN_DROPDOWN_SORT,
@@ -635,6 +648,8 @@ class DiscoverSourceSettingsStore(
             "discover.chart_layout_mode"
         const val KEY_CHART_DISPLAY_MODE =
             "discover.chart_display_mode"
+        const val KEY_CHART_SCROLL_SHOW_MORE =
+            "discover.chart_scroll_show_more"
         const val KEY_MERGED_STAMP_MODE =
             "discover.merged_stamp_mode"
         const val KEY_PLUGIN_DROPDOWN_SORT =

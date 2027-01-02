@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.97"') && b.includes('?: 597000'), 'version 0.5.97');
-ok(s.includes('"0.5.97"') && s.includes('"fix277"'), 'server fix277');
+ok(b.includes('?: "0.5.98"') && b.includes('?: 598000'), 'version 0.5.98');
+ok(s.includes('"0.5.98"') && s.includes('"fix278"'), 'server fix277');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -54,18 +54,20 @@ ok(discover.includes('"discover-charts-row|"') &&
   discover.includes('更多在线音乐平台榜单') &&
   discover.includes('查看全部榜单'),
   'scroll + more/all retained');
-// 上下垂直：去多余榜名行，榜名封面块居中，长名缩字号
-const vStart = discover.indexOf('fix276 上下垂直');
+// 上下垂直（fix278 口径）：有图只留图片不叠榜名，
+// 无图榜名居中长名缩字号，印戳居中对齐
+const vStart = discover.indexOf('fix278 上下垂直');
 const vEnd = discover.indexOf('} else Row(', vStart);
 const vBlock = discover.slice(vStart, vEnd);
 ok(vStart > 0 && vBlock.includes('contentAlignment = Alignment.Center') &&
-  vBlock.includes('card.chartTitle,\n                            fontSize = when') &&
+  vBlock.includes('fix278 只留封面图片，不叠榜名') &&
   vBlock.includes('card.chartTitle.length > 8') &&
   vBlock.includes('TextAlign.Center') &&
+  vBlock.includes('Alignment.CenterHorizontally') &&
   vBlock.includes('SourceStampCard(card.pluginName)') &&
   !vBlock.includes('take(2)') &&
-  (vBlock.match(/card\.chartTitle/g) || []).length <= 5,
-  'vertical title centered on cover, no dup row');
+  !vBlock.includes('Color.Black'),
+  'vertical cover image only, stamp centered');
 // 水平并排冻结：印戳去后缀固定槽位仍在
 ok(discover.includes('chartShortLabel(') &&
   discover.includes('Modifier.width(64.dp)'),

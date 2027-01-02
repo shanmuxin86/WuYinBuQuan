@@ -3112,6 +3112,9 @@ private fun AppNavContent(
                     chartDisplayMode =
                         discoverSourceSettings
                             .chartDisplayMode,
+                    chartScrollShowMore =
+                        discoverSourceSettings
+                            .chartScrollShowMore,
                     mergedStampMode =
                         discoverSourceSettings
                             .mergedStampMode,

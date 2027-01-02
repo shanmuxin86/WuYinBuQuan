@@ -2810,6 +2810,8 @@ fun DiscoverScreen(
         .ChartDisplayMode =
         com.musicfusion.app.settings.ChartDisplayMode
             .GRID_2X2,
+    /** fix278 横滑时显示「更多」行开关，默认关。 */
+    chartScrollShowMore: Boolean = false,
     /** fix268 合并卡印戳（合并默认/拆分逐行）。 */
     mergedStampMode: com.musicfusion.app.settings
         .MergedStampMode =
@@ -2983,8 +2985,12 @@ state.chartCommonNames.indexOf(it.pluginName)
                     .coerceAtLeast(4)) -
                     visibleChartCards.size).coerceAtLeast(0)
             else 0
+        // fix278 横滑默认不显示「更多」胶囊行（横滑
+        // 已能滑到全部，再显一行很丑），设置开关打开
+        // 才显示；两行两列模式更多行口径不变
         val showMoreChartsButton =
-            state.selectedOnlinePlugin == null &&
+            (chartGridMode || chartScrollShowMore) &&
+                state.selectedOnlinePlugin == null &&
                 (state.chartCards.size > state.chartFavoriteCount ||
                     state.pluginsLoading || state.chartsLoading)
         val showAllChartsButton = state.selectedOnlinePlugin != null &&
@@ -4969,18 +4975,22 @@ private fun ChartCard(
                 com.musicfusion.app.settings
                     .ChartLayoutMode.VERTICAL
             if (verticalLayout) {
-                // fix276 上下垂直：长形封面块在上、
-                // 印戳全称在下；去掉封面块下多余的
-                // 榜名行，榜名改在封面块上水平垂直
-                // 都居中；封面块全宽固定 56dp 高，
-                // 各卡同宽等高同基线对齐；长名
-                // （酷狗TOP500榜）缩小字号不截断。
+                // fix278 上下垂直（可自定义选项，默认
+                // 水平并排）：长形封面块在上、印戳
+                // 全称在下居中对齐。封面图片自带榜名，
+                // 不再叠加榜名文字防重复，只留图片；
+                // 无图色块时才显榜名水平垂直居中，
+                // 长名（酷狗TOP500榜）缩小字号不
+                // 截断。封面块全宽固定 56dp 高、各卡
+                // 同宽等高同基线，印戳行居中对齐。
                 // 水平并排模式下方 Row 原样冻结勿动
                 Column(
                     modifier = Modifier
                         .padding(tokens.cardPadding),
                     verticalArrangement =
                         Arrangement.spacedBy(8.dp),
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth()
@@ -4996,6 +5006,7 @@ private fun ChartCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (!card.coverUrl.isNullOrBlank()) {
+                            // fix278 只留封面图片，不叠榜名
                             CoverImage(
                                 CoverSource(card.coverUrl),
                                 card.chartTitle,
@@ -5003,45 +5014,31 @@ private fun ChartCard(
                                 corner = 28.dp,
                                 fillParent = true,
                             )
-                            // 榜名居中压图：半透底衬保证
-                            // 任意封面图上可读
-                            Box(
+                        } else {
+                            Text(
+                                card.chartTitle,
+                                fontSize = when {
+                                    card.chartTitle.length > 8 ->
+                                        tokens.captionSize
+                                    card.chartTitle.length > 5 ->
+                                        tokens.bodySize
+                                    else ->
+                                        tokens.itemTitleSize
+                                },
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = androidx.compose.ui
+                                    .text.style.TextAlign.Center,
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        androidx.compose.ui
-                                            .graphics.Color.Black
-                                            .copy(alpha = 0.28f),
-                                        RoundedCornerShape(
-                                            percent = 50),
-                                    ),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp),
                             )
                         }
-                        Text(
-                            card.chartTitle,
-                            fontSize = when {
-                                card.chartTitle.length > 8 ->
-                                    tokens.captionSize
-                                card.chartTitle.length > 5 ->
-                                    tokens.bodySize
-                                else -> tokens.itemTitleSize
-                            },
-                            fontWeight = FontWeight.Bold,
-                            color = if (
-                                card.coverUrl.isNullOrBlank())
-                                tokens.primary
-                            else androidx.compose.ui
-                                .graphics.Color.White,
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = androidx.compose.ui
-                                .text.style.TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp),
-                        )
                     }
-                    // 印戳全称在下（不去「音乐」后缀）
+                    // fix278 印戳全称在下居中，与封面块
+                    // 居中对齐（不去「音乐」后缀）
                     SourceStampCard(card.pluginName)
                 }
             } else Row(
