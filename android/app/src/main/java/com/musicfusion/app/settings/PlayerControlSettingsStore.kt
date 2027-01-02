@@ -6,8 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 进度条形状（fix74 原型确认，只调进度条本身，不换整个
@@ -77,6 +78,27 @@ data class PlayerControlSettings(
         TimeLabelPosition.BELOW_ALIGNED_SEEK10,
 )
 
+
+/** fix274 load 前首点增量合并：pending 相对 base 改过的
+ * 字段盖到 loaded，其余保留落盘值（同 Discover 口径）。 */
+fun mergePlayerControlDelta(
+    loaded: PlayerControlSettings,
+    base: PlayerControlSettings,
+    pending: PlayerControlSettings,
+): PlayerControlSettings {
+    fun <T> pick(p: T, b: T, l: T): T = if (p != b) p else l
+    return PlayerControlSettings(
+        progressStyle = pick(pending.progressStyle, base.progressStyle, loaded.progressStyle),
+        progressDynamic = pick(pending.progressDynamic, base.progressDynamic, loaded.progressDynamic),
+        thumbStyle = pick(pending.thumbStyle, base.thumbStyle, loaded.thumbStyle),
+        showTimeLabels = pick(pending.showTimeLabels, base.showTimeLabels, loaded.showTimeLabels),
+        controlHintEnabled = pick(pending.controlHintEnabled, base.controlHintEnabled, loaded.controlHintEnabled),
+        progressRowMode = pick(pending.progressRowMode, base.progressRowMode, loaded.progressRowMode),
+        seek10DisplayStyle = pick(pending.seek10DisplayStyle, base.seek10DisplayStyle, loaded.seek10DisplayStyle),
+        timeLabelPosition = pick(pending.timeLabelPosition, base.timeLabelPosition, loaded.timeLabelPosition),
+    )
+}
+
 class PlayerControlSettingsStore(
     private val dao: AppSettingDao,
     private val scope: CoroutineScope,
@@ -97,8 +119,42 @@ class PlayerControlSettingsStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行，load 前首点增量合并、落盘写锁内最新状态，
+    // 第一次切换即落盘且不冲其它落盘设置。
+    private val writeMutex = Mutex()
+    private val stateLock = Any()
+    private var loaded = false
+    private var pendingBase: PlayerControlSettings? = null
+    private var pendingSnapshot: PlayerControlSettings? = null
+
+    private fun applySnapshot(next: PlayerControlSettings) {
+        synchronized(stateLock) {
+            userChanged = true
+            if (!loaded) {
+                if (pendingBase == null) pendingBase = _state.value
+                pendingSnapshot = next
+            }
+            _state.value = next
+        }
+    }
+
+    private fun finishLoad(loadedValue: PlayerControlSettings) {
+        synchronized(stateLock) {
+            val base = pendingBase
+            val pending = pendingSnapshot
+            _state.value = if (base != null && pending != null)
+                mergePlayerControlDelta(loadedValue, base, pending)
+            else if (!userChanged) loadedValue
+            else _state.value
+            pendingBase = null
+            pendingSnapshot = null
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         val loaded = PlayerControlSettings(
@@ -142,31 +198,38 @@ class PlayerControlSettingsStore(
                     key("time_label_position_fix262"), "true"))
             }
         }
-        if (!userChanged) _state.value = loaded
+        finishLoad(loaded)
     }
 
     fun set(settings: PlayerControlSettings) {
-        userChanged = true
-        _state.update { settings }
-        persist(key("progress_style"), settings.progressStyle.name)
-        persist(key("progress_dynamic"),
-            settings.progressDynamic.name)
-        persist(key("progress_thumb"), settings.thumbStyle.name)
-        persist(key("show_time_labels"),
-            settings.showTimeLabels.toString())
-        persist(key("control_hint"),
-            settings.controlHintEnabled.toString())
-        persist(key("progress_row_mode"),
-            settings.progressRowMode.name)
-        persist(key("seek10_display_style"),
-            settings.seek10DisplayStyle.name)
-        persist(key("time_label_position"),
-            settings.timeLabelPosition.name)
-        persist(key("time_label_position_fix262"), "true")
+        applySnapshot(settings)
+        scope.launch {
+            writeMutex.withLock {
+                val settings = _state.value
+                persistLocked(key("progress_style"),
+                    settings.progressStyle.name)
+                persistLocked(key("progress_dynamic"),
+                    settings.progressDynamic.name)
+                persistLocked(key("progress_thumb"),
+                    settings.thumbStyle.name)
+                persistLocked(key("show_time_labels"),
+                    settings.showTimeLabels.toString())
+                persistLocked(key("control_hint"),
+                    settings.controlHintEnabled.toString())
+                persistLocked(key("progress_row_mode"),
+                    settings.progressRowMode.name)
+                persistLocked(key("seek10_display_style"),
+                    settings.seek10DisplayStyle.name)
+                persistLocked(key("time_label_position"),
+                    settings.timeLabelPosition.name)
+                persistLocked(key("time_label_position_fix262"),
+                    "true")
+            }
+        }
     }
 
-    private fun persist(key: String, value: String) {
-        scope.launch { runCatching { dao.put(AppSettingRow(key, value)) } }
+    private suspend fun persistLocked(key: String, value: String) {
+        runCatching { dao.put(AppSettingRow(key, value)) }
     }
 
     companion object {

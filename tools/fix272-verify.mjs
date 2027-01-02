@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.93"') && b.includes('?: 593000'), 'version 0.5.93');
-ok(s.includes('"0.5.93"') && s.includes('"fix273"'), 'server fix272');
+ok(b.includes('?: "0.5.94"') && b.includes('?: 594000'), 'version 0.5.94');
+ok(s.includes('"0.5.94"') && s.includes('"fix274"'), 'server fix272');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -23,7 +23,7 @@ ok((disc.match(/discover-banner\|" \+ bannerAnchor\.name/g) || []).length === 5 
   (disc.match(/topicBannerCoverDisplay\.name/g) || []).length >= 5 &&
   (disc.match(/topicBannerCoverSource\.name/g) || []).length >= 5,
   'banner item key anchor/display/source x5');
-ok(disc.includes('fix272 首字背景图') && disc.includes('fontSize = 72.sp') &&
+ok(disc.includes('fix272 首字背景图') && disc.includes('fontSize = 110.sp') &&
   disc.includes('alpha = 0.38f'),
   'first-char background big char on gradient');
 ok(store.includes('writeMutex = Mutex()') &&

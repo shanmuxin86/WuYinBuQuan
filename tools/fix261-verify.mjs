@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.93"') && b.includes('?: 593000'), 'version 0.5.89');
-ok(s.includes('"0.5.93"') && s.includes('"fix273"'), 'server fix261');
+ok(b.includes('?: "0.5.94"') && b.includes('?: 594000'), 'version 0.5.89');
+ok(s.includes('"0.5.94"') && s.includes('"fix274"'), 'server fix261');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -59,7 +59,7 @@ ok(dss.includes('enum class DiscoverBannerAnchor') &&
   dss.includes('BEFORE_CHART("榜单上")') &&
   dss.includes('discover.banner_anchor'), 'banner anchor setting persisted');
 const mine = ui('MineScreen.kt');
-ok(mine.includes('专题横幅') && mine.includes('横幅位置'),
+ok(mine.includes('专题横幅') && mine.includes('专题横幅位置'),
   'banner anchor settings UI');
 ok(nav.includes('bannerAnchor =\n                        discoverSourceSettings.bannerAnchor') ||
   nav.includes('discoverSourceSettings.bannerAnchor'),

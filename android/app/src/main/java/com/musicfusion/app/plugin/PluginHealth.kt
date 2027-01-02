@@ -168,16 +168,20 @@ class PluginHealthStore(
     }
 
     suspend fun loadAll() {
+        // fix274 load 慢于首次 record/save 时合并而非覆盖：
+        // 内存里更新的记录优先，落盘旧值不冲回。
         runCatching {
-            _health.value = dao.listByKey(KEY_HEALTH)
+            val loadedHealth = dao.listByKey(KEY_HEALTH)
                 .mapNotNull { PluginHealth.fromJson(it.value) }
                 .associateBy { it.pluginId }
+            _health.update { loadedHealth + it }
         }
         runCatching {
-            _userVariables.value = dao.listByKey(KEY_USER_VARIABLES)
+            val loadedVars = dao.listByKey(KEY_USER_VARIABLES)
                 .associate { row ->
                     row.pluginId to parseUserVariables(row.value)
                 }
+            _userVariables.update { loadedVars + it }
         }
     }
 

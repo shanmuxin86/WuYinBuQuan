@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 界面主题 = 风格 × 白天/黑夜模式（fix25，fix31 增原型）：
@@ -797,8 +799,36 @@ class ThemeStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行（落盘排队在 load 后、迁移写不冲首点）；load
+    // 前的首点变换记录下来，load 末尾重放到落盘值上，
+    // 改的字段即时生效、其余字段不回默认。
+    private val writeMutex = Mutex()
+    private var loaded = false
+    private val pendingTransforms =
+        mutableListOf<(ThemeSettings) -> ThemeSettings>()
+
+    private fun applyUserChange(
+        transform: (ThemeSettings) -> ThemeSettings,
+    ) {
+        synchronized(pendingTransforms) {
+            userChanged = true
+            if (!loaded) pendingTransforms += transform
+            _state.update(transform)
+        }
+    }
+
+    private fun finishLoad(loadedValue: ThemeSettings) {
+        synchronized(pendingTransforms) {
+            _state.value = pendingTransforms
+                .fold(loadedValue) { acc, f -> f(acc) }
+            pendingTransforms.clear()
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         // fix252 无已存键（新装）默认原型推荐；有已存键原样恢复
@@ -826,61 +856,61 @@ class ThemeStore(
         val myThemeBundle =
             com.musicfusion.app.settings.ThemeBundleSnapshot
                 .decode(dao.get(KEY_MY_THEME_BUNDLE))
-        if (!userChanged) _state.value = ThemeSettings(
+        finishLoad(ThemeSettings(
             themeStyle, playerStyle, themeMode, customAccent,
             coverFollowGlobal, coverFollowPlayer,
-            themeApplyScope, myThemeBundle)
+            themeApplyScope, myThemeBundle))
     }
 
     fun setThemeStyle(style: ThemeStyle) {
-        userChanged = true
-        _state.update { it.copy(themeStyle = style) }
-        scope.launch { runCatching { dao.put(AppSettingRow(KEY_THEME_STYLE, style.name)) } }
+        applyUserChange { it.copy(themeStyle = style) }
+        scope.launch { writeMutex.withLock { runCatching { dao.put(AppSettingRow(KEY_THEME_STYLE, style.name)) } } }
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        userChanged = true
-        _state.update { it.copy(themeMode = mode) }
-        scope.launch { runCatching { dao.put(AppSettingRow(KEY_THEME_MODE, mode.name)) } }
+        applyUserChange { it.copy(themeMode = mode) }
+        scope.launch { writeMutex.withLock { runCatching { dao.put(AppSettingRow(KEY_THEME_MODE, mode.name)) } } }
     }
 
     /** 自定义主题：选强调色即保存启用，传 null 恢复默认强调色。 */
     fun setCustomAccent(argb: Long?) {
-        userChanged = true
-        _state.update { it.copy(customAccent = argb) }
+        applyUserChange { it.copy(customAccent = argb) }
         scope.launch {
+            writeMutex.withLock {
             runCatching {
                 dao.put(AppSettingRow(KEY_CUSTOM_ACCENT, argb?.toString() ?: ""))
+            }
             }
         }
     }
 
     fun setPlayerStyle(style: PlayerStyle) {
-        userChanged = true
-        _state.update { it.copy(playerStyle = style) }
-        scope.launch { runCatching { dao.put(AppSettingRow(KEY_PLAYER_STYLE, style.name)) } }
+        applyUserChange { it.copy(playerStyle = style) }
+        scope.launch { writeMutex.withLock { runCatching { dao.put(AppSettingRow(KEY_PLAYER_STYLE, style.name)) } } }
     }
 
     /** fix250 全局页面封面跟随开关（与播放页局部独立）。 */
     fun setCoverFollowGlobal(enabled: Boolean) {
-        userChanged = true
-        _state.update { it.copy(coverFollowGlobal = enabled) }
+        applyUserChange { it.copy(coverFollowGlobal = enabled) }
         scope.launch {
+            writeMutex.withLock {
             runCatching {
                 dao.put(AppSettingRow(
                     KEY_COVER_FOLLOW_GLOBAL, enabled.toString()))
+            }
             }
         }
     }
 
     /** fix250 播放详情局部封面跟随开关（与全局独立）。 */
     fun setCoverFollowPlayer(enabled: Boolean) {
-        userChanged = true
-        _state.update { it.copy(coverFollowPlayer = enabled) }
+        applyUserChange { it.copy(coverFollowPlayer = enabled) }
         scope.launch {
+            writeMutex.withLock {
             runCatching {
                 dao.put(AppSettingRow(
                     KEY_COVER_FOLLOW_PLAYER, enabled.toString()))
+            }
             }
         }
     }
@@ -889,11 +919,12 @@ class ThemeStore(
     fun setThemeApplyScope(
         applyScope: com.musicfusion.app.settings.ThemeApplyScope,
     ) {
-        userChanged = true
-        _state.update { it.copy(themeApplyScope = applyScope) }
+        applyUserChange { it.copy(themeApplyScope = applyScope) }
         scope.launch {
+            writeMutex.withLock {
             runCatching {
                 dao.put(AppSettingRow(KEY_APPLY_SCOPE, applyScope.name))
+            }
             }
         }
     }
@@ -902,12 +933,13 @@ class ThemeStore(
     fun setMyThemeBundle(
         bundle: com.musicfusion.app.settings.ThemeBundleSnapshot?,
     ) {
-        userChanged = true
-        _state.update { it.copy(myThemeBundle = bundle) }
+        applyUserChange { it.copy(myThemeBundle = bundle) }
         scope.launch {
+            writeMutex.withLock {
             runCatching {
                 dao.put(AppSettingRow(
                     KEY_MY_THEME_BUNDLE, bundle?.encode() ?: ""))
+            }
             }
         }
     }

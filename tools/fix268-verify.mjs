@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.93"') && b.includes('?: 593000'), 'version 0.5.89');
-ok(s.includes('"0.5.93"') && s.includes('"fix273"'), 'server fix268');
+ok(b.includes('?: "0.5.94"') && b.includes('?: 594000'), 'version 0.5.89');
+ok(s.includes('"0.5.94"') && s.includes('"fix274"'), 'server fix268');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -94,7 +94,7 @@ ok(discoverStore.includes('CUSTOM_ART("专题固定图")') &&
   !discoverStore.includes('自制固定图') &&
   !discoverStore.includes('方块缩略图'),
   'topic cover labels unified');
-const topicOrder = ['"横幅展示位置"', '"横幅封面"', '"详情封面"']
+const topicOrder = ['"横幅图片位置"', '"横幅封面"', '"详情封面"']
   .map(x => mine.indexOf('Triple(' + x));
 ok(topicOrder[0] > 0 && topicOrder[0] < topicOrder[1] &&
   topicOrder[1] < topicOrder[2],

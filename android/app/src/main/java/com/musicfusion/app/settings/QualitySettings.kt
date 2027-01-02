@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * fix88 音质选择与设置默认值（原型 2026-12-24 用户确认）：
@@ -168,8 +170,36 @@ class QualitySettingsStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行（落盘排队在 load 后、迁移写不冲首点）；load
+    // 前的首点变换记录下来，load 末尾重放到落盘值上，
+    // 改的字段即时生效、其余字段不回默认。
+    private val writeMutex = Mutex()
+    private var loaded = false
+    private val pendingTransforms =
+        mutableListOf<(QualitySettings) -> QualitySettings>()
+
+    private fun applyUserChange(
+        transform: (QualitySettings) -> QualitySettings,
+    ) {
+        synchronized(pendingTransforms) {
+            userChanged = true
+            if (!loaded) pendingTransforms += transform
+            _state.update(transform)
+        }
+    }
+
+    private fun finishLoad(loadedValue: QualitySettings) {
+        synchronized(pendingTransforms) {
+            _state.value = pendingTransforms
+                .fold(loadedValue) { acc, f -> f(acc) }
+            pendingTransforms.clear()
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         val loaded = QualitySettings(
@@ -190,7 +220,7 @@ class QualitySettingsStore(
             downloadMissingPolicy = parsePolicy(
                 dao.get(KEY_DOWNLOAD_MISSING_POLICY)),
         )
-        if (!userChanged) _state.value = loaded
+        finishLoad(loaded)
     }
 
     private fun parsePolicy(
@@ -202,25 +232,24 @@ class QualitySettingsStore(
 
     private fun persist(key: String, value: String) {
         scope.launch {
-            runCatching { dao.put(AppSettingRow(key, value)) }
+            writeMutex.withLock {
+                runCatching { dao.put(AppSettingRow(key, value)) }
+            }
         }
     }
 
     fun setDownloadQuality(tier: QualityTier) {
-        userChanged = true
-        _state.update { it.copy(downloadQuality = tier) }
+        applyUserChange { it.copy(downloadQuality = tier) }
         persist(KEY_DOWNLOAD_QUALITY, tier.name)
     }
 
     fun setPlayQuality(tier: QualityTier) {
-        userChanged = true
-        _state.update { it.copy(playQuality = tier) }
+        applyUserChange { it.copy(playQuality = tier) }
         persist(KEY_PLAY_QUALITY, tier.name)
     }
 
     fun setDestMode(mode: DownloadDestMode) {
-        userChanged = true
-        _state.update { it.copy(destMode = mode) }
+        applyUserChange { it.copy(destMode = mode) }
         persist(KEY_DEST_MODE, mode.name)
     }
 
@@ -228,26 +257,22 @@ class QualitySettingsStore(
     fun rememberDest(target: DownloadTarget) {
         if (target != DownloadTarget.DEVICE &&
             target != DownloadTarget.NAS) return
-        userChanged = true
-        _state.update { it.copy(lastDest = target) }
+        applyUserChange { it.copy(lastDest = target) }
         persist(KEY_LAST_DEST, target.name)
     }
 
     fun setAutoDowngrade(enabled: Boolean) {
-        userChanged = true
-        _state.update { it.copy(autoDowngrade = enabled) }
+        applyUserChange { it.copy(autoDowngrade = enabled) }
         persist(KEY_AUTO_DOWNGRADE, enabled.toString())
     }
 
     fun setPlayMissingPolicy(policy: QualityMissingPolicy) {
-        userChanged = true
-        _state.update { it.copy(playMissingPolicy = policy) }
+        applyUserChange { it.copy(playMissingPolicy = policy) }
         persist(KEY_PLAY_MISSING_POLICY, policy.name)
     }
 
     fun setDownloadMissingPolicy(policy: QualityMissingPolicy) {
-        userChanged = true
-        _state.update { it.copy(downloadMissingPolicy = policy) }
+        applyUserChange { it.copy(downloadMissingPolicy = policy) }
         persist(KEY_DOWNLOAD_MISSING_POLICY, policy.name)
     }
 

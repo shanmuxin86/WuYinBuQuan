@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * fix73 播放外观三拆分（原型确认）：封面效果 / 音频可视化 /
@@ -222,8 +224,36 @@ class PlayerAppearanceSettingsStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行（落盘排队在 load 后、迁移写不冲首点）；load
+    // 前的首点变换记录下来，load 末尾重放到落盘值上，
+    // 改的字段即时生效、其余字段不回默认。
+    private val writeMutex = Mutex()
+    private var loaded = false
+    private val pendingTransforms =
+        mutableListOf<(PlayerAppearanceSettings) -> PlayerAppearanceSettings>()
+
+    private fun applyUserChange(
+        transform: (PlayerAppearanceSettings) -> PlayerAppearanceSettings,
+    ) {
+        synchronized(pendingTransforms) {
+            userChanged = true
+            if (!loaded) pendingTransforms += transform
+            _state.update(transform)
+        }
+    }
+
+    private fun finishLoad(loadedValue: PlayerAppearanceSettings) {
+        synchronized(pendingTransforms) {
+            _state.value = pendingTransforms
+                .fold(loadedValue) { acc, f -> f(acc) }
+            pendingTransforms.clear()
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         val bindings = if (keyPrefix != "player.") emptyMap()
@@ -304,42 +334,36 @@ class PlayerAppearanceSettingsStore(
                 dao.get(key("cover_follow")) != "false",
             bindings = bindings,
         )
-        if (!userChanged) _state.value = loaded
+        finishLoad(loaded)
     }
 
     fun setCoverStyle(style: CoverStyle) {
-        userChanged = true
-        _state.update { it.copy(coverStyle = style) }
+        applyUserChange { it.copy(coverStyle = style) }
         persist(key("cover_style"), style.name)
     }
 
     fun setCoverFx(fx: CoverFx) {
-        userChanged = true
-        _state.update { it.copy(coverFx = fx) }
+        applyUserChange { it.copy(coverFx = fx) }
         persist(key("cover_fx"), fx.name)
     }
 
     fun setLyricEffect(effect: LyricEffect) {
-        userChanged = true
-        _state.update { it.copy(lyricEffect = effect) }
+        applyUserChange { it.copy(lyricEffect = effect) }
         persist(key("lyric_effect"), effect.name)
     }
 
     fun setSettingIconFxEnabled(enabled: Boolean) {
-        userChanged = true
-        _state.update { it.copy(settingIconFxEnabled = enabled) }
+        applyUserChange { it.copy(settingIconFxEnabled = enabled) }
         persist(key("setting_icon_fx_enabled"), enabled.toString())
     }
 
     fun setSettingIconFx(fx: SettingIconFx) {
-        userChanged = true
-        _state.update { it.copy(settingIconFx = fx) }
+        applyUserChange { it.copy(settingIconFx = fx) }
         persist(key("setting_icon_fx"), fx.name)
     }
 
     fun setSettingIconSyncCoverImage(enabled: Boolean) {
-        userChanged = true
-        _state.update {
+        applyUserChange {
             it.copy(settingIconSyncCoverImage = enabled)
         }
         persist(key("setting_icon_sync_cover_image"),
@@ -347,37 +371,36 @@ class PlayerAppearanceSettingsStore(
     }
 
     fun setLyricFullscreenVisualizer(enabled: Boolean?) {
-        userChanged = true
-        _state.update { it.copy(lyricFullscreenVisualizer = enabled) }
+        applyUserChange { it.copy(lyricFullscreenVisualizer = enabled) }
         persist(key("lyric_fullscreen_visualizer"), enabled?.toString() ?: "")
     }
 
     fun setShowLyricSleepButton(show: Boolean) {
-        userChanged = true
-        _state.update { it.copy(showLyricSleepButton = show) }
+        applyUserChange { it.copy(showLyricSleepButton = show) }
         persist(key("show_sleep_button"), show.toString())
     }
 
     fun setShowLyricPaceButton(show: Boolean) {
-        userChanged = true
-        _state.update { it.copy(showLyricPaceButton = show) }
+        applyUserChange { it.copy(showLyricPaceButton = show) }
         persist(key("show_pace_button"), show.toString())
     }
 
     fun setLyricDynamicBackground(enabled: Boolean) {
-        userChanged = true
-        _state.update { it.copy(lyricDynamicBackground = enabled) }
+        applyUserChange { it.copy(lyricDynamicBackground = enabled) }
         persist(key("dynamic_background"), enabled.toString())
     }
 
     fun setLyricCoverFollow(enabled: Boolean) {
-        userChanged = true
-        _state.update { it.copy(lyricCoverFollow = enabled) }
+        applyUserChange { it.copy(lyricCoverFollow = enabled) }
         persist(key("cover_follow"), enabled.toString())
     }
 
     private fun persist(key: String, value: String) {
-        scope.launch { runCatching { dao.put(AppSettingRow(key, value)) } }
+        scope.launch {
+            writeMutex.withLock {
+                runCatching { dao.put(AppSettingRow(key, value)) }
+            }
+        }
     }
 
     companion object {

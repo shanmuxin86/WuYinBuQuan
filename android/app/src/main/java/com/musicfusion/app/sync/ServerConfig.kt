@@ -4,6 +4,8 @@ import com.musicfusion.app.data.db.AppSettingDao
 import com.musicfusion.app.data.db.AppSettingRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 服务端连接配置（静态代码，未编译验证）。
@@ -20,6 +22,9 @@ data class ServerConfig(
 )
 
 class ServerConfigStore(private val dao: AppSettingDao) {
+    // fix274 load/save/clear 同锁串行：启动恢复慢于首次
+    // 登录保存时，load 不再把已保存配置冲回未连接。
+    private val mutex = Mutex()
     private val _state = MutableStateFlow<ServerConfig?>(null)
     /** 当前配置流：null = 未连接（独立模式）。UI 据此填连接状态。 */
     val state: StateFlow<ServerConfig?> = _state
@@ -28,7 +33,7 @@ class ServerConfigStore(private val dao: AppSettingDao) {
     val isConnected: Boolean get() = _state.value != null
 
     /** 启动时从 app_settings 恢复；三要素不全视为未连接。 */
-    suspend fun load(): ServerConfig? {
+    suspend fun load(): ServerConfig? = mutex.withLock {
         val url = dao.get(KEY_URL)?.takeIf { it.isNotBlank() }
         val username = dao.get(KEY_USERNAME)?.takeIf { it.isNotBlank() }
         val token = dao.get(KEY_TOKEN)?.takeIf { it.isNotBlank() }
@@ -40,10 +45,10 @@ class ServerConfigStore(private val dao: AppSettingDao) {
             )
         } else null
         _state.value = config
-        return config
+        config
     }
 
-    suspend fun save(config: ServerConfig) {
+    suspend fun save(config: ServerConfig) = mutex.withLock {
         dao.put(AppSettingRow(KEY_URL, config.serverUrl))
         dao.put(AppSettingRow(KEY_USERNAME, config.username))
         dao.put(AppSettingRow(KEY_TOKEN, config.token))
@@ -55,15 +60,15 @@ class ServerConfigStore(private val dao: AppSettingDao) {
     }
 
     /** 同步成功后只更新游标与上次同步时间，不动凭据。 */
-    suspend fun updateSyncMark(cursor: String, lastSyncAt: String) {
-        val config = _state.value ?: return
+    suspend fun updateSyncMark(cursor: String, lastSyncAt: String) = mutex.withLock {
+        val config = _state.value ?: return@withLock
         dao.put(AppSettingRow(KEY_CURSOR, cursor))
         dao.put(AppSettingRow(KEY_LAST_SYNC_AT, lastSyncAt))
         _state.value = config.copy(cursor = cursor, lastSyncAt = lastSyncAt)
     }
 
     /** 断开连接：清全部连接键（含 token），本地数据保留。 */
-    suspend fun clear() {
+    suspend fun clear() = mutex.withLock {
         listOf(KEY_URL, KEY_USERNAME, KEY_TOKEN, KEY_CURSOR, KEY_LAST_SYNC_AT)
             .forEach { dao.deleteByKey(it) }
         _state.value = null

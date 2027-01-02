@@ -6,7 +6,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -210,6 +209,87 @@ data class DiscoverSourceSettings(
         get() = showAll || showLocal || showNas || showOnline
 }
 
+/**
+ * fix274 load 未完成时用户首点增量合并（纯逻辑单测）：
+ * pending 是用户基于 base（load 前默认态）改出的快照，
+ * 只把与 base 不同的字段盖到 loaded 上，其余保留落盘
+ * 值——首点横幅位置不丢、也不把其它设置冲回默认。
+ */
+fun mergeDiscoverSettingsDelta(
+    loaded: DiscoverSourceSettings,
+    base: DiscoverSourceSettings,
+    pending: DiscoverSourceSettings,
+): DiscoverSourceSettings {
+    fun <T> pick(p: T, b: T, l: T): T = if (p != b) p else l
+    return DiscoverSourceSettings(
+        showAll = pick(pending.showAll, base.showAll, loaded.showAll),
+        showLocal = pick(pending.showLocal, base.showLocal, loaded.showLocal),
+        showNas = pick(pending.showNas, base.showNas, loaded.showNas),
+        showOnline = pick(pending.showOnline, base.showOnline, loaded.showOnline),
+        order = pick(pending.order, base.order, loaded.order),
+        mvPreviewEnabled = pick(pending.mvPreviewEnabled,
+            base.mvPreviewEnabled, loaded.mvPreviewEnabled),
+        commonFirstEnabled = pick(pending.commonFirstEnabled,
+            base.commonFirstEnabled, loaded.commonFirstEnabled),
+        favoritePlugins = pick(pending.favoritePlugins,
+            base.favoritePlugins, loaded.favoritePlugins),
+        favoritesCustomized = pick(pending.favoritesCustomized,
+            base.favoritesCustomized, loaded.favoritesCustomized),
+        chartFavoritePlugins = pick(pending.chartFavoritePlugins,
+            base.chartFavoritePlugins, loaded.chartFavoritePlugins),
+        chartFavoritesCustomized = pick(
+            pending.chartFavoritesCustomized,
+            base.chartFavoritesCustomized,
+            loaded.chartFavoritesCustomized),
+        searchSectionCustom = pick(pending.searchSectionCustom,
+            base.searchSectionCustom, loaded.searchSectionCustom),
+        searchSectionPlugins = pick(pending.searchSectionPlugins,
+            base.searchSectionPlugins, loaded.searchSectionPlugins),
+        playlistSectionCustom = pick(pending.playlistSectionCustom,
+            base.playlistSectionCustom, loaded.playlistSectionCustom),
+        playlistSectionPlugins = pick(pending.playlistSectionPlugins,
+            base.playlistSectionPlugins, loaded.playlistSectionPlugins),
+        mvSectionCustom = pick(pending.mvSectionCustom,
+            base.mvSectionCustom, loaded.mvSectionCustom),
+        mvSectionPlugins = pick(pending.mvSectionPlugins,
+            base.mvSectionPlugins, loaded.mvSectionPlugins),
+        chartSectionCustom = pick(pending.chartSectionCustom,
+            base.chartSectionCustom, loaded.chartSectionCustom),
+        bannerAnchor = pick(pending.bannerAnchor,
+            base.bannerAnchor, loaded.bannerAnchor),
+        cardWidthContinue = pick(pending.cardWidthContinue,
+            base.cardWidthContinue, loaded.cardWidthContinue),
+        cardWidthPlaylist = pick(pending.cardWidthPlaylist,
+            base.cardWidthPlaylist, loaded.cardWidthPlaylist),
+        cardWidthMv = pick(pending.cardWidthMv,
+            base.cardWidthMv, loaded.cardWidthMv),
+        cardWidthChart = pick(pending.cardWidthChart,
+            base.cardWidthChart, loaded.cardWidthChart),
+        cardWidthBanner = pick(pending.cardWidthBanner,
+            base.cardWidthBanner, loaded.cardWidthBanner),
+        topicDetailCoverMode = pick(pending.topicDetailCoverMode,
+            base.topicDetailCoverMode, loaded.topicDetailCoverMode),
+        topicBannerCoverSource = pick(pending.topicBannerCoverSource,
+            base.topicBannerCoverSource, loaded.topicBannerCoverSource),
+        topicBannerCoverDisplay = pick(pending.topicBannerCoverDisplay,
+            base.topicBannerCoverDisplay, loaded.topicBannerCoverDisplay),
+        chartStampPosition = pick(pending.chartStampPosition,
+            base.chartStampPosition, loaded.chartStampPosition),
+        chartLayoutMode = pick(pending.chartLayoutMode,
+            base.chartLayoutMode, loaded.chartLayoutMode),
+        mergedStampMode = pick(pending.mergedStampMode,
+            base.mergedStampMode, loaded.mergedStampMode),
+        topicUploadedCoverPath = pick(pending.topicUploadedCoverPath,
+            base.topicUploadedCoverPath, loaded.topicUploadedCoverPath),
+        pluginDropdownSortMode = pick(pending.pluginDropdownSortMode,
+            base.pluginDropdownSortMode, loaded.pluginDropdownSortMode),
+        pluginDropdownCommonParticipates = pick(
+            pending.pluginDropdownCommonParticipates,
+            base.pluginDropdownCommonParticipates,
+            loaded.pluginDropdownCommonParticipates),
+    )
+}
+
 class DiscoverSourceSettingsStore(
     private val dao: AppSettingDao,
     private val scope: CoroutineScope,
@@ -221,11 +301,21 @@ class DiscoverSourceSettingsStore(
 
     // fix272 落盘串行化：快速连点不同设置项时旧协程
     // 整表快照可能后完成覆盖新值（内存不受影响、重启
-    // 才暴露）；Mutex 保证按 set 调用顺序落盘
+    // 才暴露）；Mutex 保证按 set 调用顺序落盘。
+    // fix274 load 与 set 同锁串行：旧口径 load 的迁移写
+    // （横幅锚点/封面来源）在锁外，首点切换的落盘可被
+    // 迁移写后完成冲回旧值（第一次切换没保存、第二次
+    // 才行）；load 持锁跑完、set 落盘排队在其后，首点
+    // 即落盘。load 前首点的增量在 load 末尾合并
+    // （mergeDiscoverSettingsDelta），不冲其它落盘设置。
     private val writeMutex = Mutex()
+    private val stateLock = Any()
+    private var loaded = false
+    private var pendingBase: DiscoverSourceSettings? = null
+    private var pendingSnapshot: DiscoverSourceSettings? = null
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
 
     private fun cardWidthOf(
@@ -358,9 +448,20 @@ class DiscoverSourceSettingsStore(
             }
         }
         val unified = loaded
-        if (!userChanged) {
-            _state.value = if (unified.anyVisible) unified
-                else DiscoverSourceSettings()
+        synchronized(stateLock) {
+            val base = pendingBase
+            val pending = pendingSnapshot
+            _state.value = when {
+                base != null && pending != null ->
+                    mergeDiscoverSettingsDelta(unified, base, pending)
+                !userChanged ->
+                    if (unified.anyVisible) unified
+                    else DiscoverSourceSettings()
+                else -> _state.value
+            }
+            pendingBase = null
+            pendingSnapshot = null
+            loaded = true
         }
     }
 
@@ -368,13 +469,24 @@ class DiscoverSourceSettingsStore(
         // 至少保留一项：全关时恢复默认全显示，避免发现页无来源可选
         val safe = if (settings.anyVisible) settings
             else DiscoverSourceSettings()
-        userChanged = true
-        _state.update { safe }
+        synchronized(stateLock) {
+            userChanged = true
+            if (!loaded) {
+                if (pendingBase == null) {
+                    pendingBase = _state.value
+                }
+                pendingSnapshot = safe
+            }
+            _state.value = safe
+        }
         // fix211 全部键同一协程顺序落盘：旧口径每键各起协程，
         // 快速勾选/取消时旧写可能后完成覆盖新值，取消勾选
         // 重进设置又恢复（失效插件常用取消不掉）
         scope.launch {
             writeMutex.withLock {
+            // fix274 锁内取最新状态落盘：load 合并/后续
+            // set 已更新状态时，旧快照不覆盖新值
+            val safe = _state.value
             runCatching {
                 dao.put(AppSettingRow(KEY_ALL, safe.showAll.toString()))
                 dao.put(AppSettingRow(KEY_LOCAL, safe.showLocal.toString()))

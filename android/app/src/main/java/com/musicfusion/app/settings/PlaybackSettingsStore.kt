@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 播放设置（静态代码，未编译验证）：省流模式 + 手动码率档位。
@@ -49,8 +51,36 @@ class PlaybackSettingsStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行（落盘排队在 load 后、迁移写不冲首点）；load
+    // 前的首点变换记录下来，load 末尾重放到落盘值上，
+    // 改的字段即时生效、其余字段不回默认。
+    private val writeMutex = Mutex()
+    private var loaded = false
+    private val pendingTransforms =
+        mutableListOf<(PlaybackSettings) -> PlaybackSettings>()
+
+    private fun applyUserChange(
+        transform: (PlaybackSettings) -> PlaybackSettings,
+    ) {
+        synchronized(pendingTransforms) {
+            userChanged = true
+            if (!loaded) pendingTransforms += transform
+            _state.update(transform)
+        }
+    }
+
+    private fun finishLoad(loadedValue: PlaybackSettings) {
+        synchronized(pendingTransforms) {
+            _state.value = pendingTransforms
+                .fold(loadedValue) { acc, f -> f(acc) }
+            pendingTransforms.clear()
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         val dataSaver = dao.get(KEY_DATA_SAVER)
@@ -64,37 +94,34 @@ class PlaybackSettingsStore(
         val prebufferMode = dao.get(KEY_PREBUFFER_MODE)
             ?.let { name -> PrebufferMode.entries.firstOrNull { it.name == name } }
             ?: PrebufferMode.WIFI
-        if (!userChanged) _state.value =
-            PlaybackSettings(dataSaver, manualBitrateKbps, prebufferMode)
+        finishLoad(PlaybackSettings(
+            dataSaver, manualBitrateKbps, prebufferMode))
     }
 
     fun setDataSaver(mode: DataSaverMode) {
-        userChanged = true
-        _state.update { it.copy(dataSaver = mode) }
-        scope.launch {
-            runCatching { dao.put(AppSettingRow(KEY_DATA_SAVER, mode.name)) }
-        }
+        applyUserChange { it.copy(dataSaver = mode) }
+        persist { dao.put(AppSettingRow(KEY_DATA_SAVER, mode.name)) }
     }
 
     fun setPrebufferMode(mode: PrebufferMode) {
-        userChanged = true
-        _state.update { it.copy(prebufferMode = mode) }
-        scope.launch {
-            runCatching { dao.put(AppSettingRow(KEY_PREBUFFER_MODE, mode.name)) }
-        }
+        applyUserChange { it.copy(prebufferMode = mode) }
+        persist { dao.put(AppSettingRow(KEY_PREBUFFER_MODE, mode.name)) }
     }
 
     /** kbps = null 表示自动；非空吸附到 LADDER 档位后落盘。 */
     fun setManualBitrateKbps(kbps: Int?) {
-        userChanged = true
         val snapped = kbps?.let { TranscodeTier.snapToLadder(it) }
-        _state.update { it.copy(manualBitrateKbps = snapped) }
+        applyUserChange { it.copy(manualBitrateKbps = snapped) }
+        persist {
+            if (snapped == null) dao.deleteByKey(KEY_MANUAL_BITRATE_KBPS)
+            else dao.put(
+                AppSettingRow(KEY_MANUAL_BITRATE_KBPS, snapped.toString()))
+        }
+    }
+
+    private fun persist(block: suspend () -> Unit) {
         scope.launch {
-            runCatching {
-                if (snapped == null) dao.deleteByKey(KEY_MANUAL_BITRATE_KBPS)
-                else dao.put(
-                    AppSettingRow(KEY_MANUAL_BITRATE_KBPS, snapped.toString()))
-            }
+            writeMutex.withLock { runCatching { block() } }
         }
     }
 

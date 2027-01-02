@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * fix80 设备连接设置（原型确认）：车载蓝牙四开关默认全开 +
@@ -36,6 +38,27 @@ data class DeviceConnectionSettings(
     val promptHfpOnlyCar: Boolean = true,
 )
 
+
+/** fix274 load 前首点增量合并：pending 相对 base 改过的
+ * 字段盖到 loaded，其余保留落盘值（同 Discover 口径）。 */
+fun mergeDeviceSettingsDelta(
+    loaded: DeviceConnectionSettings,
+    base: DeviceConnectionSettings,
+    pending: DeviceConnectionSettings,
+): DeviceConnectionSettings {
+    fun <T> pick(p: T, b: T, l: T): T = if (p != b) p else l
+    return DeviceConnectionSettings(
+        carAutoPlay = pick(pending.carAutoPlay, base.carAutoPlay, loaded.carAutoPlay),
+        carAutoPause = pick(pending.carAutoPause, base.carAutoPause, loaded.carAutoPause),
+        carLyricSync = pick(pending.carLyricSync, base.carLyricSync, loaded.carLyricSync),
+        duckOnCallNav = pick(pending.duckOnCallNav, base.duckOnCallNav, loaded.duckOnCallNav),
+        dlnaCast = pick(pending.dlnaCast, base.dlnaCast, loaded.dlnaCast),
+        oldCarCompatMode = pick(pending.oldCarCompatMode, base.oldCarCompatMode, loaded.oldCarCompatMode),
+        bluetoothPhoneMusic = pick(pending.bluetoothPhoneMusic, base.bluetoothPhoneMusic, loaded.bluetoothPhoneMusic),
+        promptHfpOnlyCar = pick(pending.promptHfpOnlyCar, base.promptHfpOnlyCar, loaded.promptHfpOnlyCar),
+    )
+}
+
 class DeviceConnectionSettingsStore(
     private val dao: AppSettingDao,
     private val scope: CoroutineScope,
@@ -46,8 +69,42 @@ class DeviceConnectionSettingsStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行，load 前首点增量合并、落盘写锁内最新状态，
+    // 第一次切换即落盘且不冲其它落盘设置。
+    private val writeMutex = Mutex()
+    private val stateLock = Any()
+    private var loaded = false
+    private var pendingBase: DeviceConnectionSettings? = null
+    private var pendingSnapshot: DeviceConnectionSettings? = null
+
+    private fun applySnapshot(next: DeviceConnectionSettings) {
+        synchronized(stateLock) {
+            userChanged = true
+            if (!loaded) {
+                if (pendingBase == null) pendingBase = _state.value
+                pendingSnapshot = next
+            }
+            _state.value = next
+        }
+    }
+
+    private fun finishLoad(loadedValue: DeviceConnectionSettings) {
+        synchronized(stateLock) {
+            val base = pendingBase
+            val pending = pendingSnapshot
+            _state.value = if (base != null && pending != null)
+                mergeDeviceSettingsDelta(loadedValue, base, pending)
+            else if (!userChanged) loadedValue
+            else _state.value
+            pendingBase = null
+            pendingSnapshot = null
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         suspend fun flag(key: String, default: Boolean): Boolean =
@@ -62,13 +119,14 @@ class DeviceConnectionSettingsStore(
             bluetoothPhoneMusic = flag(KEY_BLUETOOTH_PHONE_MUSIC, false),
             promptHfpOnlyCar = flag(KEY_PROMPT_HFP_ONLY_CAR, true),
         )
-        if (!userChanged) _state.value = loaded
+        finishLoad(loaded)
     }
 
     fun set(next: DeviceConnectionSettings) {
-        userChanged = true
-        _state.value = next
+        applySnapshot(next)
         scope.launch {
+            writeMutex.withLock {
+            val next = _state.value
             runCatching {
                 dao.put(AppSettingRow(KEY_CAR_AUTO_PLAY, bit(next.carAutoPlay)))
                 dao.put(AppSettingRow(KEY_CAR_AUTO_PAUSE, bit(next.carAutoPause)))
@@ -78,6 +136,7 @@ class DeviceConnectionSettingsStore(
                 dao.put(AppSettingRow(KEY_OLD_CAR_COMPAT, bit(next.oldCarCompatMode)))
                 dao.put(AppSettingRow(KEY_BLUETOOTH_PHONE_MUSIC, bit(next.bluetoothPhoneMusic)))
                 dao.put(AppSettingRow(KEY_PROMPT_HFP_ONLY_CAR, bit(next.promptHfpOnlyCar)))
+            }
             }
         }
     }

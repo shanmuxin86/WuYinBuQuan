@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 底部菜单入口开关（启用开关，非模块化安装）：我的/MV/K歌/演奏/
@@ -89,8 +91,36 @@ class NavSettingsStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行（落盘排队在 load 后、迁移写不冲首点）；load
+    // 前的首点变换记录下来，load 末尾重放到落盘值上，
+    // 改的字段即时生效、其余字段不回默认。
+    private val writeMutex = Mutex()
+    private var loaded = false
+    private val pendingTransforms =
+        mutableListOf<(NavSettings) -> NavSettings>()
+
+    private fun applyUserChange(
+        transform: (NavSettings) -> NavSettings,
+    ) {
+        synchronized(pendingTransforms) {
+            userChanged = true
+            if (!loaded) pendingTransforms += transform
+            _state.update(transform)
+        }
+    }
+
+    private fun finishLoad(loadedValue: NavSettings) {
+        synchronized(pendingTransforms) {
+            _state.value = pendingTransforms
+                .fold(loadedValue) { acc, f -> f(acc) }
+            pendingTransforms.clear()
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         // 落盘值只有 "false" 视为关闭，其余（缺键/脏值）默认启用
@@ -119,7 +149,7 @@ class NavSettingsStore(
                             dao.get(KEY_LYRIC_CAL_ICON)
                     } ?: LyricCalibrationIconStyle.B,
         )
-        if (!userChanged) _state.value = loaded
+        finishLoad(loaded)
     }
 
     fun setDiscoverEnabled(enabled: Boolean) =
@@ -127,11 +157,12 @@ class NavSettingsStore(
 
     fun setTabOrder(order: List<String>) {
         val clean = NavSettings.normalizeOrder(order)
-        userChanged = true
-        _state.update { it.copy(tabOrder = clean) }
+        applyUserChange { it.copy(tabOrder = clean) }
         scope.launch {
-            runCatching {
-                dao.put(AppSettingRow(KEY_ORDER, clean.joinToString(",")))
+            writeMutex.withLock {
+                runCatching {
+                    dao.put(AppSettingRow(KEY_ORDER, clean.joinToString(",")))
+                }
             }
         }
     }
@@ -176,13 +207,14 @@ class NavSettingsStore(
     fun setLyricCalibrationIcon(
         style: LyricCalibrationIconStyle,
     ) {
-        userChanged = true
-        _state.update {
+        applyUserChange {
             it.copy(lyricCalibrationIcon = style) }
         scope.launch {
-            runCatching {
-                dao.put(AppSettingRow(
-                    KEY_LYRIC_CAL_ICON, style.name))
+            writeMutex.withLock {
+                runCatching {
+                    dao.put(AppSettingRow(
+                        KEY_LYRIC_CAL_ICON, style.name))
+                }
             }
         }
     }
@@ -192,10 +224,11 @@ class NavSettingsStore(
         enabled: Boolean,
         transform: (NavSettings) -> NavSettings,
     ) {
-        userChanged = true
-        _state.update(transform)
+        applyUserChange(transform)
         scope.launch {
-            runCatching { dao.put(AppSettingRow(key, enabled.toString())) }
+            writeMutex.withLock {
+                runCatching { dao.put(AppSettingRow(key, enabled.toString())) }
+            }
         }
     }
 

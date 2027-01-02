@@ -1670,6 +1670,10 @@ private fun DiscoverTopicBanner(
     }
     Column(verticalArrangement =
         Arrangement.spacedBy(tokens.chipSpacing)) {
+        // fix274 展示模式/封面来源切换强制重挂 Pager：
+        // 页面组合缓存不残留旧模式（封面方块↔背景图
+        // 切换发现页即时反映、一眼可辨）
+        androidx.compose.runtime.key(coverDisplay, coverSource) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth(widthFraction)
@@ -1747,15 +1751,18 @@ private fun DiscoverTopicBanner(
                         // 与封面方块模式拉开可辨差异；
                         // 旧口径卡色底+居中小字观感近乎
                         // 不变，用户判为背景图无效果
+                        // fix274 背景图铺满：大首字占满
+                        // 卡片高度靠右、半透明白，与左侧
+                        // 56dp 封面方块一眼可辨
                         Text(
                             DiscoverBannerLogic
                                 .topicCoverFirstChar(banner.word),
-                            fontSize = 72.sp,
+                            fontSize = 110.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.38f),
+                            color = Color.White.copy(alpha = 0.45f),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .padding(end = 24.dp),
+                                .padding(end = 12.dp),
                         )
                     } else if (firstCover != null) {
                         CoverImage(
@@ -1853,6 +1860,7 @@ private fun DiscoverTopicBanner(
                 )
                 }
             }
+        }
         }
         // 页码圆点：当前页实心放大
         Row(

@@ -4,8 +4,8 @@ const vm=r('android/app/src/main/java/com/musicfusion/app/ui/viewmodel/PlayerVie
 const nav=r('android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt');
 const b=r('android/app/build.gradle.kts'); const s=r('server/src/version.ts');
 let n=0; const ok=(c,m)=>{n++; if(!c){console.error('FAIL',m);process.exit(1)}};
-ok(b.includes('?: "0.5.93"')&&b.includes('?: 593000'),'version');
-ok(s.includes('"0.5.93"')&&s.includes('"fix273"'),'server version');
+ok(b.includes('?: "0.5.94"')&&b.includes('?: 594000'),'version');
+ok(s.includes('"0.5.94"')&&s.includes('"fix274"'),'server version');
 const exit=vm.slice(vm.indexOf('fun exitMv'),vm.indexOf('fun onMvModeSelected'));
 ok(exit.includes('if (!queue.isPlaying) queue.togglePlay()'),'exitMv queue state');
 ok(!exit.includes('if (!_state.value.isPlaying) queue.togglePlay()'),'no mv state check');

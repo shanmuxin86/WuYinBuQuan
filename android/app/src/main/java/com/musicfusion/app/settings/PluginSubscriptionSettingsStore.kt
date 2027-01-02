@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * fix82 在线音乐插件订阅设置（原型确认）：订阅地址列表、
@@ -65,6 +67,29 @@ data class PluginSubscriptionSettings(
     }
 }
 
+
+/** fix274 load 前首点增量合并：pending 相对 base 改过的
+ * 字段盖到 loaded，其余保留落盘值（同 Discover 口径）。 */
+fun mergePluginSubscriptionDelta(
+    loaded: PluginSubscriptionSettings,
+    base: PluginSubscriptionSettings,
+    pending: PluginSubscriptionSettings,
+): PluginSubscriptionSettings {
+    fun <T> pick(p: T, b: T, l: T): T = if (p != b) p else l
+    return PluginSubscriptionSettings(
+        subscriptions = pick(pending.subscriptions, base.subscriptions, loaded.subscriptions),
+        subscriptionNames = pick(pending.subscriptionNames, base.subscriptionNames, loaded.subscriptionNames),
+        subscriptionTokens = pick(pending.subscriptionTokens, base.subscriptionTokens, loaded.subscriptionTokens),
+        hiddenSubscriptions = pick(pending.hiddenSubscriptions, base.hiddenSubscriptions, loaded.hiddenSubscriptions),
+        customProxies = pick(pending.customProxies, base.customProxies, loaded.customProxies),
+        selectedProxy = pick(pending.selectedProxy, base.selectedProxy, loaded.selectedProxy),
+        fallbackDirect = pick(pending.fallbackDirect, base.fallbackDirect, loaded.fallbackDirect),
+        autoUpdateMode = pick(pending.autoUpdateMode, base.autoUpdateMode, loaded.autoUpdateMode),
+        checkOnLaunch = pick(pending.checkOnLaunch, base.checkOnLaunch, loaded.checkOnLaunch),
+        loaded = pick(pending.loaded, base.loaded, loaded.loaded),
+    )
+}
+
 class PluginSubscriptionSettingsStore(
     private val dao: AppSettingDao,
     private val scope: CoroutineScope,
@@ -75,8 +100,42 @@ class PluginSubscriptionSettingsStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行，load 前首点增量合并、落盘写锁内最新状态，
+    // 第一次切换即落盘且不冲其它落盘设置。
+    private val writeMutex = Mutex()
+    private val stateLock = Any()
+    private var loaded = false
+    private var pendingBase: PluginSubscriptionSettings? = null
+    private var pendingSnapshot: PluginSubscriptionSettings? = null
+
+    private fun applySnapshot(next: PluginSubscriptionSettings) {
+        synchronized(stateLock) {
+            userChanged = true
+            if (!loaded) {
+                if (pendingBase == null) pendingBase = _state.value
+                pendingSnapshot = next
+            }
+            _state.value = next
+        }
+    }
+
+    private fun finishLoad(loadedValue: PluginSubscriptionSettings) {
+        synchronized(stateLock) {
+            val base = pendingBase
+            val pending = pendingSnapshot
+            _state.value = if (base != null && pending != null)
+                mergePluginSubscriptionDelta(loadedValue, base, pending)
+            else if (!userChanged) loadedValue
+            else _state.value
+            pendingBase = null
+            pendingSnapshot = null
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         suspend fun readLines(key: String): List<String> =
@@ -100,14 +159,14 @@ class PluginSubscriptionSettingsStore(
                 ?.let { it == "1" } ?: true,
             loaded = true,
         )
-        if (!userChanged) _state.value = loaded
-        else _state.value = _state.value.copy(loaded = true)
+        finishLoad(loaded)
     }
 
     fun set(next: PluginSubscriptionSettings) {
-        userChanged = true
-        _state.value = next.copy(loaded = true)
+        applySnapshot(next.copy(loaded = true))
         scope.launch {
+            writeMutex.withLock {
+            val next = _state.value
             runCatching {
                 dao.put(AppSettingRow(
                     KEY_SUBSCRIPTIONS,
@@ -138,6 +197,7 @@ class PluginSubscriptionSettingsStore(
                     KEY_AUTO_MODE, next.autoUpdateMode.name))
                 dao.put(AppSettingRow(
                     KEY_CHECK_ON_LAUNCH, bit(next.checkOnLaunch)))
+            }
             }
         }
     }

@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 播放可视化自定制设置：效果/柱数/增益/峰值/高度/开关，
@@ -39,8 +41,36 @@ class VisualizerSettingsStore(
     @Volatile private var userChanged = false
 
     init {
-        scope.launch { load() }
+        scope.launch { writeMutex.withLock { load() } }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行（落盘排队在 load 后、迁移写不冲首点）；load
+    // 前的首点变换记录下来，load 末尾重放到落盘值上，
+    // 改的字段即时生效、其余字段不回默认。
+    private val writeMutex = Mutex()
+    private var loaded = false
+    private val pendingTransforms =
+        mutableListOf<(VisualizerSettings) -> VisualizerSettings>()
+
+    private fun applyUserChange(
+        transform: (VisualizerSettings) -> VisualizerSettings,
+    ) {
+        synchronized(pendingTransforms) {
+            userChanged = true
+            if (!loaded) pendingTransforms += transform
+            _state.update(transform)
+        }
+    }
+
+    private fun finishLoad(loadedValue: VisualizerSettings) {
+        synchronized(pendingTransforms) {
+            _state.value = pendingTransforms
+                .fold(loadedValue) { acc, f -> f(acc) }
+            pendingTransforms.clear()
+            loaded = true
+        }
+    }
+
 
     suspend fun load() {
         val defaults = VisualizerSettings()
@@ -61,19 +91,17 @@ class VisualizerSettingsStore(
             heightDp = (dao.get(key("height_dp"))?.toIntOrNull() ?: defaults.heightDp)
                 .coerceIn(40, 160),
         )
-        if (!userChanged) _state.value = loaded
+        finishLoad(loaded)
     }
 
     fun setEnabled(enabled: Boolean) {
-        userChanged = true
-        _state.update { it.copy(enabled = enabled) }
+        applyUserChange { it.copy(enabled = enabled) }
         persist(key("enabled"), enabled.toString())
     }
 
     fun setParams(params: VisualizerParams) {
-        userChanged = true
         val clamped = clampVisualizerParams(params)
-        _state.update { it.copy(params = clamped) }
+        applyUserChange { it.copy(params = clamped) }
         persist(key("effect"), clamped.effect.wire)
         persist(key("band_count"), clamped.bandCount.toString())
         persist(key("gain"), clamped.gain.toString())
@@ -82,14 +110,17 @@ class VisualizerSettingsStore(
     }
 
     fun setHeightDp(heightDp: Int) {
-        userChanged = true
         val clamped = heightDp.coerceIn(40, 160)
-        _state.update { it.copy(heightDp = clamped) }
+        applyUserChange { it.copy(heightDp = clamped) }
         persist(key("height_dp"), clamped.toString())
     }
 
     private fun persist(key: String, value: String) {
-        scope.launch { runCatching { dao.put(AppSettingRow(key, value)) } }
+        scope.launch {
+            writeMutex.withLock {
+                runCatching { dao.put(AppSettingRow(key, value)) }
+            }
+        }
     }
 
     companion object {

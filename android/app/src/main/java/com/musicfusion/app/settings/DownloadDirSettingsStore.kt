@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.URLDecoder
 
 /**
@@ -72,25 +74,53 @@ class DownloadDirSettingsStore(
 
     init {
         scope.launch {
-            val uri = runCatching { dao.get(KEY_URI) }.getOrNull()
-            val label = runCatching { dao.get(KEY_LABEL) }.getOrNull()
-            if (!userChanged && !uri.isNullOrBlank()) {
-                _state.value = DownloadDirSettings(
-                    customTreeUri = uri,
-                    customLabel = label?.takeIf { it.isNotBlank() }
-                        ?: DownloadDirLogic.labelOfTreeUri(uri),
-                )
+            writeMutex.withLock {
+                val uri = runCatching { dao.get(KEY_URI) }.getOrNull()
+                val label = runCatching { dao.get(KEY_LABEL) }.getOrNull()
+                finishLoad(
+                    if (!uri.isNullOrBlank()) DownloadDirSettings(
+                        customTreeUri = uri,
+                        customLabel = label?.takeIf { it.isNotBlank() }
+                            ?: DownloadDirLogic.labelOfTreeUri(uri),
+                    ) else DownloadDirSettings())
             }
         }
     }
+    // fix274 load/set 竞态统一修法：load 与落盘同 Mutex
+    // 串行，load 前首点变换重放到落盘值上，第一次切换
+    // 即落盘、相关页即时反映。
+    private val writeMutex = Mutex()
+    private var loaded = false
+    private val pendingTransforms =
+        mutableListOf<(DownloadDirSettings) -> DownloadDirSettings>()
+
+    private fun applyUserChange(
+        transform: (DownloadDirSettings) -> DownloadDirSettings,
+    ) {
+        synchronized(pendingTransforms) {
+            userChanged = true
+            if (!loaded) pendingTransforms += transform
+            _state.value = transform(_state.value)
+        }
+    }
+
+    private fun finishLoad(loadedValue: DownloadDirSettings) {
+        synchronized(pendingTransforms) {
+            _state.value = pendingTransforms
+                .fold(loadedValue) { acc, f -> f(acc) }
+            pendingTransforms.clear()
+            loaded = true
+        }
+    }
+
 
     /** 选定自定义目录（SAF 持久授权由 UI 层先完成）。 */
     fun setCustom(treeUri: String, label: String?) {
-        userChanged = true
         val resolved = label?.takeIf { it.isNotBlank() }
             ?: DownloadDirLogic.labelOfTreeUri(treeUri)
-        _state.value = DownloadDirSettings(treeUri, resolved)
+        applyUserChange { DownloadDirSettings(treeUri, resolved) }
         scope.launch {
+            writeMutex.withLock {
             runCatching {
                 dao.put(AppSettingRow(KEY_URI, treeUri))
                 if (resolved != null) {
@@ -99,17 +129,19 @@ class DownloadDirSettingsStore(
                     dao.deleteByKey(KEY_LABEL)
                 }
             }
+            }
         }
     }
 
     /** 恢复默认公共目录；已下载文件原地保留、不迁移不删除。 */
     fun clearCustom() {
-        userChanged = true
-        _state.value = DownloadDirSettings()
+        applyUserChange { DownloadDirSettings() }
         scope.launch {
-            runCatching {
-                dao.deleteByKey(KEY_URI)
-                dao.deleteByKey(KEY_LABEL)
+            writeMutex.withLock {
+                runCatching {
+                    dao.deleteByKey(KEY_URI)
+                    dao.deleteByKey(KEY_LABEL)
+                }
             }
         }
     }

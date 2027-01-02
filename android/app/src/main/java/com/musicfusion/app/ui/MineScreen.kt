@@ -739,7 +739,7 @@ fun MineScreen(
             "备份 还原 一键备份 一键还原 加密备份 服务器同步 冲突 合并",
             SettingsPage.BACKUP, sectionBase + 1),
         SettingsEntry("发现页", "设置 › 界面与导航 › 底部功能菜单",
-            "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 专题封面 平台下拉排序 榜单卡印戳位置",
+            "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 横幅卡片 专题横幅位置 横幅图片位置 专题封面 平台下拉排序 榜单卡印戳位置",
             SettingsPage.UI_NAV, sectionBase + 5),
         SettingsEntry("播放胶囊", "设置 › 界面与导航 › 通用",
             "播放胶囊 胶囊 歌名歌手 两行 一行 模式标注 竖向标注 关闭胶囊",
@@ -1499,7 +1499,7 @@ fun MineScreen(
                         color = tokens.onSurfaceMuted,
                     )
                     Text(
-                        "横幅位置",
+                        "专题横幅位置",
                         fontSize = tokens.bodySize,
                         fontWeight = FontWeight.Medium,
                     )
@@ -1528,10 +1528,10 @@ fun MineScreen(
                     // fix264 专题封面自定义：详情三选/
                     // 横幅来源（fix265 补随机动态，
                     // fix266 补首字封面四选且为默认）/
-                    // 横幅展示位置，默认专题固定图+首字封面+
+                    // 横幅图片位置，默认专题固定图+首字封面+
                     // 封面方块；详情与横幅独立设置
                     Text(
-                        "专题封面",
+                        "横幅卡片",
                         fontSize = tokens.bodySize,
                         fontWeight = FontWeight.Medium,
                     )
@@ -1637,12 +1637,13 @@ fun MineScreen(
                             color = tokens.onSurfaceMuted,
                         )
                     }
-                    // fix268 顺序：横幅展示位置→横幅
+                    // fix268 顺序：横幅图片位置→横幅
+                    // fix274 改名：横幅展示位置→横幅图片位置
                     // 封面→详情封面（横幅展示改名横幅
                     // 展示位置，方块缩略图改名封面方块，
                     // 自制固定图/专题封面图统一专题固定图）
                     listOf(
-                        Triple("横幅展示位置",
+                        Triple("横幅图片位置",
                             state.discoverSourceSettings
                                 .topicBannerCoverDisplay.label,
                             com.musicfusion.app.settings
