@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.9"') && b.includes('?: 609000'), 'version 0.6.3');
-ok(s.includes('"0.6.9"') && s.includes('"fix289"'), 'server fix283');
+ok(b.includes('?: "0.6.10"') && b.includes('?: 610000'), 'version 0.6.3');
+ok(s.includes('"0.6.10"') && s.includes('"fix290"'), 'server fix283');
 const logic = r('android/app/src/main/java/com/musicfusion/app/player/ArtistMatchLogic.kt');
 ok(logic.includes('fun identityMismatch') &&
   logic.includes('翻唱版?'), 'identity mismatch + cover mark');

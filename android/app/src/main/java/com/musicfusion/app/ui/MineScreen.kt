@@ -733,7 +733,7 @@ fun MineScreen(
     )
     val settingsEntries = listOf(
         SettingsEntry("我的音乐我做主", "设置",
-            "我的音乐我做主 我的歌单 我的曲库 歌单 收藏 本地 NAS 下载",
+            "我的音乐我做主 我的歌单 我的曲库 歌单 收藏 本地 NAS 下载 下载记录",
             SettingsPage.HOME, sectionBase),
         SettingsEntry("新手向导", "设置",
             "新手向导 首次使用 场景模式 全功能 听歌模式 MV模式 " +
@@ -974,7 +974,7 @@ fun MineScreen(
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                "歌单 · 收藏 · 本地 · NAS · 下载",
+                                "歌单 · 收藏 · 本地 · NAS · 下载记录",
                                 fontSize = tokens.captionSize,
                                 color = tokens.onSurfaceMuted,
                             )

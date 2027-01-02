@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+const r = p => fs.readFileSync(p, 'utf8');
+let n = 0;
+const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
+const b = r('android/app/build.gradle.kts');
+const s = r('server/src/version.ts');
+ok(b.includes('?: "0.6.10"') && b.includes('?: 610000'), 'version 0.6.10');
+ok(s.includes('"0.6.10"') && s.includes('"fix290"'), 'server fix290');
+const mine = r('android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt');
+ok(mine.includes('歌单 · 收藏 · 本地 · NAS · 下载记录'), 'subtitle 下载记录');
+const lib = r('android/app/src/main/java/com/musicfusion/app/ui/LibraryScreen.kt');
+ok(lib.includes('DOWNLOADS("下载")'), 'tab 下载不变');
+ok(lib.includes('卡片上=移除记录') && lib.includes('更多下拉=删除文件'), 'card vs menu labels');
+ok(lib.includes('onDeleteDownloadFile(task)'), 'confirm deletes file');
+const nav = r('android/app/src/main/java/com/musicfusion/app/ui/AppNav.kt');
+ok(nav.includes('deleteFile = false') && nav.includes('本机文件保留'), 'remove record keeps file');
+ok(nav.includes('deleteFile = true') && nav.includes('deleteNasTrack(rid)'), 'delete file local+NAS');
+console.log(`fix290-verify ${n} checks ok`);

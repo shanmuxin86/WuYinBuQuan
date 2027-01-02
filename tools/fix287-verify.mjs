@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.9"') && b.includes('?: 609000'), 'version 0.6.9');
-ok(s.includes('"0.6.9"') && s.includes('"fix289"'), 'server fix288');
+ok(b.includes('?: "0.6.10"') && b.includes('?: 610000'), 'version 0.6.10');
+ok(s.includes('"0.6.10"') && s.includes('"fix290"'), 'server fix288');
 const ex = r('android/app/src/main/java/com/musicfusion/app/plugin/MvTitleSongExtractor.kt');
 ok(ex.includes('programMarks') && ex.includes('舞台首秀') &&
   ex.includes('与歌手相邻'), 'extractor logic');

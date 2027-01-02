@@ -118,6 +118,8 @@ fun LibraryScreen(
     onOpenPlaylist: (PlaylistRow) -> Unit,
     onRetryDownload: (DownloadTaskRow) -> Unit,
     onRemoveDownload: (DownloadTaskRow) -> Unit,
+    /** fix290 更多下拉删除文件：真删本地/NAS文件（确认后）。 */
+    onDeleteDownloadFile: (DownloadTaskRow) -> Unit = {},
     onScanLocal: () -> Unit = {},
     /** fix213 进本地选项卡自动扫描默认下载目录刷新列表。 */
     onLocalTabShown: () -> Unit = {},
@@ -908,7 +910,7 @@ fun LibraryScreen(
                             Text(
                                 "移除记录：只移记录、文件保留，" +
                                     "进已删除类可恢复；删除文件：" +
-                                    "删本机文件，记录进已删除类" +
+                                    "删本地/NAS文件，记录进已删除类" +
                                     "可重新下载",
                                 fontSize = tokens.captionSize,
                                 color = tokens.onSurfaceMuted,
@@ -981,22 +983,19 @@ fun LibraryScreen(
                                         track?.let { onPlayLocal(it) }
                                     },
                                     onDeleteMenu = {
-                                        // fix255 已删除更多下拉=
-                                        // 彻底删除，与行内一致
+                                        // fix290 更多下拉=删除文件
+                                        // 真删本地/NAS文件（确认）；
+                                        // 已删除=彻底删除记录
                                         if (task.status == "deleted")
                                             onPurgeDownload(task)
-                                        else if (task.status == "done" &&
-                                            task.target !in
-                                            setOf("nas", "mv"))
+                                        else if (task.status == "done")
                                             pendingDeleteDownload = task
                                         else onRemoveDownload(task)
                                     },
                                     onRemove = {
-                                        if (task.status == "done" &&
-                                            task.target !in
-                                            setOf("nas", "mv"))
-                                            pendingDeleteDownload = task
-                                        else onRemoveDownload(task)
+                                        // fix290 卡片上=移除记录
+                                        // 只移记录、文件保留
+                                        onRemoveDownload(task)
                                     },
                                 )
                             }
@@ -1185,13 +1184,23 @@ fun LibraryScreen(
     pendingDeleteDownload?.let { task ->
         AlertDialog(
             onDismissRequest = { pendingDeleteDownload = null },
-            title = { Text("删除下载文件") },
+            title = { Text("删除文件") },
             text = {
-                Text("确定删除「${task.title}」的本机文件？歌单/收藏中的引用保留，该曲将无法从本机播放，可重新下载。")
+                Text(
+                    if (task.target in setOf("nas", "mv"))
+                        "确定删除「${task.title}」的 NAS 文件？" +
+                            "文件将真删、不可恢复，记录进已删除类" +
+                            "可重新下载；只想保留文件请用卡片上的" +
+                            "「移除记录」。"
+                    else
+                        "确定删除「${task.title}」的本机文件？" +
+                            "文件将真删、不可恢复，歌单/收藏中的" +
+                            "引用保留，记录进已删除类可重新下载；" +
+                            "只想保留文件请用卡片上的「移除记录」。")
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onRemoveDownload(task)
+                    onDeleteDownloadFile(task)
                     pendingDeleteDownload = null
                 }) { Text("删除") }
             },
@@ -1915,31 +1924,26 @@ private fun DownloadCard(
                 }
                 if (task.status == "failed")
                     TextButton(onClick = onRetry) { Text("重试") }
-                // 进行中=取消下载；已完成=删本机文件（确认后删）；
-                // 失败/其他=移除记录
+                // fix290 卡片上=移除记录（只移记录、文件
+                // 保留）；进行中=取消下载
                 if (task.status != "deleted")
                 TextButton(onClick = onRemove) {
                     Text(when {
-                        // 服务端无取消/删除接口：NAS 只移除本地记录
-                        task.target in setOf("nas", "mv") ->
-                            "移除记录（文件保留）"
                         task.status in setOf(
-                            "pending", "downloading", "tagging") -> "取消下载"
-                        task.status == "done" -> "删除文件"
+                            "pending", "downloading", "tagging") &&
+                            task.target !in setOf("nas", "mv") ->
+                            "取消下载"
                         else -> "移除记录"
                     })
                 }
-                            // fix254 更多菜单与行内同口径明示：
-                            // 本机已完成=删除文件，NAS=移除记录；
-                            // fix255 已删除=彻底删除与行内一致
+                            // fix290 更多下拉=删除文件（真删
+                            // 本地/NAS文件，确认后）；已删除=
+                            // 彻底删除记录；未完成=移除记录
                             TrackMoreMenu(
                                 onDelete = onDeleteMenu,
                                 deleteLabel = when {
                                     task.status == "deleted" ->
                                         "彻底删除"
-                                    task.target in
-                                        setOf("nas", "mv") ->
-                                        "移除记录（文件保留）"
                                     task.status == "done" ->
                                         "删除文件"
                                     else -> "移除记录"

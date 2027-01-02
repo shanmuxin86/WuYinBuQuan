@@ -4018,6 +4018,8 @@ private fun AppNavContent(
                                     else "无法重试「${task.title}」：任务状态已变化或下载地址缺失"
                                 }
                             },
+                            // fix290 卡片移除记录：只移记录、
+                            // 文件保留（进行中=取消下载）
                             onRemoveDownload = { task ->
                                 scope.launch {
                                     if (task.target in setOf("nas", "mv")) {
@@ -4025,23 +4027,59 @@ private fun AppNavContent(
                                             .removeNasDownloadRecord(task)
                                         libraryMessage =
                                             "已移除 NAS 下载记录：${task.title}" +
-                                                "（NAS 文件不受影响）"
+                                                "（NAS 文件保留）"
                                         return@launch
                                     }
                                     val removed = container.downloader.remove(
                                         task.id,
-                                        deleteFile = task.status == "done",
+                                        deleteFile = false,
                                     )
                                     libraryMessage = when {
                                         !removed ->
-                                            "删除「${task.title}」文件失败，任务已保留，可稍后重试"
-                                        task.status == "done" ->
-                                            "已删除「${task.title}」本机文件"
+                                            "移除「${task.title}」记录失败，任务已保留，可稍后重试"
                                         task.status in setOf(
                                             "pending", "downloading", "tagging") ->
                                             "已取消下载：${task.title}"
+                                        task.status == "done" ->
+                                            "已移除下载记录：${task.title}" +
+                                                "（本机文件保留）"
                                         else -> "已移除下载记录：${task.title}"
                                     }
+                                }
+                            },
+                            // fix290 更多下拉删除文件：真删
+                            // 本地/NAS文件，记录进已删除类
+                            onDeleteDownloadFile = { task ->
+                                scope.launch {
+                                    if (task.target in setOf("nas", "mv")) {
+                                        val rid = task.recordingId
+                                        if (rid.isNullOrBlank()) {
+                                            libraryMessage =
+                                                "删除「${task.title}」NAS 文件失败：" +
+                                                    "找不到曲库记录，记录已保留"
+                                            return@launch
+                                        }
+                                        libraryMessage = runCatching {
+                                            container.syncManager
+                                                .deleteNasTrack(rid)
+                                            container.syncManager
+                                                .removeNasDownloadRecord(task)
+                                            "已删除「${task.title}」NAS 文件"
+                                        }.getOrElse {
+                                            "删除「${task.title}」NAS 文件失败：" +
+                                                (it.message ?: "未知错误") +
+                                                "，记录已保留"
+                                        }
+                                        return@launch
+                                    }
+                                    val removed = container.downloader.remove(
+                                        task.id,
+                                        deleteFile = true,
+                                    )
+                                    libraryMessage = if (removed)
+                                        "已删除「${task.title}」本机文件"
+                                    else
+                                        "删除「${task.title}」文件失败，任务已保留，可稍后重试"
                                 }
                             },
                         )

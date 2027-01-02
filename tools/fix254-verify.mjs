@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.9"') && b.includes('?: 609000'), 'version 0.5.89');
-ok(s.includes('"0.6.9"') && s.includes('"fix289"'), 'server fix261');
+ok(b.includes('?: "0.6.10"') && b.includes('?: 610000'), 'version 0.5.89');
+ok(s.includes('"0.6.10"') && s.includes('"fix290"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -50,7 +50,7 @@ ok(dl.includes('fix254 本机已完成但文件被手动删除') &&
    dl.includes('publishedExists'), 'missing file deleted');
 const lib = r('android/app/src/main/java/com/musicfusion/app/ui/LibraryScreen.kt');
 ok(lib.includes('移除记录：只移记录、文件保留') &&
-   lib.includes('移除记录（文件保留）') &&
+   lib.includes('卡片上=移除记录') && lib.includes('删除文件') &&
    lib.includes('deleteLabel = when'), 'remove vs delete labels');
 const tca = r('android/app/src/main/java/com/musicfusion/app/ui/TrackCardActions.kt');
 ok(tca.includes('deleteLabel: String = "删除"') &&
