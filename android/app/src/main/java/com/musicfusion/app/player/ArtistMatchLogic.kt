@@ -94,7 +94,11 @@ object ArtistMatchLogic {
         candidateTitle: String?,
     ): Boolean {
         fun core(value: String): String {
-            var t = normalize(value)
+            // 全角括号等中文标点 normalize 的 \p{Punct}
+            // 不覆盖，先剥掉否则于是（翻唱）后缀对不上
+            var t = normalize(value.replace(
+                Regex("[，。、；：？！·・…—「」『』" +
+                    "（）【】《》〈〉“”‘’]"), ""))
             val suffix = Regex(
                 "(翻唱版?|live版?|现场版?|remix|伴奏版?)$")
             while (suffix.containsMatchIn(t)) {
