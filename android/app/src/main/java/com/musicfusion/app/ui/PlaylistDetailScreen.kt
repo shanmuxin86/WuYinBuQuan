@@ -165,9 +165,19 @@ fun PlaylistDetailScreen(
                             )
                         }
                     }
-                    track.album?.let { album ->
+                    // fix293 歌曲卡显示时长（印戳布局冻结，
+                    // 只加时长不改印戳位置）
+                    val durationText = track.durationMs
+                        ?.takeIf { it > 0 }?.let { ms ->
+                            "%d:%02d".format(
+                                ms / 60_000, (ms % 60_000) / 1000)
+                        }
+                    val subtitle = listOfNotNull(
+                        track.album, durationText,
+                    ).joinToString(" · ")
+                    if (subtitle.isNotEmpty()) {
                         Text(
-                            album, fontSize = tokens.captionSize,
+                            subtitle, fontSize = tokens.captionSize,
                             color = tokens.onSurfaceMuted,
                         )
                     }

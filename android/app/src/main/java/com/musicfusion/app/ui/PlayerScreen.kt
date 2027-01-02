@@ -16,6 +16,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -233,6 +235,8 @@ data class PlayerUiState(
     val playOrderLabel: String = "顺序播放",
     /** fix225 当前播放直链（分享复制链接用，本地为空）。 */
     val shareUrl: String? = null,
+    /** fix293 手动点播找版超上限弹窗（继续找/换下一首）。 */
+    val findVersionPrompt: Boolean = false,
 )
 
 /** 歌词搜索候选（跨插件）：点选后由 ViewModel 取词绑定当前歌曲。 */
@@ -294,6 +298,10 @@ fun PlayerScreen(
     onDownload: () -> Unit,
     onOpenQueue: () -> Unit,
     onCollapse: () -> Unit,
+    /** fix293 这不是我要的版本/找版弹窗动作。 */
+    onMarkWrongVersion: () -> Unit = {},
+    onContinueFinding: () -> Unit = {},
+    onSkipFinding: (Boolean) -> Unit = {},
     themeStyle: ThemeStyle = ThemeStyle.CLASSIC,
     themeMode: ThemeMode = ThemeMode.LIGHT,
     customAccent: Long? = null,
@@ -698,7 +706,7 @@ fun PlayerScreen(
                 ThemeStyle.PROTOTYPE -> ClassicPlayer(
                     state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
                     onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
-                    onCollapse, onPlayModeSelected,
+                    onCollapse, onMarkWrongVersion, onPlayModeSelected,
                     visualizerFrameSource, visualizerParams, visualizerDemoMode,
                     visualizerEnabled, visualizerHeightDp,
                     playerControlSettings, appearance,
@@ -742,7 +750,7 @@ fun PlayerScreen(
                 ThemeStyle.STAGE -> StagePlayer(
                     state, tokens, onTogglePlay, onNext, onPrevious, onSeek,
                     onToggleFavorite, onSwitchSource, onDownload, onOpenQueue,
-                    onCollapse, coverPalette, onPlayModeSelected,
+                    onCollapse, onMarkWrongVersion, coverPalette, onPlayModeSelected,
                     visualizerFrameSource, visualizerParams, visualizerDemoMode,
                     visualizerEnabled, visualizerHeightDp,
                     playerControlSettings, appearance,
@@ -812,12 +820,54 @@ fun PlayerScreen(
                     onClose = onCloseLyricSearch,
                 )
             }
+            // fix293 手动点播找版超上限才弹窗（连播/
+            // 后台/锁屏队列侧已拦截不进此状态）
+            if (state.findVersionPrompt) {
+                var autoSkipFuture by remember {
+                    mutableStateOf(false)
+                }
+                AlertDialog(
+                    onDismissRequest = onContinueFinding,
+                    title = { Text("还在找正确版本") },
+                    text = {
+                        Column {
+                            Text(
+                                "《${state.title}》找正确版本" +
+                                    "已超过等待上限，继续找" +
+                                    "还是换下一首？")
+                            Row(
+                                verticalAlignment =
+                                    androidx.compose.ui.Alignment
+                                        .CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = autoSkipFuture,
+                                    onCheckedChange = {
+                                        autoSkipFuture = it
+                                    },
+                                )
+                                Text("以后自动跳过")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = onContinueFinding) {
+                            Text("继续找")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            onSkipFinding(autoSkipFuture)
+                        }) { Text("换下一首") }
+                    },
+                )
+            }
         }
     }
 }
 
 /** fix292 深色背景样式前景令牌：流光/模糊/纯黑底上
- * 文字转浅色保对比（当前样式原样返回零变化）。 */
+ * 文字转浅色保对比（取色渐变原样返回零变化）。 */
 private fun playerBgTokens(
     tokens: MusicFusionTokens,
     appearance: PlayerAppearanceSettings,
@@ -840,7 +890,7 @@ private fun playerBgTokens(
 
 /**
  * fix292 共用背景层（经典/舞台/歌词全屏三处）：
- * 当前样式不绘（原渲染路径不变）；流光=三团径向光斑
+ * 取色渐变不绘（原渲染路径不变）；流光=三团径向光斑
  * 正弦轨迹缓慢漂移（颜色取封面取色压暗，跟随关传
  * null 用主题色，暂停冻结）；模糊封面=封面铺满+模糊
  * +暗罩（Android 12 以下回落暗罩铺满，minSdk 26）；
@@ -933,6 +983,7 @@ private fun ClassicPlayer(
     onDownload: () -> Unit,
     onOpenQueue: () -> Unit,
     onCollapse: () -> Unit,
+    onMarkWrongVersion: () -> Unit = {},
     onPlayModeSelected: (PlayMode) -> Unit = {},
     visualizerFrameSource: VisualizerFrameSource? = null,
     visualizerParams: VisualizerParams = VisualizerParams(),
@@ -1044,7 +1095,8 @@ private fun ClassicPlayer(
         PlayerTitleBlock(state, effTokens, muted = effTokens.onSurfaceMuted,
             onSwitchSource = onSwitchSource,
             showSwitchSourceButton =
-                playerControlSettings.showSwitchSourceButton)
+                playerControlSettings.showSwitchSourceButton,
+            onMarkWrongVersion = onMarkWrongVersion)
         // fix249 小修 标题-封面间距缩小，封面歌词整体上移
         Spacer(Modifier.height(4.dp))
         // fix73 封面原位不动，只换呈现效果；可视化已移控制条上方
@@ -1183,6 +1235,7 @@ private fun StagePlayer(
     onDownload: () -> Unit,
     onOpenQueue: () -> Unit,
     onCollapse: () -> Unit,
+    onMarkWrongVersion: () -> Unit = {},
     coverPalette: CoverPalette? = null,
     onPlayModeSelected: (PlayMode) -> Unit = {},
     visualizerFrameSource: VisualizerFrameSource? = null,
@@ -1317,6 +1370,7 @@ private fun StagePlayer(
                 onSwitchSource = onSwitchSource,
                 showSwitchSourceButton =
                     playerControlSettings.showSwitchSourceButton,
+                onMarkWrongVersion = onMarkWrongVersion,
             )
             // fix249 小修 同经典标题-封面间距缩小
             Spacer(Modifier.height(4.dp))
@@ -1448,6 +1502,9 @@ private fun PlayerTitleBlock(
     /** fix291 手动换源图标开关（详情/歌词全屏独立设置，
      * 默认开；关只隐藏图标，自动换源不受影响）。 */
     showSwitchSourceButton: Boolean = true,
+    /** fix293 这不是我要的版本（详情来源行下，歌词
+     *  全屏不传保持纯净）。 */
+    onMarkWrongVersion: (() -> Unit)? = null,
     // fix167 歌词全屏把返回/歌词调整移到歌名行左右两端，
     // 与歌名垂直居中，不再挤占歌手/来源音质行的宽度；
     // 经典/舞台不传槽位，标题布局与原来完全一致
@@ -1599,6 +1656,19 @@ private fun PlayerTitleBlock(
         Text(state.sourceLabel, fontSize = artistSize, color = muted,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false))
+    }
+    // fix293 这不是我要的版本：标记错版黑名单并
+    // 立即换下一个候选（在线来源才显示）
+    if (onMarkWrongVersion != null &&
+        state.qualityAdjustable && state.title.isNotBlank()) {
+        TextButton(
+            onClick = onMarkWrongVersion,
+            modifier = Modifier.align(
+                androidx.compose.ui.Alignment.CenterHorizontally),
+        ) {
+            Text("这不是我要的版本",
+                fontSize = tokens.captionSize, color = muted)
+        }
     }
   }
 }
@@ -2317,8 +2387,9 @@ private fun CoverStyleView(
         label = "coverBreath",
     )
     val spin = rotation
-    // fix292 粒子外散相位时钟：仅外散开启且播放时跑，
-    // 暂停冻结（现有粒子分支不动）
+    // fix293 粒子律动扩散相位时钟：仅开启且播放时
+    // 跑，暂停冻结；扩散速度随音频电平律动（电平
+    // 高扩散快、电平低放慢），现有粒子分支不动
     var outwardPhase by remember { mutableStateOf(0f) }
     LaunchedEffect(fx, state.isPlaying) {
         if (fx != CoverFx.PARTICLES_OUTWARD ||
@@ -2329,8 +2400,10 @@ private fun CoverStyleView(
         while (true) {
             withFrameMillis { frame ->
                 if (lastFrame > 0) {
+                    // 基础周期约 6s 一轮，电平律动调速
+                    val speed = 0.55f + level * 1.1f
                     outwardPhase = (outwardPhase +
-                        (frame - lastFrame) / 3600f) % 1f
+                        (frame - lastFrame) / 6000f * speed) % 1f
                 }
                 lastFrame = frame
             }
@@ -2483,33 +2556,83 @@ private fun CoverStyleView(
                 }
             }
             CoverFx.PARTICLES_OUTWARD -> {
-                // fix292 粒子外散：44 粒从中心向外发散，
-                // 半径随生命周期增大、渐隐渐小、循环重生；
-                // 画布扩到封面盒外（1.5 倍居中溢出绘制），
-                // 纯 Canvas 圆点无模糊，颜色互补确保色
-                Canvas(Modifier.size(size * 1.5f)) {
-                    val count = 44
-                    for (i in 0 until count) {
-                        val seed = (i * 2654435761L % 1000) / 1000f
-                        val seed2 = (i * 40503L % 1000) / 1000f
-                        val frac = (outwardPhase + seed) % 1f
-                        val angle = seed2 * 6.28318f + frac * 0.6f
-                        val radius = this.size.minDimension *
-                            (0.06f + frac * 0.42f)
-                        val pos = Offset(
-                            center.x + kotlin.math.cos(angle) *
-                                radius,
-                            center.y + kotlin.math.sin(angle) *
-                                radius,
-                        )
-                        drawCircle(
-                            glowColor.copy(
-                                alpha = ((1f - frac) * 0.85f *
-                                    (0.6f + level * 0.4f))
-                                    .coerceIn(0f, 1f)),
-                            radius = 1.5f + (1f - frac) * 4.5f,
-                            center = pos,
-                        )
+                // fix293 粒子律动扩散（用户定版）：一轮轮
+                // 圆点从唱片周围随机位置、随机大小出现，
+                // 随音乐节奏快慢往外扩散，下一轮跟上、
+                // 快追上上一轮时最早一轮淡出消失，循环
+                // 反复。多轮波次重叠（4 轮错相位），每轮
+                // 确定性种子位置/粒径防重组跳变，大粒子
+                // 肉眼清晰，画布 requiredSize 扩到封面盒
+                // 外 1.8 倍不被父约束裁切，暂停冻结。
+                // 现有粒子（PARTICLES）原样不动。
+                Canvas(
+                    Modifier.requiredSize(size * 1.8f)
+                        .align(Alignment.Center),
+                ) {
+                    val waves = 4
+                    val perWave = 14
+                    for (wave in 0 until waves) {
+                        // 本轮扩散进度：错相位重叠，下一轮
+                        // 跟上时上一轮已扩到外圈淡出
+                        val frac = (outwardPhase +
+                            wave.toFloat() / waves) % 1f
+                        // 淡入快、末段淡出消失
+                        val waveAlpha = when {
+                            frac < 0.12f -> frac / 0.12f
+                            frac > 0.72f ->
+                                (1f - frac) / 0.28f
+                            else -> 1f
+                        }.coerceIn(0f, 1f)
+                        if (waveAlpha <= 0.01f) continue
+                        // 轮次代际：每扩散一整圈换一批随机
+                        // 位置/粒径（确定性种子）
+                        val generation =
+                            (outwardPhase * waves).toInt() +
+                                wave
+                        for (i in 0 until perWave) {
+                            val seedBase =
+                                (generation * 131L + wave * 17L +
+                                    i * 2654435761L)
+                            val seed =
+                                (seedBase % 1000) / 1000f
+                            val seed2 =
+                                ((seedBase / 7) % 1000) / 1000f
+                            val seed3 =
+                                ((seedBase / 13) % 1000) / 1000f
+                            val angle = seed * 6.28318f +
+                                frac * 0.35f
+                            // 从唱片周围出现往外扩散到盒外
+                            val radius =
+                                this.size.minDimension *
+                                    (0.16f + frac * 0.34f +
+                                        seed2 * 0.03f)
+                            val pos = Offset(
+                                center.x +
+                                    kotlin.math.cos(angle) *
+                                        radius,
+                                center.y +
+                                    kotlin.math.sin(angle) *
+                                        radius,
+                            )
+                            val alpha = (waveAlpha * 0.95f *
+                                (0.75f + level * 0.25f))
+                                .coerceIn(0f, 1f)
+                            // 随机大小大粒子，扩散中略缩小
+                            val particleRadius =
+                                (3.2f + seed3 * 3.4f -
+                                    frac * 1.4f).dp.toPx()
+                            drawCircle(
+                                glowColor.copy(
+                                    alpha = alpha * 0.28f),
+                                radius = particleRadius * 2.2f,
+                                center = pos,
+                            )
+                            drawCircle(
+                                glowColor.copy(alpha = alpha),
+                                radius = particleRadius,
+                                center = pos,
+                            )
+                        }
                     }
                 }
             }

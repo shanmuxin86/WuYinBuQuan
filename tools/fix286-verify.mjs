@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.12"') && b.includes('?: 612000'), 'version 0.6.6');
-ok(s.includes('"0.6.12"') && s.includes('"fix292"'), 'server fix286');
+ok(b.includes('?: "0.6.13"') && b.includes('?: 613000'), 'version 0.6.6');
+ok(s.includes('"0.6.13"') && s.includes('"fix293"'), 'server fix286');
 const synth = r('android/app/src/main/java/com/musicfusion/app/plugin/AuthorMvSynthesis.kt');
 ok(synth.includes('跨插件合成') && synth.includes('dedupKey') &&
   synth.includes('filterMvCandidates'), 'synthesis logic');

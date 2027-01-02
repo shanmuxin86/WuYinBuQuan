@@ -182,6 +182,16 @@ data class MineUiState(
     val manualBitrateKbps: Int? = null,
     /** fix201 切歌预缓冲模式（默认仅 Wi-Fi/有线）。 */
     val prebufferMode: PrebufferMode = PrebufferMode.WIFI,
+    /** fix293 找版等待策略/上限/预验开关/错版黑名单。 */
+    val findVersionWaitStrategy:
+        com.musicfusion.app.player.VersionMatchLogic
+            .WaitStrategy = com.musicfusion.app.player
+            .VersionMatchLogic.WaitStrategy.AUTO_SKIP,
+    val findVersionWaitLimitSec: Int = 8,
+    val preverifyFirstTracks: Boolean = true,
+    val versionBlacklist:
+        List<com.musicfusion.app.settings.BlacklistEntry> =
+            emptyList(),
     /** 歌曲睡眠定时（null = 未设定；电台定时在电台页，互不影响）。 */
     val sleepTimer: SleepTimerState? = null,
     /** 下载目录占用快照（null = 尚未统计完）。 */
@@ -412,6 +422,14 @@ fun MineScreen(
     onDataSaverChange: (DataSaverMode) -> Unit = {},
     onManualBitrateChange: (Int?) -> Unit = {},
     onPrebufferModeChange: (PrebufferMode) -> Unit = {},
+    /** fix293 找版设置回调。 */
+    onFindVersionWaitStrategyChange:
+        (com.musicfusion.app.player.VersionMatchLogic
+            .WaitStrategy) -> Unit = {},
+    onFindVersionWaitLimitChange: (Int) -> Unit = {},
+    onPreverifyFirstTracksChange: (Boolean) -> Unit = {},
+    onClearBlacklistEntry: (String) -> Unit = {},
+    onClearAllBlacklist: () -> Unit = {},
     /** 歌曲睡眠定时：分钟数，null = 取消。 */
     onSleepTimer: (Int?) -> Unit = {},
     onRecognitionProviderChange: (String) -> Unit = {},
@@ -809,6 +827,21 @@ fun MineScreen(
             SettingsPage.PLAYBACK, sectionBase + 3),
         SettingsEntry("播放设置", "设置 › 播放",
             "省流 码率 睡眠定时 转码",
+            SettingsPage.PLAYBACK, sectionBase + 3),
+        // fix293 背景样式第一项改名取色渐变，旧名
+        // 只留搜索别名，选项显示必须是取色渐变
+        SettingsEntry("取色渐变", "设置 › 播放 › 播放设置",
+            "取色渐变 当前样式 背景样式 流光 模糊封面 纯黑 播放背景",
+            SettingsPage.PLAYBACK, sectionBase + 3),
+        // fix293 粒子律动扩散改名，旧名只留搜索别名
+        SettingsEntry("粒子律动扩散", "设置 › 播放 › 播放设置",
+            "粒子律动扩散 粒子外散 粒子 封面特效 扩散",
+            SettingsPage.PLAYBACK, sectionBase + 3),
+        SettingsEntry("找版设置", "设置 › 播放 › 播放设置",
+            "找版 找正确版本 等待策略 自动跳过 等太久问我 一直找到为止 等待上限 预验 错版",
+            SettingsPage.PLAYBACK, sectionBase + 3),
+        SettingsEntry("错版黑名单", "设置 › 播放 › 播放设置",
+            "错版黑名单 不是我要的版本 黑名单 清除错版",
             SettingsPage.PLAYBACK, sectionBase + 3),
         SettingsEntry("车载蓝牙", "设置 › 设备连接",
             "设备连接 车载 蓝牙 汽车 音响 自动播放 自动暂停 车载歌词",
@@ -4524,6 +4557,142 @@ fun MineScreen(
                     )
                     PrebufferChips(
                         state.prebufferMode, onPrebufferModeChange)
+                    // fix293 找版设置：等待策略/上限/预验
+                    Text(
+                        "找版设置（主源是错版/试听/DJ版时自动找正确版本）",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    Text(
+                        "等待策略（手动点播找版太久时；歌单连播不弹窗）",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(tokens.chipSpacing),
+                        verticalArrangement =
+                            Arrangement.spacedBy(tokens.chipSpacing),
+                    ) {
+                        com.musicfusion.app.player
+                            .VersionMatchLogic.WaitStrategy
+                            .entries.forEach { strategy ->
+                                FilterChip(
+                                    selected = state
+                                        .findVersionWaitStrategy ==
+                                        strategy,
+                                    onClick = {
+                                        onFindVersionWaitStrategyChange(
+                                            strategy)
+                                    },
+                                    label = {
+                                        Text(strategy.label,
+                                            maxLines = 1,
+                                            softWrap = false)
+                                    },
+                                )
+                            }
+                    }
+                    Text(
+                        "等待上限（找版超过此时长按等待策略处理）",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(tokens.chipSpacing),
+                    ) {
+                        listOf(5, 8, 15).forEach { sec ->
+                            FilterChip(
+                                selected = state
+                                    .findVersionWaitLimitSec == sec,
+                                onClick = {
+                                    onFindVersionWaitLimitChange(sec)
+                                },
+                                label = {
+                                    Text("约 $sec 秒",
+                                        maxLines = 1,
+                                        softWrap = false)
+                                },
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment
+                                .CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "歌单预验前两首",
+                                fontSize = tokens.bodySize,
+                                color = tokens.onSurface,
+                            )
+                            Text(
+                                "打开歌单/榜单时后台预验前两首" +
+                                    "（沿用预缓冲 Wi-Fi 口径），" +
+                                    "不阻塞列表",
+                                fontSize = tokens.captionSize,
+                                color = tokens.onSurfaceMuted,
+                            )
+                        }
+                        Switch(
+                            checked = state.preverifyFirstTracks,
+                            onCheckedChange =
+                                onPreverifyFirstTracksChange,
+                        )
+                    }
+                    // fix293 错版黑名单查看清除（约30天过期，
+                    // 搜索/补源跳过，手动点卡仍可播）
+                    Text(
+                        "错版黑名单（已标记 ${state.versionBlacklist.size} 条，约30天自动过期）",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    if (state.versionBlacklist.isEmpty()) {
+                        Text(
+                            "暂无错版记录",
+                            fontSize = tokens.captionSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    } else {
+                        state.versionBlacklist.take(20)
+                            .forEach { entry ->
+                                Row(
+                                    verticalAlignment =
+                                        androidx.compose.ui.Alignment
+                                            .CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier =
+                                            Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            "《${entry.title}》" +
+                                                entry.artistText,
+                                            fontSize = tokens.bodySize,
+                                            color = tokens.onSurface,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            "${entry.label} · ${entry.reason}",
+                                            fontSize =
+                                                tokens.captionSize,
+                                            color =
+                                                tokens.onSurfaceMuted,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    TextButton(onClick = {
+                                        onClearBlacklistEntry(
+                                            entry.locator)
+                                    }) { Text("清除") }
+                                }
+                            }
+                        TextButton(
+                            onClick = onClearAllBlacklist,
+                        ) { Text("清除全部错版黑名单") }
+                    }
                     Text(
                         "歌曲睡眠定时（本次设定，到点暂停歌曲播放；" +
                             "与播放详情页睡眠入口同一状态，" +

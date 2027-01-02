@@ -30,6 +30,9 @@ import com.musicfusion.app.settings.RecognitionSettingsStore
 import com.musicfusion.app.settings.DiscoverSourceSettingsStore
 import com.musicfusion.app.settings.PlayerControlSettingsStore
 import com.musicfusion.app.settings.PlayerAppearanceSettingsStore
+import com.musicfusion.app.settings.VersionMatchStore
+import com.musicfusion.app.settings.BlacklistEntry
+import com.musicfusion.app.settings.VerifiedSource
 import com.musicfusion.app.ui.viewmodel.PlaylistDetailViewModel
 import com.musicfusion.app.radio.RadioBrowserClient
 import com.musicfusion.app.radio.RadioPlayer
@@ -246,6 +249,10 @@ class AppContainer(context: Context) {
     // 下方 PlaybackQueue 经 lambda 现读，下首 NAS 曲目起生效
     val playbackSettingsStore = PlaybackSettingsStore(database.settings(), appScope)
 
+    // fix293 错版黑名单+已验证来源记账（落盘 app_settings）
+    val versionMatchStore =
+        VersionMatchStore(database.settings(), appScope)
+
     // fix80 设备连接：车载蓝牙四开关 + DLNA 投放，存 app_settings
     val deviceConnectionSettingsStore =
         DeviceConnectionSettingsStore(database.settings(), appScope)
@@ -310,6 +317,9 @@ class AppContainer(context: Context) {
         serverSuggestWords = {
             syncManager.client()?.searchSuggestWords()
                 ?: emptyList()
+        },
+        isBlacklisted = { locator ->
+            versionMatchStore.isBlacklisted(locator)
         },
     )
 
@@ -454,7 +464,64 @@ class AppContainer(context: Context) {
         resolveBehaviorOf = { pluginId ->
             pluginHealthStore.behaviorOf(pluginId)
         },
-        rescueSources = { track -> discoverViewModel.rescueSources(track) },
+        rescueSources = { track, exclude ->
+            discoverViewModel.rescueSources(track, exclude)
+        },
+        isBlacklisted = { locator ->
+            versionMatchStore.isBlacklisted(locator)
+        },
+        onMarkBlacklisted = { track, badge, reason ->
+            versionMatchStore.markBlacklisted(BlacklistEntry(
+                locator = badge.locator,
+                songKey = com.musicfusion.app.player
+                    .VersionMatchLogic.songKey(
+                        track.title, track.artists),
+                title = track.title,
+                artistText = track.artistText,
+                label = badge.label,
+                reason = reason,
+                markedAtMs = System.currentTimeMillis(),
+            ))
+        },
+        verifiedLocatorOf = { track ->
+            versionMatchStore.verifiedLocator(
+                com.musicfusion.app.player.VersionMatchLogic
+                    .songKey(track.title, track.artists))
+        },
+        onVerifiedSource = { track, badge ->
+            versionMatchStore.recordVerified(VerifiedSource(
+                songKey = com.musicfusion.app.player
+                    .VersionMatchLogic.songKey(
+                        track.title, track.artists),
+                locator = badge.locator,
+                label = badge.label,
+                verifiedAtMs = System.currentTimeMillis(),
+            ))
+        },
+        findVersionConfig = {
+            val settings = playbackSettingsStore.state.value
+            com.musicfusion.app.player.FindVersionConfig(
+                strategy = settings.findVersionWaitStrategy,
+                waitLimitSec =
+                    settings.findVersionWaitLimitSec,
+                preverifyFirstTracks =
+                    settings.preverifyFirstTracks,
+            )
+        },
+        onFindVersionProgress = { track, message ->
+            if (::playerViewModel.isInitialized)
+                playerViewModel.onFindVersionProgress(
+                    track, message)
+        },
+        onFindVersionPrompt = { track ->
+            if (::playerViewModel.isInitialized)
+                playerViewModel.onFindVersionPrompt(track)
+        },
+        onAutoSkipFuture = {
+            playbackSettingsStore.setFindVersionWaitStrategy(
+                com.musicfusion.app.player.VersionMatchLogic
+                    .WaitStrategy.AUTO_SKIP)
+        },
         registerTrack = { locator, track ->
             discoverViewModel.registerTrack(locator, track)
         },

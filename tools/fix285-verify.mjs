@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.12"') && b.includes('?: 612000'), 'version 0.6.6');
-ok(s.includes('"0.6.12"') && s.includes('"fix292"'), 'server fix286');
+ok(b.includes('?: "0.6.13"') && b.includes('?: 613000'), 'version 0.6.6');
+ok(s.includes('"0.6.13"') && s.includes('"fix293"'), 'server fix286');
 const f = r('android/app/src/main/java/com/musicfusion/app/plugin/MvVirtualPerformanceFilter.kt');
 ok(f.includes('虚拟演奏') && f.includes('piano roll') &&
   f.includes('synthesia') && f.includes('扒谱演示'),

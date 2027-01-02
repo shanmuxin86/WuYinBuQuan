@@ -48,6 +48,8 @@ class DiscoverViewModel(
     /** fix257小修 NAS 服务端自定义推荐词拉取（未连接回空）。 */
     private val serverSuggestWords: suspend () -> List<String> =
         { emptyList() },
+    /** fix293 错版黑名单判定（搜索/补源跳过，手动点卡不查）。 */
+    private val isBlacklisted: (String) -> Boolean = { false },
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(DiscoverUiState())
@@ -186,100 +188,154 @@ class DiscoverViewModel(
     }
 
     /**
-     * fix150 单来源失败/返回试听提示片段时自动补源：常用插件
-     * 并发搜同歌（歌名归一相等，且歌手重合或时长差<=8s），
-     * 注册原始对象并返回新来源供队列自动换源，不让收藏的
-     * 单来源歌无源可换。排除已在队列中的插件。
+     * fix293 候选池补源（取代 fix150 首命中口径）：
+     * 主源失败/被拒后不排除整个插件、不只试每插件
+     * 第一条——常用插件序前 8 个插件并发搜同歌，
+     * 同歌名（核心标题一致）同歌手（strictMatch）
+     * 候选全拿、每插件上限 5 条，排除已失败 locator
+     * 与错版黑名单，按 VersionMatchLogic 打分排序
+     * （时长最接近原曲优先、DJ/伴奏沉底）返回，
+     * 队列逐个验真、拒一个试下一个。
+     * 收集口径：首个元数据验真通过候选出现后宽限
+     * 800ms 收齐同批，整池封顶 6 秒，不陪慢插件等满。
      */
-    suspend fun rescueSources(track: MergedTrackUi): List<SourceBadgeUi> {
-        val existing = track.sources.mapNotNull { it.pluginId }.toSet()
+    suspend fun rescueSources(
+        track: MergedTrackUi,
+        excludeLocators: Set<String> = emptySet(),
+    ): List<SourceBadgeUi> {
         val order = com.musicfusion.app.settings.SearchPriority.ordered(
             pluginManager.searchPlugins().map { it.manifest.name },
             sourceSettings.favoritePlugins,
             sourceSettings.favoritesCustomized,
         )
         val plugins = pluginManager.searchPlugins()
-            .filter { it.manifest.id !in existing }
             .sortedBy { order.indexOf(it.manifest.name) }
             .take(8)
         val keyword = (track.title + " " +
             track.artists.joinToString(" ")).trim()
         val gate = Semaphore(4)
-        // fix208 首命中即返回：旧 awaitAll 等齐 8 个插件
-        // （单插件上限 12s），网易云 1s 命中也要陪慢插件
-        // 等满，QQ 慢链竞速补源形同虚设。现任一插件命中
-        // 立即胜出、其余取消；全未命中才返回空。
         return coroutineScope {
-            val jobs = plugins.map { plugin ->
+            val jobs = plugins.mapIndexed { pluginOrder, plugin ->
                 async {
                     gate.withPermit {
                         val page = withTimeoutOrNull(12_000L) {
                             runCatching { plugin.search(keyword, 1) }
                                 .getOrNull()
-                        } ?: return@withPermit null
-                        val hit = page.tracks.firstOrNull { cand ->
-                            // fix255 伴奏版候选拒绝（只有伴奏
-                            // 无人声），继续找同插件下一候选
-                            !com.musicfusion.app.player
-                                .ArtistMatchLogic.isAccompanimentOnly(
-                                    track.title, track.album,
-                                    cand.title, cand.album) &&
-                            normalize(cand.title) == normalize(track.title) &&
-                                // fix243 歌手严格校验：原曲每位
-                                // 歌手都须在候选内+时长差<=10s，
-                                // 同名翻唱/错歌手拒绝，宁可
-                                // 跳下一首不播错歌（真机第十二首）
+                        } ?: return@withPermit emptyList()
+                        val hits = page.tracks.filter { cand ->
+                            com.musicfusion.app.player
+                                .ArtistMatchLogic.titleMatches(
+                                    track.title, cand.title) &&
                                 com.musicfusion.app.player
                                     .ArtistMatchLogic.strictMatch(
-                                        track.artists, cand.artists,
-                                        track.durationMs,
-                                        cand.durationMs,
-                                        com.musicfusion.app.player
-                                            .ArtistMatchLogic
-                                            .RESCUE_DURATION_DIFF_MS)
-                        } ?: return@withPermit null
-                        val locator =
-                            "${plugin.manifest.id}:${hit.platformSongId}"
-                        trackIndex[locator] = hit
-                        SourceBadgeUi(
-                            kind = BadgeKind.ONLINE,
-                            pluginId = plugin.manifest.id,
-                            label = plugin.manifest.name,
-                            bestQuality = hit.qualities
-                                .maxByOrNull { qualityRank(it) },
-                            qualities = hit.qualities,
-                            locator = locator,
-                            trackTitle = hit.title,
-                            trackArtists = hit.artists,
-                            trackCoverUrl = hit.coverUrl,
-                            trackAlbum = hit.album,
-                            trackDurationMs = hit.durationMs,
-                        )
+                                        track.artists, cand.artists)
+                        }
+                        // 每插件内先打分取前 5 条
+                        val ranked = com.musicfusion.app.player
+                            .VersionMatchLogic.rank(
+                                track.title, track.album,
+                                track.durationMs,
+                                hits.mapIndexed { i, cand ->
+                                    com.musicfusion.app.player
+                                        .VersionMatchLogic.Candidate(
+                                            locator = "${plugin.manifest.id}:${cand.platformSongId}",
+                                            title = cand.title,
+                                            artists = cand.artists,
+                                            album = cand.album,
+                                            durationMs = cand.durationMs,
+                                            pluginOrder = pluginOrder,
+                                            indexInPlugin = i,
+                                        )
+                                })
+                            .take(com.musicfusion.app.player
+                                .VersionMatchLogic
+                                .MAX_CANDIDATES_PER_PLUGIN)
+                        val byLocator = hits.associateBy {
+                            "${plugin.manifest.id}:${it.platformSongId}"
+                        }
+                        ranked.mapNotNull { cand ->
+                            val hit = byLocator[cand.locator]
+                                ?: return@mapNotNull null
+                            if (cand.locator in excludeLocators ||
+                                isBlacklisted(cand.locator)) {
+                                return@mapNotNull null
+                            }
+                            trackIndex[cand.locator] = hit
+                            cand to SourceBadgeUi(
+                                kind = BadgeKind.ONLINE,
+                                pluginId = plugin.manifest.id,
+                                label = plugin.manifest.name,
+                                bestQuality = hit.qualities
+                                    .maxByOrNull { qualityRank(it) },
+                                qualities = hit.qualities,
+                                locator = cand.locator,
+                                trackTitle = hit.title,
+                                trackArtists = hit.artists,
+                                trackCoverUrl = hit.coverUrl,
+                                trackAlbum = hit.album,
+                                trackDurationMs = hit.durationMs,
+                            )
+                        }
                     }
                 }
             }
-            // 收集各插件结果：首个非空命中胜出
             val results = kotlinx.coroutines.channels
-                .Channel<SourceBadgeUi?>(
+                .Channel<List<Pair<
+                    com.musicfusion.app.player
+                        .VersionMatchLogic.Candidate,
+                    SourceBadgeUi>>>(
                     kotlinx.coroutines.channels.Channel.UNLIMITED)
             jobs.forEach { d ->
                 launch {
                     results.trySend(
-                        runCatching { d.await() }.getOrNull())
+                        runCatching { d.await() }
+                            .getOrDefault(emptyList()))
                 }
             }
+            val pool = mutableListOf<Pair<
+                com.musicfusion.app.player
+                    .VersionMatchLogic.Candidate, SourceBadgeUi>>()
             var remaining = jobs.size
-            val winners = mutableListOf<SourceBadgeUi>()
-            while (remaining > 0 && winners.size < 3) {
-                val r = if (winners.isEmpty()) results.receive()
-                    else withTimeoutOrNull(800L) {
-                        results.receive()
-                    } ?: break
+            val poolStartMs = System.currentTimeMillis()
+            var firstGoodAtMs = 0L
+            while (remaining > 0) {
+                val elapsed = System.currentTimeMillis() - poolStartMs
+                if (elapsed >= 6_000L) break
+                if (firstGoodAtMs > 0 &&
+                    System.currentTimeMillis() - firstGoodAtMs >=
+                        800L) break
+                val waitMs = minOf(
+                    6_000L - elapsed,
+                    if (firstGoodAtMs > 0)
+                        800L - (System.currentTimeMillis() -
+                            firstGoodAtMs)
+                    else 6_000L - elapsed,
+                ).coerceAtLeast(1L)
+                val r = withTimeoutOrNull(waitMs) {
+                    results.receive()
+                } ?: break
                 remaining--
-                if (r != null) winners.add(r)
+                pool += r
+                if (firstGoodAtMs == 0L && pool.any { (cand, _) ->
+                        com.musicfusion.app.player
+                            .VersionMatchLogic.verifyMetadata(
+                                track.title, track.album,
+                                track.durationMs, cand) == null
+                    }) {
+                    firstGoodAtMs = System.currentTimeMillis()
+                }
             }
             jobs.forEach { it.cancel() }
-            winners
+            // 全局打分排序 + locator 去重
+            val ranked = com.musicfusion.app.player
+                .VersionMatchLogic.rank(
+                    track.title, track.album, track.durationMs,
+                    pool.map { it.first })
+            val badgeByLocator = pool.associate {
+                it.first.locator to it.second
+            }
+            ranked.mapNotNull { badgeByLocator[it.locator] }
+                .distinctBy { it.locator }
         }
     }
 
@@ -3843,7 +3899,24 @@ st.chartCommonNames.indexOf(it.pluginName)
             var remaining = plugins.size + if (wantJellyfin) 1 else 0
             var doneCount = 0
             fun publish() {
-                val onlineResults = merge(accumulated)
+                // fix293 搜索跳过错版黑名单来源（手动点
+                // 其他列表卡仍可播）；带歌手名时同歌手
+                // 置顶、异歌手降序不删（稳定排序）
+                val mergedOnline = merge(accumulated)
+                    .filter { t ->
+                        t.sources.any {
+                            !isBlacklisted(it.locator)
+                        }
+                    }
+                val onlineResults = if (
+                    com.musicfusion.app.player.VersionMatchLogic
+                        .queryNamesArtist(
+                            keyword,
+                            mergedOnline.map { it.artists })
+                ) mergedOnline.sortedBy { t ->
+                    com.musicfusion.app.player.VersionMatchLogic
+                        .searchArtistRank(keyword, t.artists)
+                } else mergedOnline
                 val results = localResults.map { local ->
                     val match = onlineResults.firstOrNull {
                         normalize(it.title) == normalize(local.title) &&
@@ -3964,6 +4037,11 @@ st.chartCommonNames.indexOf(it.pluginName)
                         if (page?.hasMore == true) anyHasMore = true
                         val more = merge(page?.tracks.orEmpty()
                             .map { plugin to it })
+                            .filter { t ->
+                                t.sources.any {
+                                    !isBlacklisted(it.locator)
+                                }
+                            }
                         remaining--
                         _state.update { state ->
                             val known = state.results.map {

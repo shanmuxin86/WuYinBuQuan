@@ -61,9 +61,9 @@ enum class CoverFx(val label: String) {
     SPECTRUM("频谱条"),
     PARTICLES("粒子"),
     WAVE("海浪翻滚"),
-    // fix292 新增第 8 项粒子外散：现有粒子原样保留，
+    // fix292 新增第 8 项粒子律动扩散（fix293 改名，落盘枚举不变）：现有粒子原样保留，
     // 外散为独立选项（中心向外发散渐隐），不替换不改造
-    PARTICLES_OUTWARD("粒子外散"),
+    PARTICLES_OUTWARD("粒子律动扩散"),
     NONE("无"),
 }
 
@@ -181,10 +181,10 @@ fun resolveSettingIconFx(
     }
 }
 
-/** fix292 背景样式：当前样式排第一作默认值（现渲染
- * 路径原样），其后流光/模糊封面/纯黑为新增选项。 */
+/** fix292 背景样式：取色渐变排第一作默认值（fix293 改名，
+ * 落盘枚举 CURRENT 不变、已选无感），其后流光/模糊封面/纯黑为新增选项。 */
 enum class BackgroundStyle(val label: String) {
-    CURRENT("当前样式"),
+    CURRENT("取色渐变"),
     FLOW("流光"),
     BLUR_COVER("模糊封面"),
     PURE_BLACK("纯黑"),
@@ -227,7 +227,7 @@ data class PlayerAppearanceSettings(
      */
     val lyricDynamicBackground: Boolean = true,
     val lyricCoverFollow: Boolean = true,
-    /** fix292 背景样式（默认当前样式=升级零变化）。 */
+    /** fix292 背景样式（默认取色渐变=升级零变化）。 */
     val backgroundStyle: BackgroundStyle = BackgroundStyle.CURRENT,
     /** fix292 封面旋转开关（默认开，只在外观编辑面板）。 */
     val coverRotationEnabled: Boolean = true,

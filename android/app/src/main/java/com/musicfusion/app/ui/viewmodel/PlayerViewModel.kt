@@ -630,6 +630,7 @@ class PlayerViewModel(
                 lyricSourceLabel = if (keptLines.isNotEmpty())
                     it.lyricSourceLabel else null,
                 isLoading = false, playbackError = null,
+                findVersionPrompt = false,
                 shareUrl = queue.currentStreamUrl)
         }
         startProgressPolling()
@@ -2964,6 +2965,7 @@ class PlayerViewModel(
                     hasMv = track.hasMv ||
                         track.sources.any { s -> s.kind == BadgeKind.MV },
                     isLoading = true, playbackError = null,
+                    findVersionPrompt = false,
                 )
             }
         }
@@ -3043,6 +3045,7 @@ class PlayerViewModel(
                     track.sources.any { s -> s.kind == BadgeKind.MV } ||
                     pluginManager.mvPlugins().isNotEmpty(),
                 isLoading = true, playbackError = null,
+                    findVersionPrompt = false,
                 // fix243 切歌恢复默认音质显示，实际音质待起播回显
                 temporaryQuality = queue.currentTemporaryQuality,
                 actualQuality = null,
@@ -3084,6 +3087,43 @@ class PlayerViewModel(
                 playbackError = message,
                 sourceFallbackNotice = null)
         }
+    }
+
+    /** fix293 找版进度阶段文案（详情加载文案同步明示）。 */
+    fun onFindVersionProgress(
+        track: MergedTrackUi, message: String,
+    ) {
+        if (current !== track && current?.title != track.title) return
+        _state.update {
+            it.copy(isLoading = true, loadingLabel = message)
+        }
+    }
+
+    /** fix293 手动点播找版超上限弹窗（连播不进此路）。 */
+    fun onFindVersionPrompt(track: MergedTrackUi) {
+        if (current !== track && current?.title != track.title) return
+        _state.update { it.copy(findVersionPrompt = true) }
+    }
+
+    /** fix293 弹窗选继续找：关弹窗本曲不再弹。 */
+    fun continueFinding() {
+        queue.continueFinding()
+        _state.update { it.copy(findVersionPrompt = false) }
+    }
+
+    /** fix293 弹窗选换下一首（可勾以后自动跳过）。 */
+    fun skipFinding(autoSkipFuture: Boolean) {
+        _state.update { it.copy(findVersionPrompt = false) }
+        queue.skipFindingTrack(autoSkipFuture)
+    }
+
+    /** fix293 这不是我要的版本：标记黑名单立即换下一个。 */
+    fun markWrongVersion() {
+        _state.update {
+            it.copy(findVersionPrompt = false, isLoading = true,
+                loadingLabel = "已标记错版，正在换下一个…")
+        }
+        queue.markCurrentWrongVersion()
     }
 
     fun pause() {

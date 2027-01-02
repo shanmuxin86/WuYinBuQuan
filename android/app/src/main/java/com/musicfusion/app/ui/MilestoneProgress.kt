@@ -48,6 +48,8 @@ package com.musicfusion.app.ui
  * 总 46/175=26.3%、v0.5 内 36/107=33.6%。
  * fix280 升 v0.6.0 进入 MV 阶段：路线图当前段
  * 自动切 v0.6 MV（2/14），计数口径不变。
+ * fix293 v0.6.13 播放链路找版包：计数不变
+ * 总 46/175、v0.5 内 36/107、v0.6 内 2/14。
  */
 data class MilestoneProgress(
     val version: String,

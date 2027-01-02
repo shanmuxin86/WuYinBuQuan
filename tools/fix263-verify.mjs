@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 const ui = f => r('android/app/src/main/java/com/musicfusion/app/ui/' + f);
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.12"') && b.includes('?: 612000'), 'version 0.5.89');
-ok(s.includes('"0.6.12"') && s.includes('"fix292"'), 'server fix263');
+ok(b.includes('?: "0.6.13"') && b.includes('?: 613000'), 'version 0.5.89');
+ok(s.includes('"0.6.13"') && s.includes('"fix293"'), 'server fix263');
 const mp = ui('MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -35,8 +35,8 @@ ok(ds.includes('fun <T> backfillCovers(') &&
   dvm.includes('logic.backfillCovers('),
   'topic cover backfill from same song other source');
 ok(detail.includes('artistOnlySubtitle') &&
-  detail.includes('if (artistOnlySubtitle) track.artistText'),
-  'daily card second line artist only');
+  detail.includes('歌手+时长'),
+  'daily card second line artist+duration fix293');
 ok(adapters.includes('is JSONObject -> innerAliases') &&
   adapters.includes('"singer", "author", "artistName"') &&
   adapters.includes('fun nameOf(key: String)'),

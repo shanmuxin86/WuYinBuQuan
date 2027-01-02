@@ -353,7 +353,7 @@ fun PlayerAppearanceEditor(
                         enabled = dynamicAvailable,
                     )
                 }
-                // fix292 背景样式：当前样式第一作默认，
+                // fix292 背景样式：取色渐变第一作默认，
                 // 流光/模糊封面/纯黑为新增；动态背景开时
                 // 优先级最高、背景样式不生效并明示
                 CustomizeCategoryHeader(
@@ -379,7 +379,7 @@ fun PlayerAppearanceEditor(
                     if (dynamicOn)
                         "动态背景开启中，背景样式暂不生效，" +
                             "关闭动态背景后按所选样式显示"
-                    else "当前样式为现在在用的取色渐变；" +
+                    else "取色渐变按封面颜色生成渐变背景；" +
                         "全屏背景封面样式时背景样式不生效；" +
                         "流光为流动光斑，模糊封面为封面" +
                         "铺满模糊，纯黑为纯黑底",
@@ -1328,19 +1328,32 @@ private fun CoverFxPreview(tokens: MusicFusionTokens, fx: CoverFx) {
                 body()
             }
             CoverFx.PARTICLES_OUTWARD -> {
-                // 粒子外散预览：中心向外半径递增、渐小渐淡
-                for (i in 0 until 18) {
-                    val seed = (i * 2654435761L % 1000) / 1000f
-                    val angle = seed * 6.28318f
-                    val radius = w * (0.10f + seed * 0.38f)
-                    drawCircle(
-                        tokens.primary.copy(
-                            alpha = 0.85f - seed * 0.6f),
-                        radius = 3.5f - seed * 2f,
-                        center = Offset(
-                            center.x + kotlin.math.cos(angle) * radius,
-                            center.y + kotlin.math.sin(angle) * radius),
-                    )
+                // 粒子律动扩散预览：三轮波次圆点随机
+                // 位置/大小、半径递增向外扩散渐淡
+                for (wave in 0 until 3) {
+                    val frac = wave / 3f
+                    for (i in 0 until 10) {
+                        val seed = ((wave * 17L +
+                            i * 2654435761L) % 1000) / 1000f
+                        val seed2 = ((wave * 31L +
+                            i * 40503L) % 1000) / 1000f
+                        val angle = seed * 6.28318f
+                        val radius = w *
+                            (0.16f + frac * 0.30f)
+                        drawCircle(
+                            tokens.primary.copy(
+                                alpha = 0.95f - frac * 0.65f),
+                            radius = 2.5f + seed2 * 3f -
+                                frac * 1.2f,
+                            center = Offset(
+                                center.x +
+                                    kotlin.math.cos(angle) *
+                                        radius,
+                                center.y +
+                                    kotlin.math.sin(angle) *
+                                        radius),
+                        )
+                    }
                 }
                 body()
             }

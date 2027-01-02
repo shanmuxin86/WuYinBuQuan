@@ -5,6 +5,7 @@ import com.musicfusion.app.data.db.AppSettingRow
 import com.musicfusion.app.player.DataSaverMode
 import com.musicfusion.app.player.PrebufferMode
 import com.musicfusion.app.player.TranscodeTier
+import com.musicfusion.app.player.VersionMatchLogic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,15 @@ data class PlaybackSettings(
     val manualBitrateKbps: Int? = null,
     /** fix201 切歌预缓冲（默认仅 Wi-Fi/有线，蜂窝不耗流量）。 */
     val prebufferMode: PrebufferMode = PrebufferMode.WIFI,
+    /** fix293 找版等待策略（默认自动跳过，不打扰连播）。 */
+    val findVersionWaitStrategy:
+        VersionMatchLogic.WaitStrategy =
+            VersionMatchLogic.WaitStrategy.AUTO_SKIP,
+    /** fix293 找版等待上限秒（5/8/15，默认 8）。 */
+    val findVersionWaitLimitSec: Int = 8,
+    /** fix293 歌单/榜单打开预验前两首（默认开，
+     *  沿用预缓冲 Wi-Fi 口径放行）。 */
+    val preverifyFirstTracks: Boolean = true,
 )
 
 /**
@@ -94,8 +104,18 @@ class PlaybackSettingsStore(
         val prebufferMode = dao.get(KEY_PREBUFFER_MODE)
             ?.let { name -> PrebufferMode.entries.firstOrNull { it.name == name } }
             ?: PrebufferMode.WIFI
+        val waitStrategy = dao.get(KEY_WAIT_STRATEGY)
+            ?.let { name ->
+                VersionMatchLogic.WaitStrategy.entries
+                    .firstOrNull { it.name == name }
+            } ?: VersionMatchLogic.WaitStrategy.AUTO_SKIP
+        val waitLimit = dao.get(KEY_WAIT_LIMIT_SEC)
+            ?.toIntOrNull()
+            ?.takeIf { it in WAIT_LIMIT_TIERS } ?: 8
+        val preverify = dao.get(KEY_PREVERIFY) != "false"
         finishLoad(PlaybackSettings(
-            dataSaver, manualBitrateKbps, prebufferMode))
+            dataSaver, manualBitrateKbps, prebufferMode,
+            waitStrategy, waitLimit, preverify))
     }
 
     fun setDataSaver(mode: DataSaverMode) {
@@ -106,6 +126,40 @@ class PlaybackSettingsStore(
     fun setPrebufferMode(mode: PrebufferMode) {
         applyUserChange { it.copy(prebufferMode = mode) }
         persist { dao.put(AppSettingRow(KEY_PREBUFFER_MODE, mode.name)) }
+    }
+
+    fun setFindVersionWaitStrategy(
+        strategy: VersionMatchLogic.WaitStrategy,
+    ) {
+        applyUserChange {
+            it.copy(findVersionWaitStrategy = strategy)
+        }
+        persist {
+            dao.put(AppSettingRow(KEY_WAIT_STRATEGY, strategy.name))
+        }
+    }
+
+    fun setFindVersionWaitLimitSec(sec: Int) {
+        val snapped = WAIT_LIMIT_TIERS.minByOrNull {
+            kotlin.math.abs(it - sec)
+        } ?: 8
+        applyUserChange {
+            it.copy(findVersionWaitLimitSec = snapped)
+        }
+        persist {
+            dao.put(AppSettingRow(
+                KEY_WAIT_LIMIT_SEC, snapped.toString()))
+        }
+    }
+
+    fun setPreverifyFirstTracks(enabled: Boolean) {
+        applyUserChange {
+            it.copy(preverifyFirstTracks = enabled)
+        }
+        persist {
+            dao.put(AppSettingRow(
+                KEY_PREVERIFY, enabled.toString()))
+        }
     }
 
     /** kbps = null 表示自动；非空吸附到 LADDER 档位后落盘。 */
@@ -129,6 +183,15 @@ class PlaybackSettingsStore(
         const val KEY_DATA_SAVER = "playback.data_saver"
         const val KEY_MANUAL_BITRATE_KBPS = "playback.manual_bitrate_kbps"
         const val KEY_PREBUFFER_MODE = "playback.prebuffer_mode"
+        const val KEY_WAIT_STRATEGY =
+            "playback.find_version_wait_strategy"
+        const val KEY_WAIT_LIMIT_SEC =
+            "playback.find_version_wait_limit_sec"
+        const val KEY_PREVERIFY =
+            "playback.preverify_first_tracks"
+
+        /** fix293 找版等待上限可选档位（秒）。 */
+        val WAIT_LIMIT_TIERS: List<Int> = listOf(5, 8, 15)
 
         /** 手动码率可选档位（kbps），与 TranscodeTier LADDER 同源。 */
         val MANUAL_BITRATE_TIERS: List<Int> = TranscodeTier.LADDER_KBPS

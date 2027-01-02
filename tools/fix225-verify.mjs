@@ -19,6 +19,6 @@ ok(mine.includes('打开可视化窗口')&&!mine.includes('"播放页外观", ex
 ok(queue.includes('val currentStreamUrl'),'stream url');
 ok(player.includes('播放链接：$it')&&mv.includes('播放链接：$it'),'share link text');
 ok(vm.includes('shareUrl = queue.currentStreamUrl')&&vm.includes('shareUrl = result.url')&&vm.includes('shareUrl = url'),'share url wiring');
-ok(b.includes('?: "0.6.12"')&&b.includes('?: 612000'),'version');
-ok(s.includes('"0.6.12"')&&s.includes('"fix292"'),'server version');
+ok(b.includes('?: "0.6.13"')&&b.includes('?: 613000'),'version');
+ok(s.includes('"0.6.13"')&&s.includes('"fix293"'),'server version');
 console.log('fix225-verify',n,'ok');

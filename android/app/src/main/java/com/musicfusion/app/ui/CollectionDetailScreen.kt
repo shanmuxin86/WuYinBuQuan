@@ -670,9 +670,12 @@ private fun DetailTrackRow(
                 )
                 Text(
                     // fix126 来源只留印戳一处，副标题不重复
-                    // fix263 每日推荐第二行只歌手（第一行
-                    // 歌名），不带专辑/时长/专题词占位
-                    if (artistOnlySubtitle) track.artistText
+                    // fix293 歌曲卡显示时长：每日推荐第二行
+                    // 歌手+时长（不带专辑/专题词），印戳不动
+                    if (artistOnlySubtitle) listOf(
+                        track.artistText, track.durationText,
+                    ).filter { it.isNotEmpty() }
+                        .joinToString(" · ")
                     else listOf(
                         track.artistText, track.album.orEmpty(),
                         track.durationText,

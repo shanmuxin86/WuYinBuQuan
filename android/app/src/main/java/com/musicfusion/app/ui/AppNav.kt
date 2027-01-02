@@ -428,6 +428,9 @@ private fun AppNavContent(
     }
     var libraryTabNonce by rememberSaveable { mutableStateOf(0) }
     val playbackSettings by container.playbackSettingsStore.state.collectAsState()
+    // fix293 错版黑名单（设置查看清除）
+    val versionBlacklist by container.versionMatchStore
+        .blacklist.collectAsState()
     val recognitionSettingsState by container.recognitionSettingsStore
         .state.collectAsState()
     var recognitionProvidersLabel by rememberSaveable {
@@ -2170,6 +2173,15 @@ private fun AppNavContent(
             onSeek = { container.playerViewModel.seekTo(it) },
             onToggleFavorite = { container.playerViewModel.toggleFavorite() },
             onSwitchSource = { container.playerViewModel.switchSource() },
+            onMarkWrongVersion = {
+                container.playerViewModel.markWrongVersion()
+            },
+            onContinueFinding = {
+                container.playerViewModel.continueFinding()
+            },
+            onSkipFinding = { autoSkip ->
+                container.playerViewModel.skipFinding(autoSkip)
+            },
             onDownload = {
                 container.playerViewModel.currentTrack()?.let { track ->
                     pendingDownload = PendingDownload(
@@ -4585,6 +4597,13 @@ private fun AppNavContent(
                             dataSaver = playbackSettings.dataSaver,
                             manualBitrateKbps = playbackSettings.manualBitrateKbps,
                             prebufferMode = playbackSettings.prebufferMode,
+                            findVersionWaitStrategy = playbackSettings
+                                .findVersionWaitStrategy,
+                            findVersionWaitLimitSec = playbackSettings
+                                .findVersionWaitLimitSec,
+                            preverifyFirstTracks = playbackSettings
+                                .preverifyFirstTracks,
+                            versionBlacklist = versionBlacklist,
                             sleepTimer = sleepTimer,
                             recognitionSettings = recognitionSettingsState,
                             recognitionProvidersLabel =
@@ -5297,6 +5316,20 @@ private fun AppNavContent(
                             container.playbackSettingsStore::setManualBitrateKbps,
                         onPrebufferModeChange =
                             container.playbackSettingsStore::setPrebufferMode,
+                        onFindVersionWaitStrategyChange = container
+                            .playbackSettingsStore
+                            ::setFindVersionWaitStrategy,
+                        onFindVersionWaitLimitChange = container
+                            .playbackSettingsStore
+                            ::setFindVersionWaitLimitSec,
+                        onPreverifyFirstTracksChange = container
+                            .playbackSettingsStore
+                            ::setPreverifyFirstTracks,
+                        onClearBlacklistEntry = container
+                            .versionMatchStore::clearBlacklisted,
+                        onClearAllBlacklist = container
+                            .versionMatchStore
+                            ::clearAllBlacklisted,
                         onSleepTimer = { minutes ->
                             container.playerViewModel.setSleepTimer(minutes)
                             // 与电台睡眠定时互斥：设定歌曲即取消电台

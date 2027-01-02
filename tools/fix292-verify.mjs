@@ -4,14 +4,14 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.12"') && b.includes('?: 612000'), 'version 0.6.12');
-ok(s.includes('"0.6.12"') && s.includes('"fix292"'), 'server fix292');
+ok(b.includes('?: "0.6.13"') && b.includes('?: 613000'), 'version 0.6.12');
+ok(s.includes('"0.6.13"') && s.includes('"fix293"'), 'server fix292');
 const store = r('android/app/src/main/java/com/musicfusion/app/settings/PlayerAppearanceSettingsStore.kt');
-ok(store.indexOf('CURRENT("当前样式")') < store.indexOf('FLOW("流光")') &&
+ok(store.indexOf('CURRENT("取色渐变")') < store.indexOf('FLOW("流光")') &&
    store.indexOf('FLOW("流光")') < store.indexOf('BLUR_COVER("模糊封面")') &&
    store.indexOf('BLUR_COVER("模糊封面")') < store.indexOf('PURE_BLACK("纯黑")'), 'background order current first');
 ok(store.includes('val backgroundStyle: BackgroundStyle = BackgroundStyle.CURRENT'), 'background default current');
-ok(store.includes('PARTICLES("粒子")') && store.includes('PARTICLES_OUTWARD("粒子外散")'), 'particles kept plus outward');
+ok(store.includes('PARTICLES("粒子")') && store.includes('PARTICLES_OUTWARD("粒子律动扩散")'), 'particles kept plus outward');
 ok(store.includes('val coverRotationEnabled: Boolean = true'), 'rotation default on');
 ok(store.includes('val showLyricTranslation: Boolean = true'), 'translation default on');
 ok(store.includes('KEY_SHOW_LYRIC_TRANSLATION'), 'translation global key');
@@ -27,7 +27,7 @@ const screen = r('android/app/src/main/java/com/musicfusion/app/ui/PlayerScreen.
 ok(screen.includes('private fun PlayerBackgroundLayer'), 'shared background layer');
 ok((screen.match(/PlayerBackgroundLayer\(/g) || []).length >= 4, 'classic/stage/lyric use layer');
 ok(screen.includes('CoverFx.PARTICLES_OUTWARD ->'), 'outward branch');
-ok(screen.includes('val count = 44'), 'outward count <=48');
+ok(screen.includes('val waves = 4'), 'outward waves fix293');
 ok(!screen.includes('val spin = if (state.isPlaying) rotation else 0f'), 'pause freeze not zero');
 ok(screen.includes('showTranslation = appearance.showLyricTranslation'), 'detail translation gate');
 ok(screen.includes('showTranslation = showLyricTranslation'), 'fullscreen translation gate');

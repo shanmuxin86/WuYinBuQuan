@@ -64,8 +64,8 @@ data class ThemeBundleSnapshot(
     /** fix260 计时数字位置随主题（旧快照默认进度条下方）。 */
     val timeLabelPosition: TimeLabelPosition =
         TimeLabelPosition.BELOW_ALIGNED_SEEK10,
-    /** fix292 背景样式随主题（旧快照回落当前样式，
-     * 八预设默认当前样式不改动）。 */
+    /** fix292 背景样式随主题（旧快照回落取色渐变，
+     * 八预设默认取色渐变不改动）。 */
     val backgroundStyle: BackgroundStyle = BackgroundStyle.CURRENT,
     val coverRotationEnabled: Boolean = true,
     val lyricAlign: LyricAlign = LyricAlign.CENTER,

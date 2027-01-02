@@ -6,8 +6,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 // 版本 v0.5.71/fix243 全仓一致
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.12"') && b.includes('?: 612000'), 'version 0.5.71');
-ok(s.includes('"0.6.12"') && s.includes('"fix292"'), 'server version fix243');
+ok(b.includes('?: "0.6.13"') && b.includes('?: 613000'), 'version 0.5.71');
+ok(s.includes('"0.6.13"') && s.includes('"fix293"'), 'server version fix243');
 
 const mine = r('android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt');
 const bundle243 = r('android/app/src/main/java/com/musicfusion/app/settings/ThemeBundle.kt');
@@ -109,7 +109,7 @@ ok(player.includes('detectVerticalDragGestures') &&
 // 10) 熔断计数修复三处
 ok(queue.includes('recordBreakerFailure(mainBadge)'),
    'slow fail counts main');
-ok(queue.includes('版权试听计主源失败'), 'trial counts main');
+ok(queue.includes('recordBreakerFailure(badge)') && queue.includes('TRIAL_CLIP'), 'trial counts main fix293');
 ok(queue.includes('policy = playMissingPolicy()'), 'play policy wired');
 
 // 11) 审查阻断：成功清零推迟到真正起播成功处

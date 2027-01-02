@@ -2,10 +2,10 @@
 import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(p, "utf8");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error(m); n++; };
-ok(read("android/app/build.gradle.kts").includes('?: "0.6.12"') &&
-  read("android/app/build.gradle.kts").includes("?: 612000"), "version 0.5.48/548000");
-ok(read("server/src/version.ts").includes('"0.6.12"') &&
-  read("server/src/version.ts").includes('"fix292"'), "期望服务器 v0.5.48/fix217");
+ok(read("android/app/build.gradle.kts").includes('?: "0.6.13"') &&
+  read("android/app/build.gradle.kts").includes("?: 613000"), "version 0.5.48/548000");
+ok(read("server/src/version.ts").includes('"0.6.13"') &&
+  read("server/src/version.ts").includes('"fix293"'), "期望服务器 v0.5.48/fix217");
 const screen = read("android/app/src/main/java/com/musicfusion/app/ui/DiscoverScreen.kt");
 // fix262 下拉位移跟手放大1.6倍、阈值行程缩短36dp短拉触发
 ok(screen.includes("(pullDistance * 1.6f).toDp()") &&
@@ -27,11 +27,13 @@ const queue = read("android/app/src/main/java/com/musicfusion/app/player/Playbac
 ok(!queue.includes("if (urlCache.size > 64) urlCache.clear()") &&
   queue.includes("minByOrNull { it.value.atMs }"), "直链缓存只淘汰最旧不整表清空");
 ok(queue.includes("prefetchDetailOne(tracks.first()") &&
-  queue.includes("priority = true"), "榜单首曲优先预取保留");
+  queue.includes("priority = !switchingTrack"),
+  "榜单首曲优先预取保留 fix293 空闲才优先");
 ok(read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/PlayerViewModel.kt")
   .includes("tracks.take(20)"), "歌词预取前20行含第12首");
-ok(queue.includes("补源前3个来源并行竞速") && queue.includes("delay(4_000)"),
-  "远行取链失败补源竞速提前多源");
+ok(queue.includes("补源候选全部并入") &&
+  queue.includes("delay(800L * order)"),
+  "远行取链失败补源竞速 fix293 候选池错峰");
 ok(queue.includes("rest.chunked"), "可见行预取恢复分片串行成功口径");
 ok(read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverViewModel.kt")
   .includes("ArtistMatchLogic.strictMatch"), "补源歌手严格校验（fix243）");

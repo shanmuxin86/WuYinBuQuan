@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.12"') && b.includes('?: 612000'), 'version 0.5.89');
-ok(s.includes('"0.6.12"') && s.includes('"fix292"'), 'server fix261');
+ok(b.includes('?: "0.6.13"') && b.includes('?: 613000'), 'version 0.5.89');
+ok(s.includes('"0.6.13"') && s.includes('"fix293"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -33,10 +33,10 @@ ok(vm.includes('resumeAfterKaraokeInternal') &&
 const am = r('android/app/src/main/java/com/musicfusion/app/player/ArtistMatchLogic.kt');
 ok(am.includes('fun isAccompanimentOnly'), 'accompaniment logic');
 const pq = r('android/app/src/main/java/com/musicfusion/app/player/PlaybackQueue.kt');
-ok(pq.includes('isAccompanimentOnly') && pq.includes('是伴奏版（无人声），已拒绝'),
+ok(pq.includes('isAccompanimentOnly') && pq.includes('是DJ/混音/伴奏版，已拒绝'),
    'queue reject accompaniment');
 const dv = r('android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverViewModel.kt');
-ok(dv.includes('isAccompanimentOnly') && dv.includes('trackAlbum = hit.album'),
+ok(dv.includes('VersionMatchLogic') && dv.includes('trackAlbum = hit.album'),
    'rescue reject accompaniment');
 // 4 MV 四等分
 const mvD = r('android/app/src/main/java/com/musicfusion/app/ui/MvDetailScreen.kt');

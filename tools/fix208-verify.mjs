@@ -2,24 +2,24 @@
 import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(p, "utf8");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error(m); n++; };
-ok(read("android/app/build.gradle.kts").includes('?: "0.6.12"') &&
-  read("android/app/build.gradle.kts").includes("?: 612000"), "version 0.5.29/548000");
-ok(read("server/src/version.ts").includes('"0.6.12"') &&
-  read("server/src/version.ts").includes('"fix292"'), "期望服务器 v0.5.29/fix208");
+ok(read("android/app/build.gradle.kts").includes('?: "0.6.13"') &&
+  read("android/app/build.gradle.kts").includes("?: 613000"), "version 0.5.29/548000");
+ok(read("server/src/version.ts").includes('"0.6.13"') &&
+  read("server/src/version.ts").includes('"fix293"'), "期望服务器 v0.5.29/fix208");
 const queue = read("android/app/src/main/java/com/musicfusion/app/player/PlaybackQueue.kt");
 ok(queue.includes("isInternalChain") && queue.includes("slowStart"),
   "内部整链判定+慢源标记");
-ok(queue.includes("delay(if (mainDegraded) 1_500 else 4_000)") &&
-  queue.includes("if (!slowStart) delay(4_000)"),
-  "内部整链零延迟竞速/补源，普通插件保持错峰");
+ok(queue.includes("delay(800L * order)") &&
+  queue.includes("poolMode"),
+  "fix293 候选池错峰竞速取代旧4s错峰");
 ok(queue.includes("tracks.drop(1).take(2)"),
   "内部整链详情预取只首曲+2行防堵门");
 ok(queue.includes("priority || isInternalChain(badge)"),
   "内部整链预取超时给足完整预算");
 const discover = read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/DiscoverViewModel.kt");
-ok(discover.includes("首命中即返回") &&
-  discover.includes("winners.size < 3"),
-  "补源首命中胜出不等齐慢插件");
+ok(discover.includes("候选池") &&
+  discover.includes("MAX_CANDIDATES_PER_PLUGIN"),
+  "补源候选池 fix293 每插件上限5不等齐慢插件");
 ok(queue.includes("已换") && queue.includes("startLabel"),
   "自动换源明示不静默");
 const vm = read("android/app/src/main/java/com/musicfusion/app/ui/viewmodel/PlayerViewModel.kt");

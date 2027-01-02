@@ -62,6 +62,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  * session 在播放器实例存续期通常稳定；切歌/换源 prepare 后
  * 仍复查刷新，变化经 [audioSessionIdFlow] 通知宿主重建数据源。
  */
+/** fix293 找版设置快照（设置›播放现读注入队列）。 */
+data class FindVersionConfig(
+    val strategy: VersionMatchLogic.WaitStrategy =
+        VersionMatchLogic.WaitStrategy.AUTO_SKIP,
+    val waitLimitSec: Int = 8,
+    val preverifyFirstTracks: Boolean = true,
+)
+
 class PlaybackQueue(
     context: Context,
     private val scope: CoroutineScope,
@@ -120,9 +128,36 @@ class PlaybackQueue(
         com.musicfusion.app.plugin.PluginResolveBehavior = {
             com.musicfusion.app.plugin.PluginResolveBehavior.UNKNOWN
         },
-    /** fix150 来源耗尽时跨插件自动补源（收藏单来源无源可换）。 */
-    private val rescueSources: suspend (MergedTrackUi) ->
-        List<SourceBadgeUi> = { emptyList() },
+    /** fix293 候选池补源：常用插件同歌名同歌手候选
+     *  全拿（每插件上限5条）打分排序，排除已失败
+     *  locator 与黑名单后返回，队列逐个验真。 */
+    private val rescueSources: suspend (
+        MergedTrackUi, Set<String>) ->
+        List<SourceBadgeUi> = { _, _ -> emptyList() },
+    /** fix293 错版黑名单判定（自动找版跳过，
+     *  手动点卡/手动换源豁免仍可播）。 */
+    private val isBlacklisted: (String) -> Boolean = { false },
+    /** fix293 验真拒绝/用户标记落盘黑名单（带原因）。 */
+    private val onMarkBlacklisted:
+        (MergedTrackUi, SourceBadgeUi, String) -> Unit =
+        { _, _, _ -> },
+    /** fix293 该歌已验证来源 locator（下次直达）。 */
+    private val verifiedLocatorOf:
+        (MergedTrackUi) -> String? = { null },
+    /** fix293 起播成功记账已验证来源。 */
+    private val onVerifiedSource:
+        (MergedTrackUi, SourceBadgeUi) -> Unit = { _, _ -> },
+    /** fix293 找版设置现读（等待策略/上限/预验开关）。 */
+    private val findVersionConfig: () -> FindVersionConfig =
+        { FindVersionConfig() },
+    /** fix293 找版进度阶段文案（详情加载文案同步）。 */
+    private val onFindVersionProgress:
+        (MergedTrackUi, String) -> Unit = { _, _ -> },
+    /** fix293 手动点播找版超上限弹窗（继续找/换下一首）。 */
+    private val onFindVersionPrompt:
+        (MergedTrackUi) -> Unit = {},
+    /** fix293 弹窗勾选「以后自动跳过」落盘策略。 */
+    private val onAutoSkipFuture: () -> Unit = {},
     /** fix245 恢复持久化队列时注册原始插件对象供取链。 */
     private val registerTrack: (String,
         com.musicfusion.app.plugin.PluginTrack) -> Unit =
@@ -228,6 +263,9 @@ class PlaybackQueue(
         }
         shufflePlayed.add(target)
         autoPausedByCarDisconnect = false
+        // fix293 切曲重置找版轮次（失败/拒绝/计时不串歌）
+        resetFindVersionRound()
+        manualExemptLocator = null
         // fix245 手动音质管整个播放队列，切歌不恢复默认；
         // 新队列（setQueue）才清零恢复设置默认
         index = target; sourceIndex = 0
@@ -338,13 +376,31 @@ class PlaybackQueue(
     /** 播放列表点选跳播。 */
     fun playIndex(i: Int) {
         if (i !in queue.indices) return
+        lastTriggerManual = true
         consecutiveAutoSkips = 0 // fix227 手动点播重新计数
         // fix203 手动跳播保留随机预选（目标仍有效，upcoming
         // 会滤掉当前曲补抽），不清计划免预取作废
         moveTo(i)
+        manualExemptLocator = queue.getOrNull(i)
+            ?.sources?.firstOrNull()?.locator
     }
     private var sourceIndex: Int = 0
     private var rescueTriedFor: String? = null
+    // fix293 找版轮次状态：已失败 locator（候选池排除）、
+    // 已拒绝错版计数与原因（提示明说拒了几个为什么）、
+    // 熔断同曲同插件只计一次、手动触发标记（连播不弹窗）、
+    // 手动点卡豁免黑名单的 locator、找版起算时刻与计时器
+    private val failedLocators = mutableSetOf<String>()
+    private var rejectedCount: Int = 0
+    private val rejectedReasons = mutableListOf<String>()
+    private val breakerCountedKeys = mutableSetOf<String>()
+    private var breakerSongKey: String? = null
+    @Volatile private var lastTriggerManual: Boolean = true
+    private var manualExemptLocator: String? = null
+    private var findVersionStartedAtMs: Long = 0L
+    private var findVersionTimerJob: Job? = null
+    private var findVersionPromptShown: Boolean = false
+    private var rescueRound: Boolean = false
     /** fix227 连续版权试听自动跳歌计数：防全队列试听时
      *  无限循环跳；起播成功/手动切歌清零。 */
     private var consecutiveAutoSkips: Int = 0
@@ -454,6 +510,20 @@ class PlaybackQueue(
      */
     private fun recordBreakerFailure(badge: SourceBadgeUi) {
         val pluginId = badge.pluginId ?: return
+        // fix293 同曲同插件多候选失败只计一次：候选池
+        // 一插件 5 条全失败不连计 5 次误熔断；换歌重置
+        val track = queue.getOrNull(index)
+        if (track != null) {
+            val songKey = VersionMatchLogic.songKey(
+                track.title, track.artists)
+            if (breakerSongKey != songKey) {
+                breakerSongKey = songKey
+                breakerCountedKeys.clear()
+            }
+            val key = VersionMatchLogic.breakerCountKey(
+                songKey, pluginId)
+            if (!breakerCountedKeys.add(key)) return
+        }
         if (resolveBreaker.recordFailure(
                 pluginId, System.currentTimeMillis())) {
             android.util.Log.w(
@@ -461,6 +531,224 @@ class PlaybackQueue(
                 "${badge.label} 连续取链失败已熔断5分钟，竞速暂时跳过")
         }
     }
+    /** fix293 新曲/新队列重置找版轮次状态。 */
+    private fun resetFindVersionRound() {
+        failedLocators.clear()
+        rejectedCount = 0
+        rejectedReasons.clear()
+        findVersionStartedAtMs = 0L
+        findVersionPromptShown = false
+        rescueRound = false
+        findVersionTimerJob?.cancel()
+        findVersionTimerJob = null
+    }
+
+    /** fix293 拒绝一个错版：计数+原因+黑名单落盘+
+     *  进度文案明示拒了几个为什么，继续找下一个。 */
+    private fun noteRejected(
+        track: MergedTrackUi,
+        badge: SourceBadgeUi,
+        reason: VersionMatchLogic.RejectReason,
+        markBlacklist: Boolean = true,
+    ) {
+        // 同一候选多轮竞速不重复计数/落盘
+        if (badge.locator in failedLocators) return
+        rejectedCount++
+        rejectedReasons += reason.label
+        failedLocators += badge.locator
+        if (markBlacklist) {
+            onMarkBlacklisted(track, badge, reason.label)
+        }
+        urlCache.remove(
+            badge.locator + "|" + effectiveQuality())
+        if (prefetched?.locator == badge.locator) {
+            prefetched = null
+        }
+        onFindVersionProgress(track,
+            "已拒绝 $rejectedCount 个错版" +
+                "（${rejectedReasons.joinToString("、")}），" +
+                "继续找正确版本…")
+    }
+
+    /** fix293 候选元数据验真（黑名单/坏版本/试听/
+     *  时长差）；手动豁免 locator 不查黑名单。 */
+    private fun metadataRejectReason(
+        track: MergedTrackUi,
+        badge: SourceBadgeUi,
+    ): VersionMatchLogic.RejectReason? {
+        if (badge.kind != BadgeKind.ONLINE) return null
+        if (badge.locator != manualExemptLocator &&
+            isBlacklisted(badge.locator)) {
+            return VersionMatchLogic.RejectReason.BLACKLISTED
+        }
+        return VersionMatchLogic.verifyMetadata(
+            track.title, track.album, track.durationMs,
+            VersionMatchLogic.Candidate(
+                locator = badge.locator,
+                title = badge.trackTitle ?: track.title,
+                artists = badge.trackArtists
+                    .ifEmpty { track.artists },
+                album = badge.trackAlbum,
+                durationMs = badge.trackDurationMs,
+            ))
+    }
+
+    /** fix293 前台判定（后台/锁屏绝不弹窗）。 */
+    private fun appInForeground(): Boolean {
+        val keyguard = appContext.getSystemService(
+            Context.KEYGUARD_SERVICE) as?
+            android.app.KeyguardManager
+        if (keyguard?.isKeyguardLocked == true) return false
+        val am = appContext.getSystemService(
+            Context.ACTIVITY_SERVICE) as?
+            android.app.ActivityManager ?: return true
+        val proc = am.runningAppProcesses
+            ?.firstOrNull { it.pid == android.os.Process.myPid() }
+            ?: return true
+        return proc.importance <=
+            android.app.ActivityManager
+                .RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
+    /**
+     * fix293 找版计时：主源失败/被拒进入找版阶段才
+     * 起算（正常歌主源成功零额外等待、不计时）。
+     * 手动点播超等待上限按策略弹窗/自动跳过；
+     * 连播/后台/锁屏绝不弹窗。歌单第一首卡住短
+     * 宽限约 3 秒（自动跳过策略）跳过保全队。
+     */
+    private fun startFindVersionTimer(
+        gen: Int, track: MergedTrackUi,
+    ) {
+        if (findVersionStartedAtMs > 0L) return
+        findVersionStartedAtMs = System.currentTimeMillis()
+        onFindVersionProgress(track,
+            "主源不可用，正在找正确版本…")
+        val config = findVersionConfig()
+        val limitMs = config.waitLimitSec * 1000L
+        val firstTrackGrace = queue.size > 1 && index == 0 &&
+            config.strategy ==
+                VersionMatchLogic.WaitStrategy.AUTO_SKIP
+        val fireMs = if (firstTrackGrace) {
+            minOf(limitMs,
+                VersionMatchLogic.FIRST_TRACK_GRACE_MS)
+        } else limitMs
+        findVersionTimerJob?.cancel()
+        findVersionTimerJob = scope.launch {
+            delay(fireMs)
+            if (gen != generation) return@launch
+            if (queue.getOrNull(index) !== track &&
+                queue.getOrNull(index)?.title != track.title) {
+                return@launch
+            }
+            val elapsed = System.currentTimeMillis() -
+                findVersionStartedAtMs
+            val action = VersionMatchLogic.waitAction(
+                strategy = config.strategy,
+                manual = lastTriggerManual,
+                foreground = appInForeground(),
+                elapsedMs = maxOf(elapsed, limitMs),
+                limitMs = limitMs,
+            )
+            when (action) {
+                VersionMatchLogic.WaitAction.PROMPT -> {
+                    if (!findVersionPromptShown) {
+                        findVersionPromptShown = true
+                        onFindVersionPrompt(track)
+                    }
+                }
+                VersionMatchLogic.WaitAction.AUTO_SKIP -> {
+                    // 明示自动跳过，不静默切歌
+                    onSourceFallback(track,
+                        "《${track.title}》找正确版本超时" +
+                            "（已拒绝 $rejectedCount 个错版），" +
+                            "已自动跳到下一首")
+                    skipFindingTrack(autoSkipFuture = false)
+                }
+                VersionMatchLogic.WaitAction.KEEP_WAITING -> Unit
+            }
+        }
+    }
+
+    /** fix293 弹窗选「继续找」：本曲不再弹窗。 */
+    fun continueFinding() {
+        findVersionPromptShown = true
+    }
+
+    /** fix293 弹窗/超时换下一首；勾选以后自动跳过
+     *  时落盘策略。单曲队列停住明示不循环。 */
+    fun skipFindingTrack(autoSkipFuture: Boolean) {
+        if (autoSkipFuture) onAutoSkipFuture()
+        val track = queue.getOrNull(index) ?: return
+        findVersionTimerJob?.cancel()
+        if (queue.size <= 1) {
+            generation++
+            playJob?.cancel()
+            switchingTrack = false
+            onAllSourcesFailed(track,
+                "《${track.title}》没找到正确版本" +
+                    rejectedSummary() + "，已停止")
+            return
+        }
+        val target = when (playOrder) {
+            PlayOrder.SHUFFLE -> drawShuffleTarget()
+            PlayOrder.SEQUENTIAL ->
+                if (index < queue.lastIndex) index + 1 else -1
+            PlayOrder.REPEAT_ALL, PlayOrder.REPEAT_ONE ->
+                (index + 1) % queue.size
+        }
+        if (target < 0 || target == index) {
+            generation++
+            playJob?.cancel()
+            switchingTrack = false
+            onAllSourcesFailed(track,
+                "《${track.title}》没找到正确版本" +
+                    rejectedSummary() + "，已停止")
+            return
+        }
+        consecutiveAutoSkips++
+        rescueTriedFor = null
+        lastTriggerManual = false
+        moveTo(target, recordHistory =
+            playOrder == PlayOrder.SHUFFLE)
+        prefetchUpcoming()
+    }
+
+    private fun rejectedSummary(): String =
+        if (rejectedCount > 0)
+            "（已拒绝 $rejectedCount 个错版：" +
+                rejectedReasons.joinToString("、") + "）"
+        else ""
+
+    /**
+     * fix293 播放详情「这不是我要的版本」：当前来源
+     * 标记错版黑名单并立即换下一个候选/补源找版，
+     * 不等整首播完。
+     */
+    fun markCurrentWrongVersion() {
+        val track = queue.getOrNull(index) ?: return
+        val badge = track.sources.getOrNull(sourceIndex)
+            ?: return
+        lastTriggerManual = true
+        manualExemptLocator = null
+        noteRejected(track, badge,
+            VersionMatchLogic.RejectReason.USER_MARKED)
+        onSourceFallback(track,
+            "已标记「这不是我要的版本」，正在换下一个…")
+        resetHttpRecovery()
+        if (sourceIndex < track.sources.lastIndex) {
+            sourceIndex++
+            launchPlay(++generation)
+        } else {
+            rescueTriedFor = null
+            if (!tryRescue(track)) {
+                handleAllSourcesFailed(track,
+                    "《${track.title}》没找到正确版本" +
+                        rejectedSummary())
+            }
+        }
+    }
+
     /**
      * fix141 直链缓存：已取链成功的在线来源按 locator+档位
      * 缓存 10 分钟（与预取同 TTL）。最近播放重播、搜索结果
@@ -567,13 +855,33 @@ class PlaybackQueue(
      */
     fun prefetchTracks(tracks: List<MergedTrackUi>) {
         if (tracks.isEmpty()) return
+        // fix293 歌单/榜单打开预验前两首（不阻塞列表）：
+        // 开关默认开、沿用预缓冲 Wi-Fi 口径；关则前两首
+        // 不预验。第一首卡住找版短宽限跳过保全队
+        // （startFindVersionTimer 第一首宽限）。
+        val config = findVersionConfig()
+        if (config.preverifyFirstTracks &&
+            detailPrefetchAllowed()) {
+            tracks.take(VersionMatchLogic.PREVERIFY_COUNT)
+                .forEachIndexed { i, track ->
+                    scope.launch {
+                        if (i > 0) delay(250)
+                        prefetchDetailOne(track,
+                            prebufferAudio = i == 0,
+                            priority = i == 0 &&
+                                !switchingTrack)
+                    }
+                }
+        }
         // fix207 首曲前台优先取链（QQ 等慢插件首曲预取被
         // 同插件其余行/歌词排队挤占、点播放全部仍要等）：
         // 首曲先启动并抢门，其余行延后 250ms 再并发 3
         // 分片，范围扩到前 20 行（点第二十首也已预取）。
         scope.launch {
+            // fix293 前台取链优先于预取：切歌取链中
+            // 首曲预取不抢门（priority 只在空闲时）
             prefetchDetailOne(tracks.first(), prebufferAudio = true,
-                priority = true)
+                priority = !switchingTrack)
         }
         // fix208 内部整链型同插件取链门串行、单首几十秒，
         // 预取 19 行只会把门堵满几分钟、拖累首曲与下一首；
@@ -610,8 +918,10 @@ class PlaybackQueue(
     ) {
         // fix241 预取避开熔断中插件（必失败占取链门），
         // 改预取未熔断来源；全部熔断不预取
+        // fix293 预取避开黑名单/元数据验真不过来源
         val badge = track.sources.firstOrNull {
-            it.kind == BadgeKind.ONLINE && !breakerOpen(it)
+            it.kind == BadgeKind.ONLINE && !breakerOpen(it) &&
+                metadataRejectReason(track, it) == null
         } ?: return
         // fix245 预取用队列手动档（与 resolveUrl 同口径）
         val cached = urlCache[badge.locator + "|" +
@@ -684,7 +994,9 @@ class PlaybackQueue(
                 // 首来源，熔断中预取必失败）；无则不预取。
                 // 起播后700ms触发已提前，核查无队列阻塞。
                 val badge = next.sources.firstOrNull {
-                    it.kind == BadgeKind.ONLINE && !breakerOpen(it)
+                    it.kind == BadgeKind.ONLINE &&
+                        !breakerOpen(it) &&
+                        metadataRejectReason(next, it) == null
                 } ?: return@launch
                 // fix245 预取下一首用队列手动档
                 val tier = effectiveQuality()
@@ -981,13 +1293,19 @@ class PlaybackQueue(
                     // 顺序到队尾停（下方 pause）
                     when {
                         playOrder == PlayOrder.REPEAT_ONE &&
-                            queue.isNotEmpty() -> playIndex(index)
+                            queue.isNotEmpty() -> {
+                            playIndex(index)
+                            lastTriggerManual = false
+                        }
                         playOrder == PlayOrder.REPEAT_ALL &&
                             queue.isNotEmpty() &&
-                            index >= queue.lastIndex -> playIndex(0)
+                            index >= queue.lastIndex -> {
+                            playIndex(0)
+                            lastTriggerManual = false
+                        }
                         playOrder == PlayOrder.SHUFFLE &&
-                            queue.size > 1 -> next()
-                        index < queue.lastIndex -> next()
+                            queue.size > 1 -> next(autoAdvance = true)
+                        index < queue.lastIndex -> next(autoAdvance = true)
                         // 队列播完：pause 归还通话通道路由
                         else -> player.pause()
                     }
@@ -1003,6 +1321,10 @@ class PlaybackQueue(
     }
 
     fun setQueue(tracks: List<MergedTrackUi>, startIndex: Int = 0) {
+        // fix293 手动点播：找版超上限才弹窗/跳过；
+        // 手动点卡来源豁免黑名单仍可播
+        lastTriggerManual = true
+        resetFindVersionRound()
         consecutiveAutoSkips = 0 // fix227 新队列重新计数
         temporaryQuality = null // fix245 新队列恢复默认音质
         autoPausedByCarDisconnect = false
@@ -1017,6 +1339,8 @@ class PlaybackQueue(
         index = startIndex.coerceIn(0, maxOf(0, tracks.lastIndex))
         if (index in queue.indices) shufflePlayed.add(index)
         sourceIndex = 0
+        manualExemptLocator = queue.getOrNull(index)
+            ?.sources?.firstOrNull()?.locator
         val gen = ++generation
         // 切歌立即停旧声：取链要数秒，旧实现旧曲一直播到新链
         // 就绪才被 setMediaItem 顶掉，听感/详情页都延续上一首
@@ -1108,7 +1432,7 @@ class PlaybackQueue(
      * 现有调用方 viewModelScope.launch { queue.next() } 仍兼容，
      * 通知栏/媒体会话的 seekToNext 也直接转发到此）。
      */
-    fun next() {
+    fun next(autoAdvance: Boolean = false) {
         // fix138 随机：跳随机一首（不与当前同首）；单曲循环
         // 手动下一首仍顺序前进（循环只管播完自动）；
         // fix199 列表循环队尾手动下一首回第一首，顺序保持停
@@ -1123,7 +1447,11 @@ class PlaybackQueue(
             else -> -1
         }
         if (target >= 0) {
-            consecutiveAutoSkips = 0 // fix227 手动下一首清零
+            // fix293 连播自动下一首非手动：找版不弹窗
+            lastTriggerManual = !autoAdvance
+            if (!autoAdvance) {
+                consecutiveAutoSkips = 0 // fix227 手动下一首清零
+            }
             moveTo(target, recordHistory =
                 playOrder == PlayOrder.SHUFFLE)
             // fix203 切歌即补抽随机计划并预取再下一首，
@@ -1134,6 +1462,7 @@ class PlaybackQueue(
 
     /** 上一首（非 suspend，语义同 [next]）。 */
     fun previous() {
+        lastTriggerManual = true
         // fix234 随机上一首回历史栈（刚听过的那首），
         // 当前曲入前进栈，下一首优先回它；无历史才回落
         // 队列前一首。非随机保持原口径（列表循环绕回队尾）
@@ -1194,6 +1523,13 @@ class PlaybackQueue(
         val track = queue.getOrNull(index) ?: return
         val pos = track.sources.indexOf(badge)
         if (pos < 0) return
+        // fix293 手动换源豁免黑名单（用户明确选的来源）
+        lastTriggerManual = true
+        manualExemptLocator = badge.locator
+        // 手动换源新一轮找版计时（旧计时作废）
+        findVersionStartedAtMs = 0L
+        findVersionPromptShown = false
+        findVersionTimerJob?.cancel()
         sourceIndex = pos
         resetHttpRecovery()
         val resumeMs = positionMs
@@ -1290,11 +1626,18 @@ class PlaybackQueue(
             return
         }
         consecutiveAutoSkips++
+        lastTriggerManual = false
         // 提示须在切歌前发（VM 按当前曲守卫），切歌不清除
         // 提示，5 秒淡出（fix226）
-        onSourceFallback(track, if (trial)
-            "《${track.title}》版权试听无法播放，已自动跳到下一首"
-            else "《${track.title}》取链失败，已自动跳到下一首")
+        onSourceFallback(track, when {
+            rejectedCount > 0 ->
+                "《${track.title}》没找到正确版本" +
+                    rejectedSummary() + "，已自动跳到下一首"
+            trial ->
+                "《${track.title}》版权试听无法播放，已自动跳到下一首"
+            else ->
+                "《${track.title}》取链失败，已自动跳到下一首"
+        })
         rescueTriedFor = null
         moveTo(target, recordHistory =
             playOrder == PlayOrder.SHUFFLE)
@@ -1303,35 +1646,52 @@ class PlaybackQueue(
 
     /** fix150 手动换源但只有一个来源时也自动补源。 */
     fun rescueCurrent(): Boolean {
+        lastTriggerManual = true
         val track = queue.getOrNull(index) ?: return false
         rescueTriedFor = null
         return tryRescue(track)
     }
 
-    /** fix150 补源一次：成功把新来源并入当前曲并起播下一来源。 */
+    /**
+     * fix293 候选池找版一次：常用插件同歌名同歌手
+     * 候选全拿（每插件上限5条）打分排序并入来源，
+     * 排除已失败 locator 与黑名单，逐个验真试播；
+     * 原曲标题/歌手/时长不被候选覆盖（验真以原曲
+     * 为准，防 278 秒错版元数据自洽放行）。
+     */
     private fun tryRescue(track: MergedTrackUi): Boolean {
         val key = track.recordingId ?: track.title
         if (rescueTriedFor == key) return false
         if (track.sources.none { it.kind == BadgeKind.ONLINE }) return false
         rescueTriedFor = key
+        rescueRound = true
         val gen = ++generation
-        onSourceFallback(track, "当前来源不可用，正在自动换其他来源…")
+        startFindVersionTimer(gen, track)
+        onFindVersionProgress(track,
+            "正在从常用插件找正确版本…")
         playJob?.cancel()
         playJob = scope.launch {
-            val extra = runCatching { rescueSources(track) }
-                .getOrDefault(emptyList())
-                .filter { b -> track.sources.none { it.locator == b.locator } }
+            val extra = runCatching {
+                rescueSources(track, failedLocators.toSet())
+            }.getOrDefault(emptyList())
+                .filter { b ->
+                    track.sources.none { it.locator == b.locator } &&
+                        b.locator !in failedLocators &&
+                        !isBlacklisted(b.locator)
+                }
             if (gen != generation) return@launch
             if (extra.isEmpty()) {
                 handleAllSourcesFailed(track,
-                    "播放失败：当前来源返回试听/权限提示片段，" +
-                        "其他来源也没找到这首歌")
+                    "《${track.title}》没找到正确版本" +
+                        rejectedSummary() +
+                        "，其他来源也没找到这首歌")
             } else {
+                onFindVersionProgress(track,
+                    "找到 ${extra.size} 个候选，正在逐个验真…")
                 val first = extra.first()
                 val updated = track.copy(
-                    title = first.trackTitle ?: track.title,
-                    artists = first.trackArtists.ifEmpty { track.artists },
-                    coverUrl = first.trackCoverUrl ?: track.coverUrl,
+                    coverUrl = track.coverUrl
+                        ?: first.trackCoverUrl,
                     sources = track.sources + extra)
                 queue = queue.toMutableList().also { it[index] = updated }
                 sourceIndex = track.sources.size
@@ -1364,9 +1724,31 @@ class PlaybackQueue(
 
     private suspend fun resolveWithRace(
         track: MergedTrackUi, startIndex: Int,
+        poolMode: Boolean = false,
     ): RaceOutcome = coroutineScope {
-        val onlineCandidates = (startIndex..track.sources.lastIndex)
+        // fix293 竞速前元数据验真过滤：黑名单/DJ混音/
+        // 试听时长/时长差原曲>10秒候选直接拒绝计数，
+        // 不取链不播；已失败 locator 不重试
+        val allOnline = (startIndex..track.sources.lastIndex)
             .filter { track.sources[it].kind == BadgeKind.ONLINE }
+        val onlineCandidates = allOnline.filter { idx ->
+            val badge = track.sources[idx]
+            if (badge.locator in failedLocators) {
+                return@filter false
+            }
+            val reason = metadataRejectReason(track, badge)
+            if (reason != null) {
+                noteRejected(track, badge, reason,
+                    markBlacklist = reason !=
+                        VersionMatchLogic.RejectReason
+                            .BLACKLISTED)
+                false
+            } else true
+        }.let { list ->
+            // fix293 候选池竞速封顶前10个错峰并行，
+            // 其余留队列后续批次逐个试
+            if (poolMode) list.take(10) else list
+        }
         // fix241 熔断中插件不参与竞速（连续失败已证解析源
         // 退化，再等只是拖慢换源）；全部候选都熔断或只剩
         // 单来源时不跳过，照常全试不放弃。
@@ -1391,7 +1773,11 @@ class PlaybackQueue(
             mainBadge?.let(::isInternalChain) == true
         candidates.forEachIndexed { order, idx ->
             jobs += launch {
-                if (!slowStart && order == 1)
+                // fix293 候选池错峰并行取链（800ms 错峰），
+                // 谁先验真通过谁播、其余取消；普通竞速
+                // 保持主源宽限错峰不误杀慢成功
+                if (poolMode && order > 0) delay(800L * order)
+                else if (!slowStart && order == 1)
                     delay(if (mainDegraded) 1_500 else 4_000)
                 else if (!slowStart && order >= 2) delay(6_000)
                 val badge = track.sources[idx]
@@ -1419,13 +1805,20 @@ class PlaybackQueue(
                 channel.trySend(outcome)
             }
         }
-        if (candidates.size == 1) {
+        if (!poolMode && candidates.size <= 1) {
             jobs += launch {
-                if (!slowStart) delay(4_000) // fix219 主源宽限后补源
-                val extra = runCatching { rescueSources(track) }
-                    .getOrDefault(emptyList())
+                // fix293 主源已被验真拒绝（候选为空）不等
+                // 宽限立即找版；主源在途才宽限后补源
+                if (!slowStart && candidates.isNotEmpty()) {
+                    delay(4_000) // fix219 主源宽限后补源
+                }
+                val extra = runCatching {
+                    rescueSources(track, failedLocators.toSet())
+                }.getOrDefault(emptyList())
                     .filter { b ->
-                        track.sources.none { it.locator == b.locator }
+                        track.sources.none { it.locator == b.locator } &&
+                            b.locator !in failedLocators &&
+                            !isBlacklisted(b.locator)
                     }
                 // fix224 runCatching 吞取消后旧补源继续开取链
                 // 抢新曲门；本轮已取消立即退出
@@ -1434,11 +1827,13 @@ class PlaybackQueue(
                 // fix217 补源前3个来源并行竞速：旧口径只取
                 // 第一个补源，网易云失败时酷狗等快源排不上，
                 // 要手动切歌才自动换源成功
-                // fix241 补源优先未熔断插件，熔断中的排最后
-                // （全部熔断时仍照常试，不放弃）
+                // fix293 候选池已打分排序（时长最接近
+                // 原曲优先），竞速取前8个错峰并行验真，
+                // 其余全部并入来源留后续批次；熔断中
+                // 插件候选排最后不整插件排除
                 val badges = extra.filter {
                     it.kind == BadgeKind.ONLINE
-                }.sortedBy { breakerOpen(it) }.take(3)
+                }.sortedBy { breakerOpen(it) }.take(8)
                 if (badges.isEmpty()) {
                     channel.trySend(RaceOutcome(startIndex, null,
                         "补源未找到其他来源"))
@@ -1453,13 +1848,12 @@ class PlaybackQueue(
                             // 胜出源时其为试听片段（第58首 QQ）
                             // 判定失败后无下一源可换直接报错；
                             // 全并入后 sourceIndex++ 依次换其余
+                            // fix293 原曲标题/歌手/时长不被
+                            // 候选覆盖，验真以原曲为准
                             val updated = track.copy(
-                                title = badge.trackTitle ?: track.title,
-                                artists = badge.trackArtists
-                                    .ifEmpty { track.artists },
-                                coverUrl = badge.trackCoverUrl
-                                    ?: track.coverUrl,
-                                sources = track.sources + badges)
+                                coverUrl = track.coverUrl
+                                    ?: badge.trackCoverUrl,
+                                sources = track.sources + extra)
                             val outcome = try {
                                 val resolved = withTimeoutOrNull(
                                     RESOLVE_TIMEOUT_MS) {
@@ -1468,7 +1862,7 @@ class PlaybackQueue(
                                     "${badge.label} 取链超时，请重试或换源")
                                 RaceOutcome(
                                     track.sources.size +
-                                        badges.indexOf(badge),
+                                        extra.indexOf(badge),
                                     resolved, null, updated)
                             } catch (e: kotlinx.coroutines
                                 .CancellationException) {
@@ -1479,13 +1873,13 @@ class PlaybackQueue(
                                         .isActive) throw e
                                 RaceOutcome(
                                     track.sources.size +
-                                        badges.indexOf(badge), null,
+                                        extra.indexOf(badge), null,
                                     "${badge.label} 取链被抢占",
                                     updated)
                             } catch (e: Throwable) {
                                 RaceOutcome(
                                     track.sources.size +
-                                        badges.indexOf(badge), null,
+                                        extra.indexOf(badge), null,
                                     e.message
                                         ?: "${badge.label} 取链失败",
                                     updated)
@@ -1511,7 +1905,7 @@ class PlaybackQueue(
         // 源抢先被误报主源取链失败）；主源失败立即用扣住的
         // 结果，主源成功用主源，宽限到仍未出才换源。
         var held: RaceOutcome? = null
-        var mainDone = slowStart
+        var mainDone = slowStart || poolMode
         val raceStartMs = System.currentTimeMillis()
         // fix232 竞速总截止：旧口径各源各等 70s，补源已
         // 失败、主源挂起（档位封顶+eval排队不计预算）时
@@ -1528,10 +1922,17 @@ class PlaybackQueue(
         // fix241 主源熔断且非内部整链时截止 15s（slowStart
         // 含熔断零延迟，不能一律给整链的 50s 拖慢换源）
         val mainInternal = mainBadge?.let(::isInternalChain) == true
-        val raceDeadlineMs = raceStartMs + when {
+        var raceDeadlineMs = raceStartMs + when {
             mainInternal -> 50_000L
             mainOpen || mainDegraded -> 15_000L
             else -> 30_000L
+        }
+        // fix293 整轮找版预算封顶约30秒（找版起算）：
+        // 已进入找版阶段后竞速截止不越封顶
+        if (findVersionStartedAtMs > 0L) {
+            raceDeadlineMs = minOf(raceDeadlineMs,
+                findVersionStartedAtMs +
+                    VersionMatchLogic.FIND_VERSION_BUDGET_MS)
         }
         while (remaining > 0 && winner == null) {
             val outcome = if (held != null && !mainDone) {
@@ -1584,7 +1985,8 @@ class PlaybackQueue(
         }
         jobs.forEach { it.cancel() }
         val outcome = winner ?: held ?: RaceOutcome(
-            track.sources.lastIndex, null, lastError)
+            candidates.maxOrNull() ?: startIndex,
+            null, lastError)
         // fix243 主源慢失败被换源计主源失败：宽限/截止到点
         // 主源仍未出结果被取消，旧口径不计数致熔断永不触发
         // （真机前23首连续换源无跳过提示）。单来源慢失败
@@ -1615,6 +2017,31 @@ class PlaybackQueue(
         val originalArtists = track.artists
         val originalDurationMs = track.durationMs
         val originalAlbum = track.album
+        // fix293 已验证来源直达：上次找对的来源排到
+        // 在线来源最前（本地/NAS 优先口径不变），
+        // 下次同歌零找版等待；黑名单来源不直达
+        if (sourceIndex == 0) {
+            val verifiedLocator = verifiedLocatorOf(track)
+            if (verifiedLocator != null &&
+                !isBlacklisted(verifiedLocator)) {
+                val pos = track.sources.indexOfFirst {
+                    it.locator == verifiedLocator &&
+                        it.kind == BadgeKind.ONLINE
+                }
+                if (pos > 0) {
+                    val reordered = track.sources
+                        .toMutableList()
+                    val badge = reordered.removeAt(pos)
+                    val insertAt = reordered.indexOfFirst {
+                        it.kind == BadgeKind.ONLINE
+                    }.takeIf { it >= 0 } ?: reordered.size
+                    reordered.add(insertAt, badge)
+                    track = track.copy(sources = reordered)
+                    queue = queue.toMutableList()
+                        .also { it[index] = track }
+                }
+            }
+        }
         // 逐个来源尝试：取链成功才交给 ExoPlayer，失败直接下一来源
         while (sourceIndex <= track.sources.lastIndex) {
             if (gen != generation) return // 已有更新的点击，旧取链作废
@@ -1632,6 +2059,8 @@ class PlaybackQueue(
                         registered.title, registered.artists)) {
                     lastError = "${badge.label} 返回的歌曲与" +
                         "列表不一致（疑似错配），已换源"
+                    failedLocators += badge.locator
+                    startFindVersionTimer(gen, track)
                     sourceIndex++
                     continue
                 }
@@ -1649,7 +2078,8 @@ class PlaybackQueue(
                 // 补源竞速）；本地/NAS 与 HTTP 恢复轮次走原串行
                 if (badge.kind == BadgeKind.ONLINE &&
                     httpRecoveryPreferred == null) {
-                    val race = resolveWithRace(track, sourceIndex)
+                    val race = resolveWithRace(track, sourceIndex,
+                        poolMode = rescueRound)
                     race.updatedTrack?.let { updated ->
                         track = updated
                         queue = queue.toMutableList()
@@ -1685,14 +2115,26 @@ class PlaybackQueue(
             if (resolved == null) {
                 lastError = attempt.exceptionOrNull()?.message
                     ?: "${badge.label} 取链失败"
+                // fix293 主源失败进入找版阶段起算等待，
+                // 失败 locator 进候选池排除集
+                if (badge.kind == BadgeKind.ONLINE) {
+                    failedLocators += badge.locator
+                }
+                startFindVersionTimer(gen, track)
             }
             if (resolved != null &&
-                ArtistMatchLogic.isAccompanimentOnly(
+                (ArtistMatchLogic.isAccompanimentOnly(
                     originalTitle, originalAlbum,
-                    badge.trackTitle, badge.trackAlbum)) {
-                // fix255 伴奏错歌拒绝：换源播出只有伴奏
-                // 无人声，继续下一来源/补源不整首播错
-                lastError = "${badge.label} 是伴奏版（无人声），已拒绝"
+                    badge.trackTitle, badge.trackAlbum) ||
+                    VersionMatchLogic.isBadVersion(
+                        originalTitle, originalAlbum,
+                        badge.trackTitle, badge.trackAlbum))) {
+                // fix255 伴奏错歌拒绝；fix293 DJ/混音/
+                // remix/串烧同拒并落盘黑名单换下一个
+                lastError = "${badge.label} 是DJ/混音/伴奏版，已拒绝"
+                noteRejected(track, badge,
+                    VersionMatchLogic.RejectReason.BAD_VERSION)
+                startFindVersionTimer(gen, track)
                 sourceIndex++
                 continue
             }
@@ -1702,6 +2144,9 @@ class PlaybackQueue(
                 // fix254 补源候选标题与原曲不一致拒绝，
                 // 继续下一来源/补源，不播错歌
                 lastError = "${badge.label} 歌名与原曲不一致，已拒绝"
+                noteRejected(track, badge,
+                    VersionMatchLogic.RejectReason.WRONG_TITLE)
+                startFindVersionTimer(gen, track)
                 sourceIndex++
                 continue
             }
@@ -1712,6 +2157,9 @@ class PlaybackQueue(
                 // fix243 换源歌手对不上拒绝该来源，继续下一
                 // 来源/补源，全对不上按播放方式跳下一首
                 lastError = "${badge.label} 歌手与原曲不一致，已拒绝"
+                noteRejected(track, badge,
+                    VersionMatchLogic.RejectReason.WRONG_ARTIST)
+                startFindVersionTimer(gen, track)
                 sourceIndex++
                 continue
             }
@@ -1756,7 +2204,8 @@ class PlaybackQueue(
                 // 短片段（十几秒），时长远短于歌曲即判该来源
                 // 失败，清直链缓存并自动换源/补源，不播提示语音。
                 if (badge.kind == BadgeKind.ONLINE &&
-                    (originalDurationMs ?: 0) >= 30_000L) {
+                    ((originalDurationMs ?: 0) >= 30_000L ||
+                        originalDurationMs == null)) {
                     var waited = 0L
                     while (waited < 4_000L && gen == generation &&
                         player.playbackState != Player.STATE_READY &&
@@ -1764,31 +2213,32 @@ class PlaybackQueue(
                         delay(100); waited += 100
                     }
                     if (gen != generation) return
-                    // fix254 错歌校验：实际时长与原曲差
-                    // >10 秒判错歌/错版本（主源错链元数据
-                    // 正确也拦），拒绝换源不整首播错
-                    val wrongTrack = ArtistMatchLogic
-                        .isWrongTrackDuration(
-                            badge.trackDurationMs
-                                ?: originalDurationMs,
+                    // fix293 媒体验真按原曲时长比（不按
+                    // 候选自身时长）：278 秒错版元数据
+                    // 自洽也拦；<45 秒试听拒绝；拒一个
+                    // 落盘黑名单试下一个候选
+                    val mediaReject = VersionMatchLogic
+                        .verifyMediaDuration(
+                            originalDurationMs
+                                ?: badge.trackDurationMs,
                             player.duration)
-                    if (wrongTrack || ShortClipLogic.isPromptClip(
-                            track.durationMs, player.duration)) {
-                        urlCache.remove(
-                            badge.locator + "|" + effectiveQuality())
-                        if (prefetched?.locator == badge.locator)
-                            prefetched = null
+                        ?: if (ShortClipLogic.isPromptClip(
+                                originalDurationMs,
+                                player.duration))
+                            VersionMatchLogic.RejectReason
+                                .TRIAL_CLIP else null
+                    if (mediaReject != null) {
                         stopCurrentImmediately()
-                        // fix243 版权试听计主源失败（旧口径先记
-                        // 成功清零）；先换下一来源/补源，全失败
-                        // 才按播放方式跳歌（下方 sourceIndex++
-                        // 继续循环即换源，不直接跳歌）
                         recordBreakerFailure(badge)
-                        if (!wrongTrack) sawTrialClip = true
-                        lastError = if (wrongTrack)
-                            "${badge.label} 实际时长与原曲不一致" +
-                                "（疑似错歌），已换源"
-                        else "${badge.label} 返回试听/权限提示片段"
+                        if (mediaReject ==
+                            VersionMatchLogic.RejectReason
+                                .TRIAL_CLIP) {
+                            sawTrialClip = true
+                        }
+                        lastError = "${badge.label} " +
+                            mediaReject.label + "，已拒绝换下一个"
+                        noteRejected(track, badge, mediaReject)
+                        startFindVersionTimer(gen, track)
                         sourceIndex++
                         continue
                     }
@@ -1802,7 +2252,18 @@ class PlaybackQueue(
                 // 换源成功只清胜出源自身不清主源
                 badge.pluginId?.let {
                     resolveBreaker.recordSuccess(it)
+                    // 成功后同插件后续失败可重新计数
+                    breakerCountedKeys.removeAll { key ->
+                        key.endsWith("|$it")
+                    }
                 }
+                // fix293 找对来源记账已验证，下次直达；
+                // 找版计时结束不弹窗
+                if (badge.kind == BadgeKind.ONLINE) {
+                    onVerifiedSource(track, badge)
+                }
+                findVersionTimerJob?.cancel()
+                findVersionTimerJob = null
                 // fix84 起播即对齐通话通道路由（开关开且仅通话
                 // 车载连通时切 SCO+通话属性；SCO 连通需约一秒，
                 // 头一秒可能仍走原通道，与同类实现一致）
@@ -1816,7 +2277,12 @@ class PlaybackQueue(
                 PlaybackService.ensureStarted(appContext)
                 lastActualQuality = actualQuality
                 onTrackChanged(track, badge, actualQuality)
-                if (startLabel != null && badge.label != startLabel) {
+                if (rejectedCount > 0) {
+                    onSourceFallback(track,
+                        "已拒绝 $rejectedCount 个错版" +
+                            "（${rejectedReasons.joinToString("、")}），" +
+                            "已找到正确版本（${badge.label}）")
+                } else if (startLabel != null && badge.label != startLabel) {
                     // fix241 主源熔断中明示跳过原因，用户知道
                     // 不是这首歌的问题、5分钟后自动恢复试探
                     val startBadge = track.sources
@@ -1843,7 +2309,11 @@ class PlaybackQueue(
         if (gen == generation && !tryRescue(track)) {
             handleAllSourcesFailed(
                 track,
-                if (sawTrialClip || trialSeenFor == trackKey)
+                if (rejectedCount > 0)
+                    "《${track.title}》没找到正确版本" +
+                        rejectedSummary()
+                else if (sawTrialClip ||
+                    trialSeenFor == trackKey)
                     "播放失败：当前来源返回试听/权限提示片段，" +
                         "其他来源也没找到这首歌"
                 else "播放失败：${lastError ?: "所有来源均不可用"}",
@@ -1947,7 +2417,11 @@ class PlaybackQueue(
             resolveUrlFresh(track, badge, forPrefetch,
                 foregroundPriority)
         }
-        if (fresh != null && badge.kind == BadgeKind.ONLINE) {
+        // fix293 预取/取链验真后才进快速缓存：元数据
+        // 验真不过（黑名单/DJ/试听/时长差）不入缓存，
+        // 防错版直链被快速路径直达
+        if (fresh != null && badge.kind == BadgeKind.ONLINE &&
+            metadataRejectReason(track, badge) == null) {
             // fix217 直链缓存只淘汰最旧，不整表清空：旧口径
             // 预取多行后 size>64 一次清光，榜单首曲预取
             // 直链也被清掉，点播又全程取链等很久
