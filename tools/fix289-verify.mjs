@@ -8,7 +8,7 @@ ok(b.includes('?: "0.6.9"') && b.includes('?: 609000'), 'version 0.6.9');
 ok(s.includes('"0.6.9"') && s.includes('"fix289"'), 'server fix289');
 const am = r('android/app/src/main/java/com/musicfusion/app/player/ArtistMatchLogic.kt');
 ok(am.includes('MAX_MEDIA_DURATION_DIFF_MS = 10_000L') && am.includes('当爱已成'), 'media tolerance back 10s');
-ok(am.includes('MAX_DURATION_DIFF_MS = 35_000L'), 'candidate tolerance 35s');
+ok(am.includes('RESCUE_DURATION_DIFF_MS = 35_000L'), 'candidate tolerance 35s');
 const pq = r('android/app/src/main/java/com/musicfusion/app/player/PlaybackQueue.kt');
 ok(pq.includes('badge.trackDurationMs'), 'media check vs badge duration');
 const test = r('android/app/src/test/java/com/musicfusion/app/player/ModeReturnLogicTest.kt');

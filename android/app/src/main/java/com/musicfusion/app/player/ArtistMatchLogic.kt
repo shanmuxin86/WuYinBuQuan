@@ -17,7 +17,8 @@ object ArtistMatchLogic {
     // 张国荣版4:38差24秒），歌手严格匹配才是身份门，
     // 时长只防差太远的错版；实际媒体时长另按候选自身
     // 时长10秒校验（见 MAX_MEDIA_DURATION_DIFF_MS）。
-    const val MAX_DURATION_DIFF_MS = 35_000L
+    const val MAX_DURATION_DIFF_MS = 10_000L
+    const val RESCUE_DURATION_DIFF_MS = 35_000L
 
     fun normalize(value: String): String = value.lowercase()
         .replace(Regex("[\\s\\p{Punct}]+"), "")
@@ -34,13 +35,14 @@ object ArtistMatchLogic {
         candidateArtists: List<String>,
         originalDurationMs: Long? = null,
         candidateDurationMs: Long? = null,
+        durationToleranceMs: Long = MAX_DURATION_DIFF_MS,
     ): Boolean {
         val durationOk = if (originalDurationMs != null &&
             candidateDurationMs != null &&
             originalDurationMs > 0 && candidateDurationMs > 0
         ) kotlin.math.abs(
             originalDurationMs - candidateDurationMs,
-        ) <= MAX_DURATION_DIFF_MS else null
+        ) <= durationToleranceMs else null
         val original = splitArtists(originalArtists)
         if (original.isEmpty()) return durationOk == true
         val candidate = splitArtists(candidateArtists).toSet()

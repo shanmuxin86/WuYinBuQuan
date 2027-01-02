@@ -102,7 +102,8 @@ class ModeReturnLogicTest {
         // 补源候选张国荣版时长差24秒歌手对上放行
         assertTrue(ArtistMatchLogic.strictMatch(
             listOf("张国荣"), listOf("张国荣"),
-            302_000L, 278_000L))
+            302_000L, 278_000L,
+            ArtistMatchLogic.RESCUE_DURATION_DIFF_MS))
         assertFalse(ArtistMatchLogic.strictMatch(
             listOf("张国荣"), listOf("林忆莲", "李宗盛"),
             302_000L, 302_000L))

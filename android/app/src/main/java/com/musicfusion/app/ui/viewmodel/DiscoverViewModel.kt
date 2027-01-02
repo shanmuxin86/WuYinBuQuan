@@ -233,7 +233,10 @@ class DiscoverViewModel(
                                     .ArtistMatchLogic.strictMatch(
                                         track.artists, cand.artists,
                                         track.durationMs,
-                                        cand.durationMs)
+                                        cand.durationMs,
+                                        com.musicfusion.app.player
+                                            .ArtistMatchLogic
+                                            .RESCUE_DURATION_DIFF_MS)
                         } ?: return@withPermit null
                         val locator =
                             "${plugin.manifest.id}:${hit.platformSongId}"
