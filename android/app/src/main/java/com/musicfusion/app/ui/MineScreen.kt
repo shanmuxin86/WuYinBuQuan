@@ -739,7 +739,7 @@ fun MineScreen(
             "备份 还原 一键备份 一键还原 加密备份 服务器同步 冲突 合并",
             SettingsPage.BACKUP, sectionBase + 1),
         SettingsEntry("发现页", "设置 › 界面与导航 › 底部功能菜单",
-            "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 横幅卡片 专题横幅位置 横幅图片位置 专题封面 平台下拉排序 榜单卡印戳位置",
+            "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 横幅卡片 横幅位置 图片位置 封面样式 专题横幅位置 横幅图片位置 横幅封面 专题封面 平台下拉排序 榜单卡印戳位置",
             SettingsPage.UI_NAV, sectionBase + 5),
         SettingsEntry("播放胶囊", "设置 › 界面与导航 › 通用",
             "播放胶囊 胶囊 歌名歌手 两行 一行 模式标注 竖向标注 关闭胶囊",
@@ -1499,7 +1499,7 @@ fun MineScreen(
                         color = tokens.onSurfaceMuted,
                     )
                     Text(
-                        "专题横幅位置",
+                        "横幅位置",
                         fontSize = tokens.bodySize,
                         fontWeight = FontWeight.Medium,
                     )
@@ -1537,7 +1537,7 @@ fun MineScreen(
                     )
                     Text(
                         "详情页标题封面默认每专题固定图" +
-                            "（不借第一首歌封面）；横幅封面" +
+                            "（不借第一首歌封面）；封面样式" +
                             "默认专题标题首字，专题图/第一" +
                             "首歌/随机动态可换；随机动态" +
                             "每次打开详情/横幅轮到时从歌曲" +
@@ -1643,13 +1643,13 @@ fun MineScreen(
                     // 展示位置，方块缩略图改名封面方块，
                     // 自制固定图/专题封面图统一专题固定图）
                     listOf(
-                        Triple("横幅图片位置",
+                        Triple("图片位置",
                             state.discoverSourceSettings
                                 .topicBannerCoverDisplay.label,
                             com.musicfusion.app.settings
                                 .TopicBannerCoverDisplay.entries
                                 .map { it.label }),
-                        Triple("横幅封面",
+                        Triple("封面样式",
                             state.discoverSourceSettings
                                 .topicBannerCoverSource.label,
                             com.musicfusion.app.settings
@@ -1693,7 +1693,7 @@ fun MineScreen(
                                                             it.label ==
                                                                 chipLabel
                                                         })
-                                            "横幅封面" -> cur.copy(
+                                            "封面样式" -> cur.copy(
                                                 topicBannerCoverSource =
                                                     com.musicfusion
                                                         .app.settings
@@ -2129,6 +2129,53 @@ fun MineScreen(
                                                 .discoverSourceSettings
                                                 .copy(
                                                     chartLayoutMode =
+                                                        mode))
+                                    },
+                                    label = {
+                                        Text(mode.label)
+                                    },
+                                )
+                            }
+                    }
+                    // fix276 榜单展现方式两选：两行
+                    // 两列（默认，原榜单墙默认 4 卡）/
+                    // 横滑（全池横滑）；与上方卡内排列
+                    // （水平并排/上下垂直）两个维度不冲突
+                    Text(
+                        "榜单展现方式",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        "两行两列为默认：榜单默认 4 个" +
+                            "两行两列显示，点「更多」展开" +
+                            "其余；横滑为一排左右滑动看" +
+                            "全部榜单。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                    ) {
+                        com.musicfusion.app.settings
+                            .ChartDisplayMode.entries
+                            .forEach { mode ->
+                                FilterChip(
+                                    selected = state
+                                        .discoverSourceSettings
+                                        .chartDisplayMode ==
+                                        mode,
+                                    onClick = {
+                                        onDiscoverSourceSettingsChange(
+                                            state
+                                                .discoverSourceSettings
+                                                .copy(
+                                                    chartDisplayMode =
                                                         mode))
                                     },
                                     label = {

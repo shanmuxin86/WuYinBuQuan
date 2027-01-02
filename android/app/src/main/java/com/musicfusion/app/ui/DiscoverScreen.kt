@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -2803,6 +2805,11 @@ fun DiscoverScreen(
         .ChartLayoutMode =
         com.musicfusion.app.settings.ChartLayoutMode
             .HORIZONTAL,
+    /** fix276 榜单展现（两行两列默认/横滑）。 */
+    chartDisplayMode: com.musicfusion.app.settings
+        .ChartDisplayMode =
+        com.musicfusion.app.settings.ChartDisplayMode
+            .GRID_2X2,
     /** fix268 合并卡印戳（合并默认/拆分逐行）。 */
     mergedStampMode: com.musicfusion.app.settings
         .MergedStampMode =
@@ -2941,8 +2948,22 @@ fun DiscoverScreen(
         // 位保持换批常用轮换，其余榜单卡接在后面横滑
         // 可达（旧口径只露常用数/单平台 6 张）；「更多」
         // 展开与「查看全部榜单」保留作整墙入口
+        // fix276 展现方式：两行两列（默认）只露窗口
+        // 内卡（全部默认 4 卡/单平台 6 张，换批轮换
+        // 口径不变），点「更多」展开全部；横滑全池
+        // 接在窗口后横滑可达（fix273 口径）
+        val chartGridMode = chartDisplayMode ==
+            com.musicfusion.app.settings.ChartDisplayMode
+                .GRID_2X2
         val rotatedCharts = if (chartsExpanded)
             state.chartCards.withIndex().toList()
+            else if (chartGridMode)
+                DiscoverBatchLogic.windowBatchCommon(
+                    state.chartCards, state.discoverBatch,
+                    window = chartWindow,
+                    commonRank = {
+state.chartCommonNames.indexOf(it.pluginName)
+})
             else DiscoverBatchLogic.fullPoolBatchCommon(
                 state.chartCards, state.discoverBatch,
                 window = chartWindow,
@@ -3864,14 +3885,96 @@ state.mvCommonNames.indexOf(it.pluginName)
                             )
                         }
                     }
-                    // fix273 榜单横滑全池（与推荐歌单/MV
-                    // 统一）：点卡进集合详情页；卡宽随模式
-                    // 方卡 168/横卡 240/全幅 320，水平并排与
-                    // 上下垂直两种卡内布局原样冻结
+                    // fix276 榜单展现：两行两列（默认，
+                    // 原榜单墙默认 4 卡，展开全部两列
+                    // 网格）/横滑（fix273 全池横滑）；
+                    // 卡内水平并排/上下垂直口径不变，
+                    // 「更多」展开/「查看全部」保留
                     if (visibleChartIndexed.isNotEmpty() ||
                         chartPlaceholderCount > 0) {
+                        if (chartGridMode) {
+                            item(key = "discover-charts-grid|" +
+                                cardWidthChart.name + "|" +
+                                chartDisplayMode.name + "|" +
+                                state.discoverBatch) {
+                                val gridCells =
+                                    visibleChartIndexed
+                                        .map { it as
+                                            IndexedValue<ChartCardUi>? } +
+                                        List(chartPlaceholderCount) {
+                                            null
+                                        }
+                                Column(
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(
+                                            tokens.itemSpacing),
+                                ) {
+                                    gridCells.chunked(2)
+                                        .forEach { pair ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(
+                                                    IntrinsicSize.Max),
+                                            horizontalArrangement =
+                                                Arrangement.spacedBy(
+                                                    tokens.itemSpacing),
+                                        ) {
+                                            pair.forEach { cell ->
+                                                if (cell != null) {
+                                                    ChartCard(
+                                                        card = cell.value,
+                                                        selected = false,
+                                                        widthMode =
+                                                            cardWidthChart,
+                                                        stampPosition =
+                                                            chartStampPosition,
+                                                        layoutMode =
+                                                            chartLayoutMode,
+                                                        onClick = {
+                                                            onOpenChart(
+                                                                cell.index)
+                                                        },
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .fillMaxHeight(),
+                                                    )
+                                                } else {
+                                                    Box(
+                                                        modifier =
+                                                            Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight()
+                                                                .height(76.dp)
+                                                                .background(
+                                                                    tokens.card,
+                                                                    RoundedCornerShape(
+                                                                        tokens.cardRadius)),
+                                                        contentAlignment =
+                                                            Alignment.Center,
+                                                    ) {
+                                                        Text(
+                                                            "榜单加载中…",
+                                                            fontSize =
+                                                                tokens.captionSize,
+                                                            color = tokens
+                                                                .onSurfaceMuted,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (pair.size == 1) {
+                                                Spacer(
+                                                    Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
                         item(key = "discover-charts-row|" +
                             cardWidthChart.name + "|" +
+                            chartDisplayMode.name + "|" +
                             state.discoverBatch) {
                             LazyRow(
                                 horizontalArrangement = Arrangement
@@ -3933,6 +4036,7 @@ state.mvCommonNames.indexOf(it.pluginName)
                                     }
                                 }
                             }
+                        }
                         }
                     }
                     if (showMoreChartsButton) {
@@ -4865,24 +4969,33 @@ private fun ChartCard(
                 com.musicfusion.app.settings
                     .ChartLayoutMode.VERTICAL
             if (verticalLayout) {
-                // fix271 上下垂直：封面方块改长形胶囊
-                // 在上（全宽 56dp 高、全圆角），榜名
-                // 全宽全显，印戳全称在榜名下方，不再
-                // 与方封面同行挤压截断；水平并排模式
-                // 下方 Row 原样冻结勿动
+                // fix276 上下垂直：长形封面块在上、
+                // 印戳全称在下；去掉封面块下多余的
+                // 榜名行，榜名改在封面块上水平垂直
+                // 都居中；封面块全宽固定 56dp 高，
+                // 各卡同宽等高同基线对齐；长名
+                // （酷狗TOP500榜）缩小字号不截断。
+                // 水平并排模式下方 Row 原样冻结勿动
                 Column(
                     modifier = Modifier
                         .padding(tokens.cardPadding),
                     verticalArrangement =
                         Arrangement.spacedBy(8.dp),
                 ) {
-                    if (!card.coverUrl.isNullOrBlank()) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth()
-                                .height(chartCoverSize)
-                                .clip(RoundedCornerShape(
-                                    percent = 50)),
-                        ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
+                            .height(chartCoverSize)
+                            .clip(RoundedCornerShape(
+                                percent = 50))
+                            .background(
+                                tokens.primary
+                                    .copy(alpha = 0.22f),
+                                RoundedCornerShape(
+                                    percent = 50),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!card.coverUrl.isNullOrBlank()) {
                             CoverImage(
                                 CoverSource(card.coverUrl),
                                 card.chartTitle,
@@ -4890,37 +5003,44 @@ private fun ChartCard(
                                 corner = 28.dp,
                                 fillParent = true,
                             )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxWidth()
-                                .height(chartCoverSize)
-                                .background(
-                                    tokens.primary
-                                        .copy(alpha = 0.22f),
-                                    RoundedCornerShape(
-                                        percent = 50),
-                                ),
-                            contentAlignment =
-                                Alignment.Center,
-                        ) {
-                            Text(
-                                card.chartTitle.take(2),
-                                fontSize = tokens.captionSize,
-                                fontWeight = FontWeight.Bold,
-                                color = tokens.primary,
-                                maxLines = 1,
+                            // 榜名居中压图：半透底衬保证
+                            // 任意封面图上可读
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        androidx.compose.ui
+                                            .graphics.Color.Black
+                                            .copy(alpha = 0.28f),
+                                        RoundedCornerShape(
+                                            percent = 50),
+                                    ),
                             )
                         }
+                        Text(
+                            card.chartTitle,
+                            fontSize = when {
+                                card.chartTitle.length > 8 ->
+                                    tokens.captionSize
+                                card.chartTitle.length > 5 ->
+                                    tokens.bodySize
+                                else -> tokens.itemTitleSize
+                            },
+                            fontWeight = FontWeight.Bold,
+                            color = if (
+                                card.coverUrl.isNullOrBlank())
+                                tokens.primary
+                            else androidx.compose.ui
+                                .graphics.Color.White,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = androidx.compose.ui
+                                .text.style.TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                        )
                     }
-                    Text(
-                        card.chartTitle,
-                        fontSize = tokens.itemTitleSize,
-                        fontWeight = FontWeight.Bold,
-                        color = tokens.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                     // 印戳全称在下（不去「音乐」后缀）
                     SourceStampCard(card.pluginName)
                 }

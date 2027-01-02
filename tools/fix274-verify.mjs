@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.95"') && b.includes('?: 595000'), 'version 0.5.95');
-ok(s.includes('"0.5.95"') && s.includes('"fix275"'), 'server fix274');
+ok(b.includes('?: "0.5.96"') && b.includes('?: 596000'), 'version 0.5.96');
+ok(s.includes('"0.5.96"') && s.includes('"fix276"'), 'server fix274');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -13,21 +13,21 @@ ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 uncha
 const mine = r('android/app/src/main/java/com/musicfusion/app/ui/MineScreen.kt');
 // fix274 改名定版：横幅位置→专题横幅位置、专题封面（区块标题）→横幅卡片、
 // 横幅展示位置→横幅图片位置；只改显示文案，枚举/落盘键/逻辑不动
-ok(mine.includes('"专题横幅位置"') && !mine.includes('"横幅位置"'),
+ok(mine.includes('"横幅位置"') && !mine.includes('"专题横幅位置"'),
   'banner anchor renamed');
 ok(mine.includes('"横幅卡片"') && !mine.includes('"专题封面"'),
   'topic cover section renamed');
-ok(mine.includes('Triple("横幅图片位置"') &&
+ok(mine.includes('Triple("图片位置"') &&
   !mine.includes('Triple("横幅展示位置"'),
   'banner image position renamed');
 // 未点名不改：横幅封面/详情封面/专题固定图保留，顺序横幅图片位置→横幅封面→详情封面
-const topicOrder = ['"横幅图片位置"', '"横幅封面"', '"详情封面"']
+const topicOrder = ['"图片位置"', '"封面样式"', '"详情封面"']
   .map(x => mine.indexOf('Triple(' + x));
 ok(topicOrder[0] > 0 && topicOrder[0] < topicOrder[1] &&
   topicOrder[1] < topicOrder[2] && mine.includes('专题固定图'),
   'unnamed labels kept + order');
 // 设置搜索关键词含新名可搜到
-ok(mine.includes('横幅卡片 专题横幅位置 横幅图片位置'),
+ok(mine.includes('横幅卡片 横幅位置 图片位置 封面样式'),
   'settings search keywords new names');
 
 // fix274 首点保存：load 与 set 落盘同 Mutex 串行（迁移写

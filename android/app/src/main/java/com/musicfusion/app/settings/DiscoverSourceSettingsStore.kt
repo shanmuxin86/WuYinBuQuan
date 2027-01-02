@@ -119,6 +119,18 @@ enum class ChartLayoutMode(val label: String) {
 }
 
 /**
+ * fix276 榜单展现方式两选（设置›发现页›榜单）：
+ * 两行两列（默认，原榜单墙：默认 4 卡两行两列，
+ * 点「更多」展开其余）/横滑（fix273 全池横滑）。
+ * 与卡内排列（水平并排/上下垂直）是两个维度，
+ * 互不冲突；未设置默认两行两列，已自定义保留。
+ */
+enum class ChartDisplayMode(val label: String) {
+    GRID_2X2("两行两列"),
+    HORIZONTAL_SCROLL("横滑"),
+}
+
+/**
  * fix268 多源合并卡印戳两选：合并显示（默认现
  * 方式，多来源拼一条印戳）/拆分逐行（各来源
  * 独立印戳倾斜平行逐行，名称最长在上、最短
@@ -194,6 +206,9 @@ data class DiscoverSourceSettings(
     /** fix268 榜单排列，默认水平并排。 */
     val chartLayoutMode: ChartLayoutMode =
         ChartLayoutMode.HORIZONTAL,
+    /** fix276 榜单展现方式，默认两行两列。 */
+    val chartDisplayMode: ChartDisplayMode =
+        ChartDisplayMode.GRID_2X2,
     /** fix268 合并卡印戳，默认合并显示。 */
     val mergedStampMode: MergedStampMode =
         MergedStampMode.MERGED,
@@ -277,6 +292,8 @@ fun mergeDiscoverSettingsDelta(
             base.chartStampPosition, loaded.chartStampPosition),
         chartLayoutMode = pick(pending.chartLayoutMode,
             base.chartLayoutMode, loaded.chartLayoutMode),
+        chartDisplayMode = pick(pending.chartDisplayMode,
+            base.chartDisplayMode, loaded.chartDisplayMode),
         mergedStampMode = pick(pending.mergedStampMode,
             base.mergedStampMode, loaded.mergedStampMode),
         topicUploadedCoverPath = pick(pending.topicUploadedCoverPath,
@@ -408,6 +425,10 @@ class DiscoverSourceSettingsStore(
                 .firstOrNull {
                     it.name == dao.get(KEY_CHART_LAYOUT_MODE)
                 } ?: ChartLayoutMode.HORIZONTAL,
+            chartDisplayMode = ChartDisplayMode.entries
+                .firstOrNull {
+                    it.name == dao.get(KEY_CHART_DISPLAY_MODE)
+                } ?: ChartDisplayMode.GRID_2X2,
             mergedStampMode = MergedStampMode.entries
                 .firstOrNull {
                     it.name == dao.get(KEY_MERGED_STAMP_MODE)
@@ -547,6 +568,9 @@ class DiscoverSourceSettingsStore(
                     KEY_CHART_LAYOUT_MODE,
                     safe.chartLayoutMode.name))
                 dao.put(AppSettingRow(
+                    KEY_CHART_DISPLAY_MODE,
+                    safe.chartDisplayMode.name))
+                dao.put(AppSettingRow(
                     KEY_MERGED_STAMP_MODE,
                     safe.mergedStampMode.name))
                 dao.put(AppSettingRow(KEY_PLUGIN_DROPDOWN_SORT,
@@ -609,6 +633,8 @@ class DiscoverSourceSettingsStore(
             "discover.chart_stamp_position"
         const val KEY_CHART_LAYOUT_MODE =
             "discover.chart_layout_mode"
+        const val KEY_CHART_DISPLAY_MODE =
+            "discover.chart_display_mode"
         const val KEY_MERGED_STAMP_MODE =
             "discover.merged_stamp_mode"
         const val KEY_PLUGIN_DROPDOWN_SORT =
