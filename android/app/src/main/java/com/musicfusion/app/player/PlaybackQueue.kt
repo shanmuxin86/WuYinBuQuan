@@ -1619,6 +1619,23 @@ class PlaybackQueue(
         while (sourceIndex <= track.sources.lastIndex) {
             if (gen != generation) return // 已有更新的点击，旧取链作废
             var badge = track.sources[sourceIndex]
+            // fix283 主源身份校验：取链用的已注册对象与队列
+            // 显示原曲同名不同歌手（locator 碰撞覆盖/插件
+            // 条目错配）时拒绝该来源换源明示，不播错歌手。
+            // 旧口径 strictMatch 只查换源候选 badge，主源
+            // badge 无歌手字段直接放行（于是郑润泽播邓紫棋）。
+            if (badge.kind == BadgeKind.ONLINE) {
+                val registered = trackOf(badge)
+                if (registered != null &&
+                    ArtistMatchLogic.identityMismatch(
+                        originalTitle, originalArtists,
+                        registered.title, registered.artists)) {
+                    lastError = "${badge.label} 返回的歌曲与" +
+                        "列表不一致（疑似错配），已换源"
+                    sourceIndex++
+                    continue
+                }
+            }
             // fix48：单来源取链总超时封顶，界面不无限停在
             // 「正在取链播放…」0:00；超时按取链失败换源/报错。
             // fix77 保留现有语义：runCatching 会吞掉 playJob 被

@@ -4057,6 +4057,12 @@ st.chartCommonNames.indexOf(it.pluginName)
                             .maxByOrNull { qualityRank(it) },
                         qualities = track.qualities,
                         locator = locator,
+                        // fix283 主源 badge 带自身歌名/歌手，
+                        // 播放校验不再因字段空跳过主源
+                        trackTitle = track.title,
+                        trackArtists = track.artists,
+                        trackCoverUrl = track.coverUrl,
+                        trackAlbum = track.album,
                     ),
                 ),
             )

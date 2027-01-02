@@ -447,8 +447,22 @@ internal fun musicFreeItemToTrack(
         artists = artist?.split(Regex("\\s*[/、&]\\s*"))?.filter { it.isNotBlank() }
             ?: emptyList(),
         album = nameOf("album") ?: nameOf("albumName"),
-        durationMs = if (item.has("duration") && !item.isNull("duration"))
-            (item.optDouble("duration") * 1000).toLong() else null,
+        // fix283 时长别名补齐：旧口径只认 duration 秒，
+        // 网易云系 durationMs/dt 毫秒条目时长为空，错歌
+        // 时长校验（差>10秒拒绝）整段被跳过
+        durationMs = when {
+            item.has("durationMs") && !item.isNull("durationMs") ->
+                item.optLong("durationMs").takeIf { it > 0 }
+            item.has("dt") && !item.isNull("dt") ->
+                item.optLong("dt").takeIf { it > 0 }
+            item.has("duration") && !item.isNull("duration") ->
+                (item.optDouble("duration") * 1000).toLong()
+                    .takeIf { it > 0 }
+            item.has("durationSec") && !item.isNull("durationSec") ->
+                (item.optDouble("durationSec") * 1000).toLong()
+                    .takeIf { it > 0 }
+            else -> null
+        },
         coverUrl = item.coverUrlOrNull(),
         artistCoverUrl = item.artistCoverUrlOrNull(),
         mvId = item.mvIdOrNull(),

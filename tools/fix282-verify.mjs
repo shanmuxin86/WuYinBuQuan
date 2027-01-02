@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.2"') && b.includes('?: 602000'), 'version 0.6.2');
-ok(s.includes('"0.6.2"') && s.includes('"fix282"'), 'server fix282');
+ok(b.includes('?: "0.6.3"') && b.includes('?: 603000'), 'version 0.6.3');
+ok(s.includes('"0.6.3"') && s.includes('"fix283"'), 'server fix283');
 const pip = r('android/app/src/main/java/com/musicfusion/app/ui/PictureInPicture.kt');
 ok((pip.match(/RemoteAction\(/g) || []).length === 1 &&
   pip.includes('setActions(listOf(restoreAction))'),
@@ -29,4 +29,4 @@ ok(main.includes('ACTION_PIP_RESTORE') &&
   'main activity receives restore and fronts task');
 const icon = r('android/app/src/main/res/drawable/ic_pip_restore.xml');
 ok(!icon.includes('M9,4H4v5'), 'restore icon not fullscreen corners');
-console.log(`fix282-verify ${n} checks ok`);
+console.log(`fix283-verify ${n} checks ok`);

@@ -37,4 +37,25 @@ class ArtistMatchLogicTest {
         assertFalse(ArtistMatchLogic.strictMatch(
             emptyList(), listOf("某歌手")))
     }
+
+    @Test
+    fun `fix283于是同名不同歌手注册错配拒绝`() {
+        assertTrue(ArtistMatchLogic.identityMismatch(
+            "于是", listOf("郑润泽"),
+            "于是", listOf("邓紫棋")))
+        assertFalse(ArtistMatchLogic.identityMismatch(
+            "于是", listOf("郑润泽"),
+            "于是", listOf("郑润泽")))
+    }
+
+    @Test
+    fun `fix283合唱与翻唱标注不误杀`() {
+        assertFalse(ArtistMatchLogic.identityMismatch(
+            "于是", listOf("郑润泽"),
+            "于是（翻唱）", listOf("郑润泽", "嘉宾")))
+        assertTrue(ArtistMatchLogic.titleMatches(
+            "于是", "于是（Live）"))
+        assertFalse(ArtistMatchLogic.titleMatches(
+            "于是", "光年之外"))
+    }
 }

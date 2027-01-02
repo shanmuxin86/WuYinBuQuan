@@ -2113,16 +2113,18 @@ class PlayerViewModel(
             for ((plugin, pageOrNull) in pages) {
                 val page = pageOrNull ?: continue
                 val hit = page.tracks.firstOrNull { cand ->
+                    // fix283 歌手严格校验：旧口径歌手包含或
+                    // 时长差<=8秒任一即命中，同名不同歌手
+                    // 时长接近会被误放行；改 strictMatch
+                    // （原歌手全在候选内+时长差<=10秒）
                     normalizeSongName(cand.title) ==
                         normalizeSongName(title) &&
-                        (artist.isBlank() || cand.artists.any { a ->
-                            normalizeSongName(artist)
-                                .contains(normalizeSongName(a)) ||
-                                normalizeSongName(a)
-                                    .contains(normalizeSongName(artist))
-                        } || (cand.durationMs != null && duration != null &&
-                            kotlin.math.abs(cand.durationMs - duration) <=
-                                8_000L))
+                        com.musicfusion.app.player.ArtistMatchLogic
+                            .strictMatch(
+                                if (artist.isBlank()) emptyList()
+                                else listOf(artist),
+                                cand.artists, duration,
+                                cand.durationMs)
                 }
                 if (hit != null) { found = plugin to hit; break }
             }

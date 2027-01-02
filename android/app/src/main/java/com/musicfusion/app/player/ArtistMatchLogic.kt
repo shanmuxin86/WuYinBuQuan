@@ -86,13 +86,49 @@ object ArtistMatchLogic {
         return marked(candidateTitle, candidateAlbum)
     }
 
-    /** fix254 补源候选标题须与原曲一致（候选无标题不误杀）。 */
+    /** fix254 补源候选标题须与原曲一致（候选无标题不误杀）。
+     * fix283 版本标注不误杀：于是（翻唱）/于是（Live）
+     * 与于是同核心标题放行，歌手仍走 strictMatch 把关。 */
     fun titleMatches(
         originalTitle: String,
         candidateTitle: String?,
     ): Boolean {
-        val candidate = normalize(candidateTitle ?: "")
+        fun core(value: String): String {
+            var t = normalize(value)
+            val suffix = Regex(
+                "(翻唱版?|live版?|现场版?|remix|伴奏版?)$")
+            while (suffix.containsMatchIn(t)) {
+                t = suffix.replace(t, "")
+            }
+            return t
+        }
+        val candidate = core(candidateTitle ?: "")
         if (candidate.isEmpty()) return true
-        return candidate == normalize(originalTitle)
+        return candidate == core(originalTitle)
+    }
+
+    /**
+     * fix283 注册身份错配判定：队列显示的原曲与取链将用
+     * 的已注册 PluginTrack 不是同一首（同名不同歌手、
+     * locator 碰撞后写覆盖、插件歌单条目 id 与元数据
+     * 错配）时判错配拒绝该来源。真机证据：推荐歌单
+     * 《于是》显示郑润泽、实际播出邓紫棋——主源 badge
+     * 无歌手字段、strictMatch 只查换源候选，主源注册
+     * 对象错配无人拦。双方歌手都已知才比歌手（合唱
+     * 多出 featuring 放行），标题核心不一致直接错配。
+     */
+    fun identityMismatch(
+        originalTitle: String,
+        originalArtists: List<String>,
+        registeredTitle: String?,
+        registeredArtists: List<String>,
+    ): Boolean {
+        if (!titleMatches(originalTitle, registeredTitle)) {
+            return true
+        }
+        if (splitArtists(originalArtists).isEmpty() ||
+            splitArtists(registeredArtists).isEmpty()
+        ) return false
+        return !strictMatch(originalArtists, registeredArtists)
     }
 }
