@@ -251,6 +251,7 @@ enum class SettingsPage {
 @Composable
 private fun NasLoginForm(
     initialUrl: String,
+    initialUsername: String = "",
     onConnectServer: (String, String, String) -> Unit,
     onConnectJellyfin: (NasServerKind, String, String, String, Int) -> Unit,
     onSubmitted: () -> Unit = {},
@@ -258,7 +259,7 @@ private fun NasLoginForm(
     val tokens = LocalMusicFusionTokens.current
     var kind by remember { mutableStateOf(NasServerKind.WUYIN) }
     var url by remember { mutableStateOf(initialUrl) }
-    var username by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     var transcodeKbps by remember { mutableStateOf(0) }
     Column(
@@ -291,8 +292,15 @@ private fun NasLoginForm(
         )
         OutlinedTextField(username, { username = it },
             label = { Text("用户名") })
+        // fix279 密码掩码不回显明文（只用于登录不保存）
         OutlinedTextField(password, { password = it },
-            label = { Text("密码（只用于登录，不保存）") })
+            label = { Text("密码（只用于登录，不保存）") },
+            visualTransformation = androidx.compose.ui.text
+                .input.PasswordVisualTransformation(),
+            keyboardOptions = androidx.compose.foundation.text
+                .KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text
+                        .input.KeyboardType.Password))
         if (kind == NasServerKind.NAVIDROME) {
             Text(
                 "需管理员开启实验性 Jellyfin API；" +
@@ -521,6 +529,7 @@ fun MineScreen(
     var expandDiscoverPage by rememberPersistedExpand("fix267-expandDiscoverPage")
     var expandThemeCard by rememberPersistedExpand("fix267-expandThemeCard")
     var expandCapsuleCard by rememberPersistedExpand("fix267-expandCapsuleCard")
+    var expandSongCardCard by rememberPersistedExpand("fix279-expandSongCardCard")
     var expandMvPage by rememberPersistedExpand("fix267-expandMvPage")
     var expandKaraokePage by rememberPersistedExpand("fix267-expandKaraokePage")
     var expandPerformancePage by rememberPersistedExpand("fix267-expandPerformancePage")
@@ -740,7 +749,10 @@ fun MineScreen(
             SettingsPage.BACKUP, sectionBase + 1),
         SettingsEntry("发现页", "设置 › 界面与导航 › 底部功能菜单",
             "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 横幅卡片 横幅位置 图片位置 封面样式 专题横幅位置 横幅图片位置 横幅封面 专题封面 平台下拉排序 榜单卡印戳位置",
-            SettingsPage.UI_NAV, sectionBase + 5),
+            SettingsPage.UI_NAV, sectionBase + 6),
+        SettingsEntry("歌曲卡片", "设置 › 界面与导航 › 通用",
+            "歌曲卡片 合并卡印戳 印戳 来源印戳 合并显示 拆分逐行 多来源 全部歌曲列表",
+            SettingsPage.UI_NAV, sectionBase + 4),
         SettingsEntry("播放胶囊", "设置 › 界面与导航 › 通用",
             "播放胶囊 胶囊 歌名歌手 两行 一行 模式标注 竖向标注 关闭胶囊",
             SettingsPage.UI_NAV, sectionBase + 3),
@@ -755,10 +767,10 @@ fun MineScreen(
             SettingsPage.PLAYBACK, sectionBase + 3),
         SettingsEntry("常用优先", "设置 › 界面与导航 › 发现页",
             "常用插件 搜索优先 优先顺序 推荐歌单 MV推荐 榜单 常用优先排序 加载成功先后 发现页显示",
-            SettingsPage.UI_NAV, sectionBase + 5),
+            SettingsPage.UI_NAV, sectionBase + 6),
         SettingsEntry("榜单常用优先", "设置 › 界面与导航 › 发现页 › 榜单",
             "榜单常用平台 榜单墙 发现页显示 优先顺序",
-            SettingsPage.UI_NAV, sectionBase + 5),
+            SettingsPage.UI_NAV, sectionBase + 6),
         SettingsEntry("应用模块", "设置 › 插件与音源 › 应用模块",
             "应用模块 底部菜单 手动开关 排序 拖放 我的 发现 MV K歌 演奏 写歌 电台 模块 安装 停用 场景模式 入口开关 导航 设置固定",
             SettingsPage.PLUGINS, sectionBase + 1),
@@ -898,6 +910,8 @@ fun MineScreen(
                                             true
                                     "播放胶囊" ->
                                         expandCapsuleCard = true
+                                    "歌曲卡片" ->
+                                        expandSongCardCard = true
                                     "发现页", "常用优先",
                                     "榜单常用优先" ->
                                         expandDiscoverPage = true
@@ -1441,6 +1455,83 @@ fun MineScreen(
             }
         }
         item {
+            // fix279 歌曲卡片（通用区）：合并卡印戳全局
+            // 设置从发现页榜单项下移来，全部歌曲列表
+            // 同生效；落盘键不变，已选保留
+            Card(
+                modifier = Modifier.fillMaxWidth()
+                    .then(highlightModifier(sectionBase + 4)),
+                shape = cardShape, colors = cardColors,
+                    border = cardBorder,
+            ) {
+                Column(
+                    modifier = Modifier.padding(tokens.cardPadding),
+                    verticalArrangement =
+                        Arrangement.spacedBy(tokens.itemSpacing),
+                ) {
+                    CollapsibleTitle(
+                        "歌曲卡片", expandSongCardCard,
+                        summary = state.discoverSourceSettings
+                            .mergedStampMode.label,
+                    ) { expandSongCardCard = !expandSongCardCard }
+                    if (expandSongCardCard) {
+                    // fix279 合并卡印戳移通用›歌曲卡片（全局，
+                    // 不再归发现页榜单项下）；落盘键不变
+                    // 不只榜单，所有歌曲列表（发现搜索/
+                    // 推荐/最近播放、集合详情、歌单详情、
+                    // 我的音乐、K歌点歌结果）同受控；
+                    // 合并显示（默认）/拆分逐行（倾斜
+                    // 平行逐行、最长上最短下）
+                    Text(
+                        "合并卡印戳（全部歌曲列表）",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        "全局统一设置：同歌多来源合并一卡" +
+                            "时，合并显示拼一条印戳；拆分" +
+                            "逐行各来源独立印戳倾斜平行" +
+                            "排列，名称最长在上、最短在" +
+                            "下。发现、歌单详情、我的音乐、" +
+                            "K歌等全部歌曲列表同生效。",
+                        fontSize = tokens.captionSize,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                tokens.chipSpacing),
+                    ) {
+                        com.musicfusion.app.settings
+                            .MergedStampMode.entries
+                            .forEach { mode ->
+                                FilterChip(
+                                    selected = state
+                                        .discoverSourceSettings
+                                        .mergedStampMode ==
+                                        mode,
+                                    onClick = {
+                                        onDiscoverSourceSettingsChange(
+                                            state
+                                                .discoverSourceSettings
+                                                .copy(
+                                                    mergedStampMode =
+                                                        mode))
+                                    },
+                                    label = {
+                                        Text(mode.label)
+                                    },
+                                )
+                            }
+                    }
+                    }
+                }
+            }
+        }
+        item {
             // fix257 界面与导航分类：再按六板块分类
             Text(
                 "底部功能菜单", fontSize = tokens.bodySize,
@@ -1454,7 +1545,7 @@ fun MineScreen(
             // MV歌单/榜单/最近播放顺序排列，不再独立成卡
             Card(
                 modifier = Modifier.fillMaxWidth()
-                    .then(highlightModifier(sectionBase + 5)),
+                    .then(highlightModifier(sectionBase + 6)),
                 shape = cardShape, colors = cardColors,
                     border = cardBorder,
             ) {
@@ -2233,57 +2324,6 @@ fun MineScreen(
                                 )
                             },
                         )
-                    }
-                    // fix271 合并卡印戳全局统一设置：
-                    // 不只榜单，所有歌曲列表（发现搜索/
-                    // 推荐/最近播放、集合详情、歌单详情、
-                    // 我的音乐、K歌点歌结果）同受控；
-                    // 合并显示（默认）/拆分逐行（倾斜
-                    // 平行逐行、最长上最短下）
-                    Text(
-                        "合并卡印戳（全部歌曲列表）",
-                        fontSize = tokens.bodySize,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        "全局统一设置：同歌多来源合并一卡" +
-                            "时，合并显示拼一条印戳；拆分" +
-                            "逐行各来源独立印戳倾斜平行" +
-                            "排列，名称最长在上、最短在" +
-                            "下。发现、歌单详情、我的音乐、" +
-                            "K歌等全部歌曲列表同生效。",
-                        fontSize = tokens.captionSize,
-                        color = tokens.onSurfaceMuted,
-                    )
-                    FlowRow(
-                        horizontalArrangement =
-                            Arrangement.spacedBy(
-                                tokens.chipSpacing),
-                        verticalArrangement =
-                            Arrangement.spacedBy(
-                                tokens.chipSpacing),
-                    ) {
-                        com.musicfusion.app.settings
-                            .MergedStampMode.entries
-                            .forEach { mode ->
-                                FilterChip(
-                                    selected = state
-                                        .discoverSourceSettings
-                                        .mergedStampMode ==
-                                        mode,
-                                    onClick = {
-                                        onDiscoverSourceSettingsChange(
-                                            state
-                                                .discoverSourceSettings
-                                                .copy(
-                                                    mergedStampMode =
-                                                        mode))
-                                    },
-                                    label = {
-                                        Text(mode.label)
-                                    },
-                                )
-                            }
                     }
                     DiscoverSubTitle("最近播放")
                     Text(
@@ -4095,20 +4135,23 @@ fun MineScreen(
                             else "还没配置 NAS 服务器，在线音乐与本地音乐可直接使用；" +
                                 "配置后可管理 NAS 曲库、下载入库并同步歌单收藏",
                         )
-                        // fix272 登录账号表单卡内常显，
-                        // 不再藏弹窗（弹窗入口保留给
-                        // 状态行/直达定位）
-                        Text(
-                            "登录账号",
-                            fontSize = tokens.bodySize,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        NasLoginForm(
-                            initialUrl = state.serverUrl,
-                            onConnectServer = onConnectServer,
-                            onConnectJellyfin = onConnectJellyfin,
-                        )
-                    }                    }
+                    }
+                    // fix279 配置/登录表单常显：没连服务器
+                    // 时是登录入口，连上后也可改地址/账号
+                    // 重新登录（密码不回显，需重输）
+                    Text(
+                        if (state.serverConnected)
+                            "配置 / 重新登录" else "登录账号",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    NasLoginForm(
+                        initialUrl = state.serverUrl,
+                        initialUsername = state.serverUsername,
+                        onConnectServer = onConnectServer,
+                        onConnectJellyfin = onConnectJellyfin,
+                    )
+                    }
 
                 }
             }
@@ -4986,6 +5029,7 @@ fun MineScreen(
             text = {
                 NasLoginForm(
                     initialUrl = state.serverUrl,
+                    initialUsername = state.serverUsername,
                     onConnectServer = onConnectServer,
                     onConnectJellyfin = onConnectJellyfin,
                     onSubmitted = { showConnect = false },

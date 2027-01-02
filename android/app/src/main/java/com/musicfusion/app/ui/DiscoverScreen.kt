@@ -4303,6 +4303,8 @@ private fun DiscoverTrackCard(
             // 水印先渲染，行内容在其上层，不遮歌名/时长/按钮；
             // 同插件多来源去重，音质附印戳第二行
             val stampLabels = track.sources.map { it.label }.distinct()
+            // fix279 拆分逐行传来源标签列表（搜索/推荐
+            // 多来源合并卡逐行，不拼串误拆子分类）
             SourceStampRowWatermark(
                 label = stampLabels.joinToString("·"),
                 subLabel = track.sources
@@ -4310,6 +4312,7 @@ private fun DiscoverTrackCard(
                 splitMerged = mergedStampMode ==
                     com.musicfusion.app.settings
                         .MergedStampMode.SPLIT,
+                labels = stampLabels,
             )
         Column(
             modifier = Modifier.padding(tokens.cardPadding),
@@ -4329,9 +4332,8 @@ private fun DiscoverTrackCard(
                             end = if (mergedStampMode ==
                                 com.musicfusion.app.settings
                                     .MergedStampMode.SPLIT)
-                                sourceStampReserveSplit(
-                                    stampLabels
-                                        .joinToString("·"))
+                                sourceStampReserveSplitLabels(
+                                    stampLabels)
                             else sourceStampReserve(
                                 stampLabels.joinToString("·")),
                         ),

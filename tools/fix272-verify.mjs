@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.98"') && b.includes('?: 598000'), 'version 0.5.98');
-ok(s.includes('"0.5.98"') && s.includes('"fix278"'), 'server fix272');
+ok(b.includes('?: "0.5.99"') && b.includes('?: 599000'), 'version 0.5.99');
+ok(s.includes('"0.5.99"') && s.includes('"fix279"'), 'server fix272');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -56,7 +56,7 @@ ok(mine.includes('val serverUsername: String = ""') &&
   'current account rows wuyin+jellyfin');
 ok(mine.includes('private fun NasLoginForm(') &&
   (mine.match(/NasLoginForm\(/g) || []).length >= 3 &&
-  mine.includes('登录账号表单卡内常显') &&
+  mine.includes('配置/登录表单常显') &&
   mine.includes('登录账号并同步'),
   'login form inline card + dialog shared');
 ok(mine.includes('服务器开放模式，账号仅作') &&

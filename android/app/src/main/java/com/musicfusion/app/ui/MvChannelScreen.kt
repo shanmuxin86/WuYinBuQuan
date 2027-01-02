@@ -920,10 +920,8 @@ private fun MvCandidateCard(
                         // 直接按长度降序（最长上最短下），
                         // 不拼「·」再拆，免含「·」的
                         // 子分类名被误拆（审查建议）
-                        labels.sortedWith(
-                            compareByDescending<String> {
-                                it.length
-                            }.thenBy { it })
+                        SourceStampColors
+                            .sortStampLabels(labels)
                             .forEach { one ->
                                 SourceStampCard(one)
                             }

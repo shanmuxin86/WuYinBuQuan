@@ -620,6 +620,8 @@ private fun DetailTrackRow(
             border = androidx.compose.foundation.BorderStroke(1.dp, tokens.songCardBorderColor)) {
         Box(Modifier.fillMaxWidth()) {
             // 歌曲列表行印戳水印（fix37）：-12° 最底层不遮内容
+            // fix279 拆分逐行传来源标签列表（专题详情
+            // 多来源合并卡逐行倾斜平行，不拼串误拆）
             SourceStampRowWatermark(
                 track.sources.map { it.label }.distinct()
                     .joinToString("·"),
@@ -628,6 +630,7 @@ private fun DetailTrackRow(
                 splitMerged = mergedStampMode ==
                     com.musicfusion.app.settings
                         .MergedStampMode.SPLIT,
+                labels = track.sources.map { it.label },
             )
         Column {
         Row(
@@ -654,10 +657,8 @@ private fun DetailTrackRow(
                     .padding(end = if (mergedStampMode ==
                         com.musicfusion.app.settings
                             .MergedStampMode.SPLIT)
-                        sourceStampReserveSplit(
-                            track.sources.map { it.label }
-                                .distinct()
-                                .joinToString("·"))
+                        sourceStampReserveSplitLabels(
+                            track.sources.map { it.label })
                     else sourceStampReserve(
                         track.sources.map { it.label }.distinct()
                             .joinToString("·"))),

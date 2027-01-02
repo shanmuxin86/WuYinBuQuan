@@ -109,4 +109,19 @@ class SourceStampColorsTest {
         assertEquals("B站",
             SourceStampColors.chartShortLabel("B站"))
     }
+
+    @Test fun sortStampLabelsKeepsSubcategory() {
+        // fix279 按来源标签列表排，含「·」子分类不拆碎
+        assertEquals(
+            listOf("酷狗音乐·拾光", "网易云音乐", "qq"),
+            SourceStampColors.sortStampLabels(
+                listOf("qq", "酷狗音乐·拾光", "网易云音乐",
+                    "酷狗音乐·拾光", " ")))
+        assertEquals(
+            SourceStampColors.reserveDp("酷狗音乐·拾光"),
+            SourceStampColors.reserveDpSplitLabels(
+                listOf("qq", "酷狗音乐·拾光")))
+        assertEquals(emptyList<String>(),
+            SourceStampColors.sortStampLabels(emptyList()))
+    }
 }

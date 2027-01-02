@@ -154,6 +154,24 @@ object SourceStampColors {
             ?: 0
 
     /**
+     * fix279 拆分逐行按来源标签列表排（最长上最短下，
+     * 同长按名称序稳定）：标签本身含「·」子分类
+     * （如酷狗音乐·拾光）不拼串再拆，免误拆成碎片、
+     * 也免单来源含「·」被当多来源。MV 卡同口径。
+     */
+    fun sortStampLabels(labels: List<String>): List<String> =
+        labels.map { it.trim() }.filter { it.isNotEmpty() }
+            .distinct()
+            .sortedWith(
+                compareByDescending<String> { it.length }
+                    .thenBy { it })
+
+    /** fix279 拆分模式标题右距（按来源标签最长一条）。 */
+    fun reserveDpSplitLabels(labels: List<String>): Int =
+        sortStampLabels(labels).maxOfOrNull { reserveDp(it) }
+            ?: 0
+
+    /**
      * fix268 榜单水平并排印戳短名：去「音乐」后缀
      * （网易云音乐→网易云、QQ音乐→QQ、酷狗音乐→
      * 酷狗、汽水音乐→汽水）；去后为空或本无后缀
@@ -175,6 +193,10 @@ fun sourceStampReserve(label: String): Dp =
 /** fix268 拆分印戳标题避让右距（按最长一条）。 */
 fun sourceStampReserveSplit(label: String): Dp =
     SourceStampColors.reserveDpSplit(label).dp
+
+/** fix279 拆分印戳标题避让右距（按来源标签列表）。 */
+fun sourceStampReserveSplitLabels(labels: List<String>): Dp =
+    SourceStampColors.reserveDpSplitLabels(labels).dp
 
 @Composable
 private fun stampColor(label: String): Color =
@@ -251,10 +273,14 @@ fun BoxScope.SourceStampRowWatermark(
     // fix268 拆分逐行：多来源各独立印戳倾斜平行
     // 逐行（最长上最短下）；默认合并一条不变
     splitMerged: Boolean = false,
+    // fix279 多来源标签列表（逐来源一条，含「·」
+    // 子分类不拆碎）；空时回落单标签不拆
+    labels: List<String> = emptyList(),
 ) {
-    if (label.isBlank()) return
+    if (label.isBlank() && labels.isEmpty()) return
     val split = if (splitMerged) {
-        SourceStampColors.splitLabels(label)
+        SourceStampColors.sortStampLabels(
+            labels.ifEmpty { listOf(label) })
     } else emptyList()
     if (split.size > 1) {
         Column(
