@@ -4133,334 +4133,41 @@ private fun AppNavContent(
                         )
                     }
                 }
-                Tab.MV -> {
-                    // fix141 进 MV 页现查插件名单+推荐：导入插件后
-                    // 不再因 ViewModel 初始化时无插件而一直报
-                    // 「没有声明 MV 能力的插件」
-                    LaunchedEffect(Unit) {
-                        container.mvChannelViewModel.refresh()
-                    }
-                    MvChannelScreen(
-                    state = mvChannelState,
+                Tab.MV, Tab.KARAOKE, Tab.PERFORMANCE,
+                Tab.WRITESONG -> MvKaraokeTabContent(
+                    tab = current,
+                    container = container,
+                    mvChannelState = mvChannelState,
+                    karaokeState = karaokeState,
                     nasState = nasState,
                     onNasStatusClick = onNasStatusClick,
-                    onKeywordChange = container.mvChannelViewModel::onKeywordChange,
-                    onSearchOnline = container.mvChannelViewModel::searchOnline,
-                    // fix271 合并卡印戳全局设置接线（MV卡）
-                    mergedStampMode =
-                        discoverSourceSettings.mergedStampMode,
-                    onSelectArtist = container.mvChannelViewModel::onSelectArtist,
-                    onRefreshNas = container.mvChannelViewModel::refresh,
-                    // 反馈回 MV 页 message（mineMessage 只在「设置」
-                    // 显示）；取链成功才展开播放页，失败留在频道页
-                    onPlayNas = { recording ->
-                        if (playNasMv(container, recording) {
-                                container.mvChannelViewModel.showMessage(it)
-                            }
-                        ) playerExpanded = true
+                    discoverSourceSettings =
+                        discoverSourceSettings,
+                    serverConnected = serverConfig != null,
+                    performanceSeedTitle = performanceSeedTitle,
+                    micPermissionLauncher =
+                        micPermissionLauncher,
+                    onExpandPlayer = { playerExpanded = true },
+                    onPendingMvDownload = {
+                        pendingMvDownload = it
                     },
-                    onPlayCandidate = { candidate, queueList,
-                            sameSongGroup ->
-                        playMvCandidate(
-                            container, candidate, queueList,
-                            sameSongGroup,
-                            onMessage = {
-                                container.mvChannelViewModel.showMessage(it)
-                            },
-                            onStarted = { playerExpanded = true },
-                        )
-                    },
-                    onDownloadLocal = { candidate ->
-                        pendingMvDownload = PendingMvDownload(
-                            candidate.title, candidate.artistText, true,
-                            qualities = candidate.qualities,
-                            currentQuality =
-                                candidate.qualities.firstOrNull(),
-                        ) { local, quality ->
-                            downloadMvCandidate(
-                                container, candidate, local = local,
-                                quality = quality,
-                            ) {
-                                container.mvChannelViewModel
-                                    .showMessage(it)
-                            }
-                        }
-                    },
-                    onDownloadNas = { candidate ->
-                        pendingMvDownload = PendingMvDownload(
-                            candidate.title, candidate.artistText, false,
-                            qualities = candidate.qualities,
-                            currentQuality =
-                                candidate.qualities.firstOrNull(),
-                        ) { local, quality ->
-                            downloadMvCandidate(
-                                container, candidate, local = local,
-                                quality = quality,
-                            ) {
-                                container.mvChannelViewModel
-                                    .showMessage(it)
-                            }
-                        }
-                    },
-                    onPlayLocal = { mv ->
-                        if (!mv.available) {
-                            container.mvChannelViewModel
-                                .showMessage("该 MV 文件不可用，无法播放")
-                        } else {
-                            container.playerViewModel.playMvDirect(
-                                title = mv.title,
-                                artistText = mv.artists.joinToString(" / "),
-                                url = java.io.File(mv.path).toURI().toString(),
-                                headers = emptyMap(),
-                                offsetMs = 0, hasAudioTrack = true,
-                                alignConfidence = null, sourceKey = mv.id,
-                                seed = com.musicfusion.app.ui.viewmodel
-                                    .MvDetailSeed(
-                                        pluginName = "本地音乐",
-                                        qualities =
-                                            listOfNotNull(mv.quality),
-                                        currentQuality = mv.quality,
-                                    ),
-                            )
-                            playerExpanded = true
-                        }
-                    },
-                    )
-                }
-                Tab.KARAOKE -> KaraokeScreen(
-                    // 服务端连接现值覆写（扫码开房提示先连接用）
-                    state = karaokeState.copy(
-                        isServerConnected = serverConfig != null),
-                    nasState = nasState,
-                    onNasStatusClick = onNasStatusClick,
-                    onSongSearchKeywordChange =
-                        container.karaokeViewModel::onSongSearchKeywordChange,
-                    onSongSearch = container.karaokeViewModel::searchSongs,
-                    onEnqueueSongResult = { result ->
-                        container.karaokeViewModel.enqueueSongResult(result)
+                    onKaraokeEnqueue = {
                         karaokeReturnToMv = false
                         karaokeReturnToSearch = true
                         karaokeFullscreen = true
                     },
-                    onStartHostRoom =
-                        container.karaokeViewModel::startHostRoom,
-                    onStopHostRoom =
-                        container.karaokeViewModel::stopHostRoom,
-                    onVocalModeChange =
-                        container.karaokeViewModel::setVocalMode,
-                    onKeyShiftChange =
-                        container.karaokeViewModel::setKeyShift,
-                    onQueueItemClick =
-                        container.karaokeViewModel::onQueueItemClick,
-                    onRemoveQueueItem = { item ->
-                        container.karaokeViewModel.remove(item)
+                    onKaraokeEnterFullscreen = {
+                        karaokeReturnToMv = false
+                        karaokeReturnToSearch = false
+                        karaokeFullscreen = true
                     },
-                    onPinQueueItem = { item ->
-                        container.karaokeViewModel.pinToTop(item)
-                    },
-                    onSelectAccompaniment = { candidate ->
-                        container.karaokeViewModel
-                            .selectAccompaniment(candidate)
-                    },
-                    onSkip = container.karaokeViewModel::skip,
-                    onTogglePlayPause =
-                        container.karaokeViewModel::togglePlayPause,
-                    onToggleMic = {
-                        if (karaokeState.isMicOn) {
-                            container.karaokeViewModel.stopMic()
-                        } else if (container.micCapture.hasPermission()) {
-                            container.karaokeViewModel.startMic()
-                        } else {
-                            micPermissionLauncher.launch(
-                                android.Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    onToggleRecording =
-                        container.karaokeViewModel::toggleRecording,
-                    onCycleReverb =
-                        container.karaokeViewModel::cycleReverbPreset,
-                    onUploadRecording =
-                        container.karaokeViewModel::uploadLastRecording,
-                    onEnterFullscreen = { karaokeReturnToMv = false; karaokeReturnToSearch = false; karaokeFullscreen = true },
-                    // fix271 合并卡印戳全局设置接线
-                    mergedStampMode =
-                        discoverSourceSettings.mergedStampMode,
                 )
-                Tab.PERFORMANCE -> PerformanceScreen(
+                Tab.RADIO -> RadioTabContent(
+                    container = container,
                     nasState = nasState,
                     onNasStatusClick = onNasStatusClick,
-                    seedTrackTitle = performanceSeedTitle,
+                    scope = scope,
                 )
-                Tab.WRITESONG -> WriteSongScreen(
-                    nasState = nasState,
-                    onNasStatusClick = onNasStatusClick,
-                    settingsDao = container.database.settings(),
-                )
-                Tab.RADIO -> {
-                    val stations by container.radioRepository.observeStations()
-                        .collectAsState(initial = emptyList())
-                    val recentIds by container.radioRepository
-                        .observeRecentIds()
-                        .collectAsState(initial = emptyList())
-                    val radioPlaying by container.radioPlayer.playing.collectAsState()
-                    val radioIsPlaying by container.radioPlayer.isPlayingFlow
-                        .collectAsState()
-                    val radioSleepTimer by container.radioPlayer.sleepTimer
-                        .collectAsState()
-                    val radioError by container.radioPlayer.playbackError
-                        .collectAsState()
-                    val recordingsState by container.radioRecordingsViewModel
-                        .state.collectAsState()
-                    val playingRecordingId by container.radioPlayer
-                        .playingRecordingId.collectAsState()
-                    var radioMessage by rememberSaveable {
-                        mutableStateOf<String?>(null)
-                    }
-                    LaunchedEffect(radioMessage) {
-                        val msg = radioMessage
-                        if (msg != null && isTransientNotice(msg)) {
-                            kotlinx.coroutines.delay(
-                                NOTICE_DELAY_MS + NOTICE_FADE_MS)
-                            if (radioMessage == msg)
-                                radioMessage = null
-                        }
-                    }
-                    // 最近播放 id 解析为台行（已删台的死 id 丢弃，保序）
-                    val stationById = stations.associateBy { it.id }
-                    val recentStations =
-                        recentIds.mapNotNull { stationById[it] }
-                    RadioScreen(
-                        nasState = nasState,
-                        onNasStatusClick = onNasStatusClick,
-                        state = RadioUiState(
-                            stations = stations,
-                            recentStations = recentStations,
-                            playingId = radioPlaying?.id,
-                            isPlaying = radioIsPlaying,
-                            sleepTimer = radioSleepTimer,
-                            message = radioMessage,
-                            playbackError = radioError,
-                            playingRecordingId = playingRecordingId,
-                        ),
-                        onPlayStation = { station ->
-                            container.playerViewModel.pause()
-                            // 歌曲睡眠定时转移到电台（互斥）：电台已有
-                            // 定时则以电台为准，歌曲侧一律取消，避免
-                            // 到点只停歌曲、电台整夜不停
-                            val songTimer =
-                                container.playerViewModel.sleepTimer.value
-                            var transferNote = ""
-                            if (songTimer != null) {
-                                if (container.radioPlayer.sleepTimer
-                                        .value == null
-                                ) {
-                                    container.radioPlayer
-                                        .setSleepTimerDeadline(
-                                            songTimer.deadlineEpochMs,
-                                            songTimer.minutes,
-                                        )
-                                    transferNote = "；歌曲睡眠定时已转移" +
-                                        "到电台（约剩 " +
-                                        "${songTimer.remainingMinutes} 分钟）"
-                                }
-                                container.playerViewModel.setSleepTimer(null)
-                            }
-                            container.radioPlayer.play(station)
-                            radioMessage =
-                                "正在播放：${station.name}$transferNote"
-                            scope.launch {
-                                runCatching {
-                                    container.radioRepository
-                                        .recordPlayed(station.id)
-                                }
-                            }
-                        },
-                        onTogglePlayPause = {
-                            container.radioPlayer.toggle()
-                        },
-                        onToggleFavorite = { station ->
-                            scope.launch {
-                                radioMessage = runCatching {
-                                    when (container.radioRepository
-                                        .toggleFavorite(station.id)) {
-                                        true -> "已收藏：${station.name}"
-                                        false -> "已取消收藏：${station.name}" +
-                                            "（可点「删除」彻底移除）"
-                                        null -> "电台不存在或已被删除"
-                                    }
-                                }.getOrElse {
-                                    "收藏操作失败：${it.message ?: "未知错误"}"
-                                }
-                            }
-                        },
-                        onRemoveStation = { station ->
-                            if (radioPlaying?.id == station.id)
-                                container.radioPlayer.stop()
-                            scope.launch {
-                                radioMessage = runCatching {
-                                    container.radioRepository
-                                        .remove(station.id)
-                                    "已删除电台：${station.name}"
-                                }.getOrElse {
-                                    "删除失败：${it.message ?: "未知错误"}"
-                                }
-                            }
-                        },
-                        onAddCustom = { name, url ->
-                            scope.launch {
-                                radioMessage = runCatching {
-                                    val (row, created) = container
-                                        .radioRepository.addCustom(name, url)
-                                    if (created) "已添加并收藏：${row.name}"
-                                    else "该流地址已在列表中，已置为收藏：" +
-                                        row.name
-                                }.getOrElse {
-                                    "添加失败：${it.message ?: "未知错误"}"
-                                }
-                            }
-                        },
-                        onSleepTimer = { minutes ->
-                            container.radioPlayer.setSleepTimer(minutes)
-                            if (minutes != null) {
-                                // 与歌曲睡眠定时互斥：设定电台即取消歌曲
-                                container.playerViewModel.setSleepTimer(null)
-                                radioMessage =
-                                    "电台睡眠定时已设定：$minutes 分钟后暂停"
-                            } else {
-                                radioMessage = "已取消电台睡眠定时"
-                            }
-                        },
-                        recordingsState = recordingsState,
-                        onRecordingsEnter =
-                            container.radioRecordingsViewModel::onEnter,
-                        onRecordingsLeave =
-                            container.radioRecordingsViewModel::onLeave,
-                        onRefreshRecordings =
-                            container.radioRecordingsViewModel::refresh,
-                        onRecordNow = { station, minutes ->
-                            container.radioRecordingsViewModel
-                                .recordNow(station, minutes)
-                        },
-                        onScheduleRecording = { station, startAtIso, minutes ->
-                            container.radioRecordingsViewModel
-                                .schedule(station, startAtIso, minutes)
-                        },
-                        onStopRecording = { recording ->
-                            container.radioRecordingsViewModel.stop(recording)
-                        },
-                        onDeleteRecording = { recording ->
-                            if (playingRecordingId == recording.id)
-                                container.radioPlayer.stop()
-                            container.radioRecordingsViewModel.delete(recording)
-                        },
-                        onPlayRecording = { recording ->
-                            playRadioRecording(container, recording)
-                        },
-                        onStopRecordingPlayback = {
-                            container.radioPlayer.stop()
-                        },
-                    )
-                }
                 Tab.MINE -> {
                     val plugins by container.database.installedPlugins()
                         .observeAll().collectAsState(initial = emptyList())
@@ -5496,6 +5203,374 @@ private fun AppNavContent(
 }
 
 /** 发现页下载目标文案（提交中反馈用，与下拉菜单选项口径一致）。 */
+/**
+ * fix293 AppNavContent 方法过大（MethodTooLarge）拆分：
+ * MV/K歌/演奏/写歌四页签内容抽为独立 composable，
+ * 行为与原内联分支一致。
+ */
+@Composable
+private fun MvKaraokeTabContent(
+    tab: Tab,
+    container: AppContainer,
+    mvChannelState: MvChannelUiState,
+    karaokeState: KaraokeUiState,
+    nasState: com.musicfusion.app.sync.NasConnectionState,
+    onNasStatusClick: () -> Unit,
+    discoverSourceSettings:
+        com.musicfusion.app.settings.DiscoverSourceSettings,
+    serverConnected: Boolean,
+    performanceSeedTitle: String?,
+    micPermissionLauncher:
+        androidx.activity.result.ActivityResultLauncher<String>,
+    onExpandPlayer: () -> Unit,
+    onPendingMvDownload: (PendingMvDownload) -> Unit,
+    onKaraokeEnqueue: () -> Unit,
+    onKaraokeEnterFullscreen: () -> Unit,
+) {
+    when (tab) {
+                Tab.MV -> {
+                    // fix141 进 MV 页现查插件名单+推荐：导入插件后
+                    // 不再因 ViewModel 初始化时无插件而一直报
+                    // 「没有声明 MV 能力的插件」
+                    LaunchedEffect(Unit) {
+                        container.mvChannelViewModel.refresh()
+                    }
+                    MvChannelScreen(
+                    state = mvChannelState,
+                    nasState = nasState,
+                    onNasStatusClick = onNasStatusClick,
+                    onKeywordChange = container.mvChannelViewModel::onKeywordChange,
+                    onSearchOnline = container.mvChannelViewModel::searchOnline,
+                    // fix271 合并卡印戳全局设置接线（MV卡）
+                    mergedStampMode =
+                        discoverSourceSettings.mergedStampMode,
+                    onSelectArtist = container.mvChannelViewModel::onSelectArtist,
+                    onRefreshNas = container.mvChannelViewModel::refresh,
+                    // 反馈回 MV 页 message（mineMessage 只在「设置」
+                    // 显示）；取链成功才展开播放页，失败留在频道页
+                    onPlayNas = { recording ->
+                        if (playNasMv(container, recording) {
+                                container.mvChannelViewModel.showMessage(it)
+                            }
+                        ) onExpandPlayer()
+                    },
+                    onPlayCandidate = { candidate, queueList,
+                            sameSongGroup ->
+                        playMvCandidate(
+                            container, candidate, queueList,
+                            sameSongGroup,
+                            onMessage = {
+                                container.mvChannelViewModel.showMessage(it)
+                            },
+                            onStarted = { onExpandPlayer() },
+                        )
+                    },
+                    onDownloadLocal = { candidate ->
+                        onPendingMvDownload(PendingMvDownload(
+                            candidate.title, candidate.artistText, true,
+                            qualities = candidate.qualities,
+                            currentQuality =
+                                candidate.qualities.firstOrNull(),
+                        ) { local, quality ->
+                            downloadMvCandidate(
+                                container, candidate, local = local,
+                                quality = quality,
+                            ) {
+                                container.mvChannelViewModel
+                                    .showMessage(it)
+                            }
+                        }
+                    ) },
+                    onDownloadNas = { candidate ->
+                        onPendingMvDownload(PendingMvDownload(
+                            candidate.title, candidate.artistText, false,
+                            qualities = candidate.qualities,
+                            currentQuality =
+                                candidate.qualities.firstOrNull(),
+                        ) { local, quality ->
+                            downloadMvCandidate(
+                                container, candidate, local = local,
+                                quality = quality,
+                            ) {
+                                container.mvChannelViewModel
+                                    .showMessage(it)
+                            }
+                        }
+                    ) },
+                    onPlayLocal = { mv ->
+                        if (!mv.available) {
+                            container.mvChannelViewModel
+                                .showMessage("该 MV 文件不可用，无法播放")
+                        } else {
+                            container.playerViewModel.playMvDirect(
+                                title = mv.title,
+                                artistText = mv.artists.joinToString(" / "),
+                                url = java.io.File(mv.path).toURI().toString(),
+                                headers = emptyMap(),
+                                offsetMs = 0, hasAudioTrack = true,
+                                alignConfidence = null, sourceKey = mv.id,
+                                seed = com.musicfusion.app.ui.viewmodel
+                                    .MvDetailSeed(
+                                        pluginName = "本地音乐",
+                                        qualities =
+                                            listOfNotNull(mv.quality),
+                                        currentQuality = mv.quality,
+                                    ),
+                            )
+                            onExpandPlayer()
+                        }
+                    },
+                    )
+                }
+                Tab.KARAOKE -> KaraokeScreen(
+                    // 服务端连接现值覆写（扫码开房提示先连接用）
+                    state = karaokeState.copy(
+                        isServerConnected = serverConnected),
+                    nasState = nasState,
+                    onNasStatusClick = onNasStatusClick,
+                    onSongSearchKeywordChange =
+                        container.karaokeViewModel::onSongSearchKeywordChange,
+                    onSongSearch = container.karaokeViewModel::searchSongs,
+                    onEnqueueSongResult = { result ->
+                        container.karaokeViewModel.enqueueSongResult(result)
+                        onKaraokeEnqueue()
+                    },
+                    onStartHostRoom =
+                        container.karaokeViewModel::startHostRoom,
+                    onStopHostRoom =
+                        container.karaokeViewModel::stopHostRoom,
+                    onVocalModeChange =
+                        container.karaokeViewModel::setVocalMode,
+                    onKeyShiftChange =
+                        container.karaokeViewModel::setKeyShift,
+                    onQueueItemClick =
+                        container.karaokeViewModel::onQueueItemClick,
+                    onRemoveQueueItem = { item ->
+                        container.karaokeViewModel.remove(item)
+                    },
+                    onPinQueueItem = { item ->
+                        container.karaokeViewModel.pinToTop(item)
+                    },
+                    onSelectAccompaniment = { candidate ->
+                        container.karaokeViewModel
+                            .selectAccompaniment(candidate)
+                    },
+                    onSkip = container.karaokeViewModel::skip,
+                    onTogglePlayPause =
+                        container.karaokeViewModel::togglePlayPause,
+                    onToggleMic = {
+                        if (karaokeState.isMicOn) {
+                            container.karaokeViewModel.stopMic()
+                        } else if (container.micCapture.hasPermission()) {
+                            container.karaokeViewModel.startMic()
+                        } else {
+                            micPermissionLauncher.launch(
+                                android.Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    onToggleRecording =
+                        container.karaokeViewModel::toggleRecording,
+                    onCycleReverb =
+                        container.karaokeViewModel::cycleReverbPreset,
+                    onUploadRecording =
+                        container.karaokeViewModel::uploadLastRecording,
+                    onEnterFullscreen = { onKaraokeEnterFullscreen() },
+                    // fix271 合并卡印戳全局设置接线
+                    mergedStampMode =
+                        discoverSourceSettings.mergedStampMode,
+                )
+                Tab.PERFORMANCE -> PerformanceScreen(
+                    nasState = nasState,
+                    onNasStatusClick = onNasStatusClick,
+                    seedTrackTitle = performanceSeedTitle,
+                )
+                Tab.WRITESONG -> WriteSongScreen(
+                    nasState = nasState,
+                    onNasStatusClick = onNasStatusClick,
+                    settingsDao = container.database.settings(),
+                )
+        else -> Unit
+    }
+}
+
+/** fix293 同上拆分：电台页签独立 composable。 */
+@Composable
+private fun RadioTabContent(
+    container: AppContainer,
+    nasState: com.musicfusion.app.sync.NasConnectionState,
+    onNasStatusClick: () -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    when (Tab.RADIO) {
+                Tab.RADIO -> {
+                    val stations by container.radioRepository.observeStations()
+                        .collectAsState(initial = emptyList())
+                    val recentIds by container.radioRepository
+                        .observeRecentIds()
+                        .collectAsState(initial = emptyList())
+                    val radioPlaying by container.radioPlayer.playing.collectAsState()
+                    val radioIsPlaying by container.radioPlayer.isPlayingFlow
+                        .collectAsState()
+                    val radioSleepTimer by container.radioPlayer.sleepTimer
+                        .collectAsState()
+                    val radioError by container.radioPlayer.playbackError
+                        .collectAsState()
+                    val recordingsState by container.radioRecordingsViewModel
+                        .state.collectAsState()
+                    val playingRecordingId by container.radioPlayer
+                        .playingRecordingId.collectAsState()
+                    var radioMessage by rememberSaveable {
+                        mutableStateOf<String?>(null)
+                    }
+                    LaunchedEffect(radioMessage) {
+                        val msg = radioMessage
+                        if (msg != null && isTransientNotice(msg)) {
+                            kotlinx.coroutines.delay(
+                                NOTICE_DELAY_MS + NOTICE_FADE_MS)
+                            if (radioMessage == msg)
+                                radioMessage = null
+                        }
+                    }
+                    // 最近播放 id 解析为台行（已删台的死 id 丢弃，保序）
+                    val stationById = stations.associateBy { it.id }
+                    val recentStations =
+                        recentIds.mapNotNull { stationById[it] }
+                    RadioScreen(
+                        nasState = nasState,
+                        onNasStatusClick = onNasStatusClick,
+                        state = RadioUiState(
+                            stations = stations,
+                            recentStations = recentStations,
+                            playingId = radioPlaying?.id,
+                            isPlaying = radioIsPlaying,
+                            sleepTimer = radioSleepTimer,
+                            message = radioMessage,
+                            playbackError = radioError,
+                            playingRecordingId = playingRecordingId,
+                        ),
+                        onPlayStation = { station ->
+                            container.playerViewModel.pause()
+                            // 歌曲睡眠定时转移到电台（互斥）：电台已有
+                            // 定时则以电台为准，歌曲侧一律取消，避免
+                            // 到点只停歌曲、电台整夜不停
+                            val songTimer =
+                                container.playerViewModel.sleepTimer.value
+                            var transferNote = ""
+                            if (songTimer != null) {
+                                if (container.radioPlayer.sleepTimer
+                                        .value == null
+                                ) {
+                                    container.radioPlayer
+                                        .setSleepTimerDeadline(
+                                            songTimer.deadlineEpochMs,
+                                            songTimer.minutes,
+                                        )
+                                    transferNote = "；歌曲睡眠定时已转移" +
+                                        "到电台（约剩 " +
+                                        "${songTimer.remainingMinutes} 分钟）"
+                                }
+                                container.playerViewModel.setSleepTimer(null)
+                            }
+                            container.radioPlayer.play(station)
+                            radioMessage =
+                                "正在播放：${station.name}$transferNote"
+                            scope.launch {
+                                runCatching {
+                                    container.radioRepository
+                                        .recordPlayed(station.id)
+                                }
+                            }
+                        },
+                        onTogglePlayPause = {
+                            container.radioPlayer.toggle()
+                        },
+                        onToggleFavorite = { station ->
+                            scope.launch {
+                                radioMessage = runCatching {
+                                    when (container.radioRepository
+                                        .toggleFavorite(station.id)) {
+                                        true -> "已收藏：${station.name}"
+                                        false -> "已取消收藏：${station.name}" +
+                                            "（可点「删除」彻底移除）"
+                                        null -> "电台不存在或已被删除"
+                                    }
+                                }.getOrElse {
+                                    "收藏操作失败：${it.message ?: "未知错误"}"
+                                }
+                            }
+                        },
+                        onRemoveStation = { station ->
+                            if (radioPlaying?.id == station.id)
+                                container.radioPlayer.stop()
+                            scope.launch {
+                                radioMessage = runCatching {
+                                    container.radioRepository
+                                        .remove(station.id)
+                                    "已删除电台：${station.name}"
+                                }.getOrElse {
+                                    "删除失败：${it.message ?: "未知错误"}"
+                                }
+                            }
+                        },
+                        onAddCustom = { name, url ->
+                            scope.launch {
+                                radioMessage = runCatching {
+                                    val (row, created) = container
+                                        .radioRepository.addCustom(name, url)
+                                    if (created) "已添加并收藏：${row.name}"
+                                    else "该流地址已在列表中，已置为收藏：" +
+                                        row.name
+                                }.getOrElse {
+                                    "添加失败：${it.message ?: "未知错误"}"
+                                }
+                            }
+                        },
+                        onSleepTimer = { minutes ->
+                            container.radioPlayer.setSleepTimer(minutes)
+                            if (minutes != null) {
+                                // 与歌曲睡眠定时互斥：设定电台即取消歌曲
+                                container.playerViewModel.setSleepTimer(null)
+                                radioMessage =
+                                    "电台睡眠定时已设定：$minutes 分钟后暂停"
+                            } else {
+                                radioMessage = "已取消电台睡眠定时"
+                            }
+                        },
+                        recordingsState = recordingsState,
+                        onRecordingsEnter =
+                            container.radioRecordingsViewModel::onEnter,
+                        onRecordingsLeave =
+                            container.radioRecordingsViewModel::onLeave,
+                        onRefreshRecordings =
+                            container.radioRecordingsViewModel::refresh,
+                        onRecordNow = { station, minutes ->
+                            container.radioRecordingsViewModel
+                                .recordNow(station, minutes)
+                        },
+                        onScheduleRecording = { station, startAtIso, minutes ->
+                            container.radioRecordingsViewModel
+                                .schedule(station, startAtIso, minutes)
+                        },
+                        onStopRecording = { recording ->
+                            container.radioRecordingsViewModel.stop(recording)
+                        },
+                        onDeleteRecording = { recording ->
+                            if (playingRecordingId == recording.id)
+                                container.radioPlayer.stop()
+                            container.radioRecordingsViewModel.delete(recording)
+                        },
+                        onPlayRecording = { recording ->
+                            playRadioRecording(container, recording)
+                        },
+                        onStopRecordingPlayback = {
+                            container.radioPlayer.stop()
+                        },
+                    )
+                }
+        else -> Unit
+    }
+}
+
 private fun downloadTargetLabel(target: DownloadTarget): String = when (target) {
     DownloadTarget.DEVICE -> "下载歌曲到本地（离线）"
     DownloadTarget.NAS -> "下载歌曲到 NAS 服务器"

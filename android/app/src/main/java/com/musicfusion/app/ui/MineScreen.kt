@@ -835,7 +835,7 @@ fun MineScreen(
             SettingsPage.PLAYBACK, sectionBase + 3),
         // fix293 粒子律动扩散改名，旧名只留搜索别名
         SettingsEntry("粒子律动扩散", "设置 › 播放 › 播放设置",
-            "粒子律动扩散 粒子外散 粒子 封面特效 扩散",
+            "粒子律动扩散 粒子外散 粒子旋钮摆动 粒子 封面特效 扩散 摆动",
             SettingsPage.PLAYBACK, sectionBase + 3),
         SettingsEntry("找版设置", "设置 › 播放 › 播放设置",
             "找版 找正确版本 等待策略 自动跳过 等太久问我 一直找到为止 等待上限 预验 错版",

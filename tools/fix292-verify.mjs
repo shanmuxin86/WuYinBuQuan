@@ -11,7 +11,7 @@ ok(store.indexOf('CURRENT("取色渐变")') < store.indexOf('FLOW("流光")') &&
    store.indexOf('FLOW("流光")') < store.indexOf('BLUR_COVER("模糊封面")') &&
    store.indexOf('BLUR_COVER("模糊封面")') < store.indexOf('PURE_BLACK("纯黑")'), 'background order current first');
 ok(store.includes('val backgroundStyle: BackgroundStyle = BackgroundStyle.CURRENT'), 'background default current');
-ok(store.includes('PARTICLES("粒子")') && store.includes('PARTICLES_OUTWARD("粒子律动扩散")'), 'particles kept plus outward');
+ok(store.includes('PARTICLES("粒子旋钮摆动")') && store.includes('PARTICLES_OUTWARD("粒子律动扩散")'), 'particles kept plus outward');
 ok(store.includes('val coverRotationEnabled: Boolean = true'), 'rotation default on');
 ok(store.includes('val showLyricTranslation: Boolean = true'), 'translation default on');
 ok(store.includes('KEY_SHOW_LYRIC_TRANSLATION'), 'translation global key');

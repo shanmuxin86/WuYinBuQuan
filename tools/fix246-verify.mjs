@@ -33,7 +33,7 @@ const store = r('android/app/src/main/java/com/musicfusion/app/settings/PlayerAp
 for (const t of ['enum class CoverStyle', 'CIRCLE("圆形")', 'VINYL("黑胶旋转")',
   'TURNTABLE("唱片机")', 'SQUARE("方形")', 'FULLSCREEN("全屏背景")',
   'LYRICS_ONLY("纯歌词")', 'enum class CoverFx', 'GLOW("光晕")',
-  'RIPPLE("水波粼粼")', 'SPECTRUM("频谱条")', 'PARTICLES("粒子")',
+  'RIPPLE("水波粼粼")', 'SPECTRUM("频谱条")', 'PARTICLES("粒子旋钮摆动")',
   'SPEAKER("音响振动")', 'migrateLegacyCoverEffect',
   'KEY_COVER_STYLE', 'KEY_COVER_FX']) {
   ok(store.includes(t), 'cover store ' + t);

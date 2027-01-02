@@ -212,7 +212,7 @@ check("K 歌 VM/播放器：取链代次、已选不重播、警告不改播放�
 
 check("接线与令牌：MV 反馈回本页、成功才展开、高度读令牌", () => {
   assert.match(appNav, /mvChannelViewModel\.showMessage/);
-  assert.match(appNav, /onStarted = \{ playerExpanded = true \}/);
+  assert.match(appNav, /onStarted = \{ onExpandPlayer\(\) \}/);
   assert.match(appNav, /该 MV 文件不可用，无法播放/);
   for (const token of ["dialogListMaxHeight", "pitchChartHeight",
     "candidateListMaxHeight", "queueListMaxHeight"]) {

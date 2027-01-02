@@ -14,5 +14,5 @@ const ks=read("android/app/src/main/java/com/musicfusion/app/ui/KaraokeScreen.kt
 ok(ks.includes("fullscreen: Boolean = false")&&ks.includes("进入K歌全屏开唱"),"底部点歌页进全屏入口");
 ok(ks.includes("‹ $backLabel") && ks.includes("返回听歌")&&!ks.includes("返回听歌详情"),"返回听歌只在全屏且用词通俗");
 ok(nav.includes("karaokeFullscreen")&&nav.includes("fullscreen = true"),"独立K歌全屏接线");
-ok(nav.includes("onEnterFullscreen = { karaokeReturnToMv = false; karaokeReturnToSearch = false; karaokeFullscreen = true }"),"底部页点歌进全屏");
+ok(nav.includes("onEnterFullscreen = { onKaraokeEnterFullscreen() }") && nav.includes("karaokeFullscreen = true"),"底部页点歌进全屏 fix293 拆分回调");
 console.log(`fix144 verify ${n} checks passed`);

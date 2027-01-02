@@ -114,6 +114,8 @@ ok(screen.includes('0.55f + level * 1.1f'),
    'diffusion speed follows audio level');
 ok(screen.includes('3.2f + seed3 * 3.4f'),
    'random big particle size');
+ok(appearance.includes('PARTICLES("粒子旋钮摆动")'),
+   'renamed particles swing label, enum unchanged');
 ok(mine.includes('粒子律动扩散 粒子外散'),
    'old name only search alias');
 // 现有粒子原样保留

@@ -506,6 +506,14 @@ fun PlayerAppearanceEditor(
                         ) { CoverFxPreview(tokens, fx) }
                     }
                 }
+                // fix293 两粒子特效区别说明，避免混淆
+                Text(
+                    "粒子旋钮摆动：两圈粒子绕封面顺/逆时针" +
+                        "摆转；粒子律动扩散：一轮轮圆点从" +
+                        "唱片周围随音乐节奏往外扩散淡出。",
+                    fontSize = tokens.bodySize,
+                    color = tokens.onSurface,
+                )
                 // 歌词展现特效
                 CustomizeCategoryHeader(
                     tokens, "歌词展现特效", appearance.lyricEffect.label,
