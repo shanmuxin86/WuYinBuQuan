@@ -204,9 +204,17 @@ fun MvDetailScreen(
     /** fix249 MV 桌面歌词未匹配手动搜索/上传匹配。 */
     onOpenLyricSearch: () -> Unit = {},
     onUploadLyric: (String, String) -> Unit = { _, _ -> },
-    /** fix251 小修 总设置放动作行倍速原位置。 */
+    /** fix277 总设置图标移顶栏右上角（听歌同款特效）。 */
     customizeOpen: Boolean = false,
     onToggleCustomize: () -> Unit = {},
+    settingIconFxEnabled: Boolean = true,
+    settingIconFx: com.musicfusion.app.settings.SettingIconFx =
+        com.musicfusion.app.settings.SettingIconFx.ROTATE,
+    settingIconSyncCoverImage: Boolean = false,
+    coverStyle: com.musicfusion.app.settings.CoverStyle =
+        com.musicfusion.app.settings.CoverStyle.SQUARE,
+    coverFx: com.musicfusion.app.settings.CoverFx =
+        com.musicfusion.app.settings.CoverFx.NONE,
 ) {
     val tokens = LocalMusicFusionTokens.current
     var authorPageOpen by remember { mutableStateOf(false) }
@@ -229,10 +237,21 @@ fun MvDetailScreen(
                 .height(56.dp)
                 .padding(horizontal = tokens.screenPadding),
         ) {
+            // fix277 设置图标移右上角，听歌详情同款特效
+            // （PlayerSettingIconButton 一份实现）；点开
+            // MV 总设置独立面板，内含图标特效自定义。
             PlayerTopBar(
                 tokens, state, onCollapse, onPlayModeSelected,
-                showCustomize = false,
+                onToggleCustomize = onToggleCustomize,
+                showCustomize = true,
+                customizeOpen = customizeOpen,
                 applyStatusBarsPadding = false,
+                settingIconFxEnabled = settingIconFxEnabled,
+                settingIconFx = settingIconFx,
+                coverStyle = coverStyle,
+                coverFx = coverFx,
+                settingIconSyncCoverImage =
+                    settingIconSyncCoverImage,
             )
         }
         if (authorPageOpen) {
@@ -308,10 +327,8 @@ fun MvDetailScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                // fix267 邀请一起看纯图标（分享旁，点按3秒提示）
-                InviteTogetherButton(
-                    watch = true, tint = tokens.onSurface,
-                    buttonSize = 44.dp)
+                // fix277 邀请移动作行原设置位，标题行只留
+                // 分享，长标题每行多显字（截断口径不变）
                 // fix251 右上分享图标（印戳移来源行，
                 // 不与来源行重复）
                 val shareContext = LocalContext.current
@@ -347,8 +364,6 @@ fun MvDetailScreen(
             MvDetailActionRow(
                 state = state, detail = detail,
                 onSelectQuality = onSelectQuality,
-                customizeOpen = customizeOpen,
-                onToggleCustomize = onToggleCustomize,
                 onDownloadMv = onDownloadMv,
                 onToggleFavorite = onToggleFavorite,
                 onMvLyricOffsetAdjust = onMvLyricOffsetAdjust,
@@ -863,8 +878,8 @@ internal fun MvSleepTimerButton(
 }
 
 /**
- * fix254 MV 详情动作区两行：上行画质/倍速/睡眠/总设置
- * （倍速与总设置互换，用户追加），
+ * fix254 MV 详情动作区两行：上行画质/倍速/睡眠/邀请
+ * （fix277 总设置移顶栏右上角，原位换邀请一起看），
  * 下行收藏爱心/桌面歌词/歌词校准/下载。
  * 动作行按钮一次出齐，单画质/不可下载/不可收藏置灰不后补。
  */
@@ -873,8 +888,6 @@ private fun MvDetailActionRow(
     state: PlayerUiState,
     detail: MvDetailUiState,
     onSelectQuality: (String) -> Unit,
-    customizeOpen: Boolean = false,
-    onToggleCustomize: () -> Unit = {},
     onDownloadMv: (local: Boolean) -> Unit,
     onToggleFavorite: () -> Unit,
     onMvLyricOffsetAdjust: (Long) -> Unit = {},
@@ -901,7 +914,7 @@ private fun MvDetailActionRow(
     var downloadMenuOpen by remember { mutableStateOf(false) }
     var calibrationOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
-    // 上行：画质/倍速/睡眠/总设置（fix254 倍速总设置互换）
+    // 上行：画质/倍速/睡眠/邀请一起看（fix277）
     // fix255 两行同四等分格，按钮居中上下同列对齐
     Row(
         modifier = Modifier.fillMaxWidth()
@@ -991,17 +1004,16 @@ private fun MvDetailActionRow(
             tint = tokens.onSurface,
         )
         }
-        // fix254 总设置放倍速原位置（行尾）
+        // fix277 原总设置位换邀请一起看纯图标（与分享
+        // 等高 48dp、点按3秒提示；服务器房间未接通
+        // 如实标注，InviteTogetherButton 一份实现）
         Box(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.Center,
         ) {
-        ControlIconTipButton(
-            iconRes = R.drawable.ic_visualizer,
-            description = "MV播放控制",
-            onClick = onToggleCustomize,
-            tint = tokens.onSurface,
-        )
+        InviteTogetherButton(
+            watch = true, tint = tokens.onSurface,
+            buttonSize = 48.dp)
         }
     }
     // 下行图标：收藏爱心/桌面歌词/歌词校准/下载

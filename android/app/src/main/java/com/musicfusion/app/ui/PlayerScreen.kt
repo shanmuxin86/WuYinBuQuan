@@ -488,6 +488,14 @@ fun PlayerScreen(
                 lyricCalibrationIcon = lyricCalibrationIcon,
                 onLyricCalibrationIconChange =
                     onLyricCalibrationIconChange,
+                // fix277 MV 独立设置同步图标特效自定义，
+                // 与听歌独立设置同一 appearance 状态源
+                appearance = appearance,
+                onSettingIconFxEnabledChange =
+                    onSettingIconFxEnabledChange,
+                onSettingIconFxChange = onSettingIconFxChange,
+                onSettingIconSyncCoverImageChange =
+                    onSettingIconSyncCoverImageChange,
                 onClose = { mvCustomizeOpen = false },
             )
             }
@@ -530,6 +538,15 @@ fun PlayerScreen(
                     onToggleCustomize = {
                         mvCustomizeOpen = !mvCustomizeOpen
                     },
+                    // fix277 MV 顶栏设置图标听歌同款特效，
+                    // 与听歌详情同一 appearance 状态源
+                    settingIconFxEnabled =
+                        appearance.settingIconFxEnabled,
+                    settingIconFx = appearance.settingIconFx,
+                    settingIconSyncCoverImage =
+                        appearance.settingIconSyncCoverImage,
+                    coverStyle = appearance.coverStyle,
+                    coverFx = appearance.coverFx,
                 )
                 // fix249 MV 未匹配手动歌词搜索弹层（MV 分支
                 // 提前 return，弹层须在此渲染）
@@ -564,6 +581,14 @@ fun PlayerScreen(
                 lyricCalibrationIcon = lyricCalibrationIcon,
                 onLyricCalibrationIconChange =
                     onLyricCalibrationIconChange,
+                // fix277 MV 独立设置同步图标特效自定义，
+                // 与听歌独立设置同一 appearance 状态源
+                appearance = appearance,
+                onSettingIconFxEnabledChange =
+                    onSettingIconFxEnabledChange,
+                onSettingIconFxChange = onSettingIconFxChange,
+                onSettingIconSyncCoverImageChange =
+                    onSettingIconSyncCoverImageChange,
                 onClose = { mvCustomizeOpen = false },
             )
             }
@@ -3018,6 +3043,13 @@ private fun MvPlaybackControlOverlay(
     onLyricCalibrationIconChange:
         (com.musicfusion.app.settings
             .LyricCalibrationIconStyle) -> Unit = {},
+    /** fix277 设置图标特效自定义（与听歌独立设置同口径，
+     * 同一 appearance 状态源；设置主界面不重复添加）。 */
+    appearance: PlayerAppearanceSettings =
+        PlayerAppearanceSettings(),
+    onSettingIconFxEnabledChange: (Boolean) -> Unit = {},
+    onSettingIconFxChange: (SettingIconFx) -> Unit = {},
+    onSettingIconSyncCoverImageChange: (Boolean) -> Unit = {},
     onClose: () -> Unit,
 ) {
     BackHandler { onClose() }
@@ -3056,6 +3088,40 @@ private fun MvPlaybackControlOverlay(
                     color = tokens.onBackground)
                 TextButton(onClick = onClose) { Text("关闭") }
             }
+            // fix277 设置图标特效排最前（对应顶栏右上角
+            // 图标位置，与听歌独立设置同口径）：开关关=
+            // 固定不动，开启选旋转/呼吸光晕/脉冲/摇摆/
+            // 同步封面特效；同步封面图片独立开关。
+            Text("设置图标特效", fontSize = tokens.bodySize,
+                fontWeight = FontWeight.Medium,
+                color = tokens.onBackground)
+            MvControlSwitchRow(
+                tokens, "开启设置图标特效",
+                "右上角图标的动态效果，关闭后固定不动",
+                appearance.settingIconFxEnabled,
+                onSettingIconFxEnabledChange)
+            if (appearance.settingIconFxEnabled) {
+                FlowRow(
+                    horizontalArrangement =
+                        Arrangement.spacedBy(tokens.chipSpacing),
+                ) {
+                    SettingIconFx.entries.forEach { fx ->
+                        FilterChip(
+                            selected =
+                                appearance.settingIconFx == fx,
+                            onClick = {
+                                onSettingIconFxChange(fx)
+                            },
+                            label = { Text(fx.label) },
+                        )
+                    }
+                }
+            }
+            MvControlSwitchRow(
+                tokens, "同步封面图片",
+                "图标中心显示当前封面小图，与特效开关独立",
+                appearance.settingIconSyncCoverImage,
+                onSettingIconSyncCoverImageChange)
             MvControlSwitchRow(
                 tokens, "桌面歌词",
                 "悬浮歌词跟随 MV 播放进度",

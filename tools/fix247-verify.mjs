@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.96"') && b.includes('?: 596000'), 'version 0.5.71');
-ok(s.includes('"0.5.96"') && s.includes('"fix276"'), 'server fix261');
+ok(b.includes('?: "0.5.97"') && b.includes('?: 597000'), 'version 0.5.71');
+ok(s.includes('"0.5.97"') && s.includes('"fix277"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -85,7 +85,7 @@ ok(gapTest.includes('普通行endMs等于下一句开始也判间奏空档') &&
 const mv = r('android/app/src/main/java/com/musicfusion/app/ui/MvDetailScreen.kt');
 const mvRow = mv.slice(mv.indexOf('private fun MvDetailActionRow'));
 const mvOrder = ['mvQualityShortLabel', 'MvSpeedButton', 'MvSleepTimerButton',
-  'ic_visualizer', 'ic_player_favorite', 'description = "桌面歌词"',
+  'InviteTogetherButton(', 'ic_player_favorite', 'description = "桌面歌词"',
   'LyricCalibrationIcon(', 'ic_player_download'].map(s => mvRow.indexOf(s));
 ok(mvOrder.every((v, i) => v >= 0 &&
   (i === 0 || v > mvOrder[i - 1])),

@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.96"') && b.includes('?: 596000'), 'version 0.5.72');
-ok(s.includes('"0.5.96"') && s.includes('"fix276"'), 'server fix261');
+ok(b.includes('?: "0.5.97"') && b.includes('?: 597000'), 'version 0.5.72');
+ok(s.includes('"0.5.97"') && s.includes('"fix277"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -84,7 +84,7 @@ ok(ps.includes('fun MvPlaybackControlOverlay') &&
    'mv control panel not listening panel');
 const mvDetail = r('android/app/src/main/java/com/musicfusion/app/ui/MvDetailScreen.kt');
 const mvTheatre = r('android/app/src/main/java/com/musicfusion/app/ui/MvTheatreScreen.kt');
-ok(mvDetail.includes('description = "MV播放控制"') &&
+ok(mvDetail.includes('showCustomize = true') &&
    mvTheatre.includes('description = "MV播放控制"'),
    'mv settings button label');
 // 6 向导新装默认原型推荐深色全自动，已存键优先不强改

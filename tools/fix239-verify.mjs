@@ -5,8 +5,8 @@ const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1);
 
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.96"') && b.includes('?: 596000'), 'version 0.5.71');
-ok(s.includes('"0.5.96"') && s.includes('"fix276"'), 'server version fix239');
+ok(b.includes('?: "0.5.97"') && b.includes('?: 597000'), 'version 0.5.71');
+ok(s.includes('"0.5.97"') && s.includes('"fix277"'), 'server version fix239');
 
 // 百分比计数分母同步进度表实数 30/175、20/107（fix240 更新）
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
@@ -47,7 +47,7 @@ ok(ac.includes('startsWith("mv:")') && ac.includes('60_000L else 30_000L'), 'sto
 // 界面：动作行入口、实底面板、四按钮+重置、触控 48dp、FlowRow 防溢出
 const detail = r('android/app/src/main/java/com/musicfusion/app/ui/MvDetailScreen.kt');
 ok(detail.includes('"歌词校准"'), 'entry in action row');
-ok(detail.includes('上行：画质/倍速/睡眠/总设置（fix254 倍速总设置互换）') &&
+ok(detail.includes('上行：画质/倍速/睡眠/邀请一起看（fix277）') &&
    detail.includes('下行图标：收藏爱心/桌面歌词/歌词校准/下载'), 'action row two rows fix247');
 for (const label of ['歌词后退', '歌词前进', '重置为 0']) {  // fix275 去保存提示文字
   ok(detail.includes(`"${label}"`) || detail.includes(`to "${label}"`), `button ${label}`);
