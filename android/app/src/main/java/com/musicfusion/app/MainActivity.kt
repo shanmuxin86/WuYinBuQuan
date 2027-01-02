@@ -1,5 +1,6 @@
 package com.musicfusion.app
 
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -40,10 +41,25 @@ class MainActivity : ComponentActivity() {
         )
         // 全屏沉浸：内容延伸到状态栏/导航栏后，底部菜单背景贴到
         // 屏幕最底边（消除系统导航区白边），安全区由 Compose insets 处理
+        // fix280 画中画状态回写（MV 详情精简小窗口）
+        com.musicfusion.app.ui.MvPipState.inPip =
+            isInPictureInPictureMode
         enableEdgeToEdge()
         setContent {
             val container = remember { AppContainer(applicationContext) }
             AppNav(container)
         }
+    }
+
+    // fix280 系统画中画进出回写状态，MV 详情据此
+    // 只留视频区+恢复图标 / 恢复完整详情页
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(
+            isInPictureInPictureMode, newConfig)
+        com.musicfusion.app.ui.MvPipState.inPip =
+            isInPictureInPictureMode
     }
 }

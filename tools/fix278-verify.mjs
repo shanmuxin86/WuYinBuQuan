@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.99"') && b.includes('?: 599000'), 'version 0.5.99');
-ok(s.includes('"0.5.99"') && s.includes('"fix279"'), 'server fix278');
+ok(b.includes('?: "0.6.0"') && b.includes('?: 600000'), 'version 0.6.0');
+ok(s.includes('"0.6.0"') && s.includes('"fix280"'), 'server fix278');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -37,21 +37,21 @@ ok(vStart > 0 && vBlock.includes('只留封面图片，不叠榜名') &&
 ok(discover.includes('chartShortLabel(') &&
   discover.includes('Modifier.width(64.dp)'),
   'horizontal frozen');
-// 3 横滑更多行开关默认关全链路
-ok(store.includes('val chartScrollShowMore: Boolean = false') &&
+// 3 更多行开关全链路（fix280 两模式都可开关、默认开）
+ok(store.includes('val chartScrollShowMore: Boolean = true') &&
   store.includes('"discover.chart_scroll_show_more"') &&
   store.includes('chartScrollShowMore = pick(pending.chartScrollShowMore,') &&
   store.includes('safe.chartScrollShowMore.toString()') &&
-  store.includes('dao.get(KEY_CHART_SCROLL_SHOW_MORE) == "true"'),
-  'scroll show-more persist/load/merge default off');
-ok(mine.includes('横滑时显示「更多」行') &&
+  store.includes('dao.get(KEY_CHART_SCROLL_SHOW_MORE) != "false"'),
+  'show-more persist/load/merge default on');
+ok(mine.includes('显示「更多」行') &&
   mine.includes('chartScrollShowMore =\n                                                enabled'),
   'settings switch');
 ok(appnav.includes('chartScrollShowMore =\n                        discoverSourceSettings\n                            .chartScrollShowMore'),
   'appnav wiring');
-// 4 更多行门控：网格始终、横滑开关开才显；查看全部保留
-ok(discover.includes('(chartGridMode || chartScrollShowMore) &&') &&
+// 4 更多行门控：fix280 两模式开关开才显；查看全部保留
+ok(discover.includes('chartScrollShowMore &&') && !discover.includes('(chartGridMode || chartScrollShowMore)') &&
   discover.includes('更多在线音乐平台榜单') &&
   discover.includes('查看全部榜单'),
-  'more row gated in scroll mode');
+  'more row gated in both modes');
 console.log(`fix278-verify ${n} checks ok`);

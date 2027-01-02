@@ -46,6 +46,8 @@ package com.musicfusion.app.ui
  * 总 45/175=25.7%、v0.5 内 35/107=32.7%。
  * fix258 完成数同步进度表口径（fix257 真机通过转完成）：
  * 总 46/175=26.3%、v0.5 内 36/107=33.6%。
+ * fix280 升 v0.6.0 进入 MV 阶段：路线图当前段
+ * 自动切 v0.6 MV（2/14），计数口径不变。
  */
 data class MilestoneProgress(
     val version: String,

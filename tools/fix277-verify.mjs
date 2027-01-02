@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.99"') && b.includes('?: 599000'), 'version 0.5.99');
-ok(s.includes('"0.5.99"') && s.includes('"fix279"'), 'server fix277');
+ok(b.includes('?: "0.6.0"') && b.includes('?: 600000'), 'version 0.6.0');
+ok(s.includes('"0.6.0"') && s.includes('"fix280"'), 'server fix277');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -23,16 +23,18 @@ ok(!mv.includes('showCustomize = false'), 'mv topbar no hidden customize');
 ok(ps.includes('settingIconFxEnabled =\n                        appearance.settingIconFxEnabled') &&
   ps.includes('coverStyle = appearance.coverStyle'),
   'mv fx same appearance source');
-// 标题行只留分享（邀请移走，长标题腾宽）
+// fix280 标题占满整行，邀请+分享移播放量后两行高内
 const titleRow = mv.slice(mv.indexOf('detail.title.ifBlank'),
   mv.indexOf('detail.artistText.isNotBlank'));
 ok(!titleRow.includes('InviteTogetherButton') &&
-  titleRow.includes('ic_share') &&
-  titleRow.includes('maxLines = 2'),
-  'title row share only');
-// 动作行原设置位换邀请，与分享等高48
-ok(mv.includes('InviteTogetherButton(\n            watch = true, tint = tokens.onSurface,\n            buttonSize = 48.dp)'),
-  'action row invite 48dp');
+  !titleRow.includes('ic_share') &&
+  titleRow.includes('maxLines = 2') &&
+  titleRow.includes('Modifier.fillMaxWidth()'),
+  'title full width');
+// 邀请与分享等高48在播放量后；动作行原邀请位换画中画
+ok(mv.includes('InviteTogetherButton(\n                    watch = true, tint = tokens.onSurface,\n                    buttonSize = 48.dp)') &&
+  mv.includes('R.drawable.ic_pip_enter'),
+  'invite+share after playcount, pip in action row');
 ok(!mv.includes('description = "MV播放控制"'),
   'action row no old customize button');
 // MV 独立设置面板同步图标特效自定义

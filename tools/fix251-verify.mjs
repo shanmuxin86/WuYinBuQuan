@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.99"') && b.includes('?: 599000'), 'version 0.5.71');
-ok(s.includes('"0.5.99"') && s.includes('"fix279"'), 'server fix261');
+ok(b.includes('?: "0.6.0"') && b.includes('?: 600000'), 'version 0.5.71');
+ok(s.includes('"0.6.0"') && s.includes('"fix280"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -30,7 +30,7 @@ ok(theatre.includes('ic_screen_rotation') &&
    'theatre controls all icons');
 // 3 MV 详情分享右上/来源印戳/画质胶囊简化
 const mv = r('android/app/src/main/java/com/musicfusion/app/ui/MvDetailScreen.kt');
-ok(mv.includes('右上分享图标') &&
+ok(mv.includes('邀请一起看\n            // 与分享图标排在播放量统计数字后面') &&
    mv.includes('fun shareMv(') &&
    (mv.match(/ic_share/g) || []).length === 1,
    'mv share top only');

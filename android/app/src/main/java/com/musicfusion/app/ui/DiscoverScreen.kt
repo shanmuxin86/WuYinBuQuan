@@ -2810,8 +2810,9 @@ fun DiscoverScreen(
         .ChartDisplayMode =
         com.musicfusion.app.settings.ChartDisplayMode
             .GRID_2X2,
-    /** fix278 横滑时显示「更多」行开关，默认关。 */
-    chartScrollShowMore: Boolean = false,
+    /** fix280 显示「更多」行开关（两行两列与
+     * 横滑都生效），默认开。 */
+    chartScrollShowMore: Boolean = true,
     /** fix268 合并卡印戳（合并默认/拆分逐行）。 */
     mergedStampMode: com.musicfusion.app.settings
         .MergedStampMode =
@@ -2985,11 +2986,10 @@ state.chartCommonNames.indexOf(it.pluginName)
                     .coerceAtLeast(4)) -
                     visibleChartCards.size).coerceAtLeast(0)
             else 0
-        // fix278 横滑默认不显示「更多」胶囊行（横滑
-        // 已能滑到全部，再显一行很丑），设置开关打开
-        // 才显示；两行两列模式更多行口径不变
+        // fix280 「更多」胶囊行开关两模式都生效：
+        // 开（默认）两行两列/横滑都显示，关都隐藏
         val showMoreChartsButton =
-            (chartGridMode || chartScrollShowMore) &&
+            chartScrollShowMore &&
                 state.selectedOnlinePlugin == null &&
                 (state.chartCards.size > state.chartFavoriteCount ||
                     state.pluginsLoading || state.chartsLoading)

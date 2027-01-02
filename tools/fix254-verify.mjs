@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.5.99"') && b.includes('?: 599000'), 'version 0.5.89');
-ok(s.includes('"0.5.99"') && s.includes('"fix279"'), 'server fix261');
+ok(b.includes('?: "0.6.0"') && b.includes('?: 600000'), 'version 0.5.89');
+ok(s.includes('"0.6.0"') && s.includes('"fix280"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -57,7 +57,7 @@ ok(tca.includes('deleteLabel: String = "删除"') &&
    tca.includes('Text(deleteLabel'), 'more menu delete label');
 // 5 追加 MV 倍速与总设置互换
 const mvD = r('android/app/src/main/java/com/musicfusion/app/ui/MvDetailScreen.kt');
-ok(mvD.includes('上行：画质/倍速/睡眠/邀请一起看（fix277）'),
+ok(mvD.includes('上行：画质/倍速/睡眠/画中画（fix280）'),
    'mv detail speed settings swap');
 const mvT = r('android/app/src/main/java/com/musicfusion/app/ui/MvTheatreScreen.kt');
 ok(mvT.includes('全屏倍速设置互换：总设置放右上角') &&

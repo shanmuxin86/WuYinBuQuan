@@ -748,7 +748,7 @@ fun MineScreen(
             "备份 还原 一键备份 一键还原 加密备份 服务器同步 冲突 合并",
             SettingsPage.BACKUP, sectionBase + 1),
         SettingsEntry("发现页", "设置 › 界面与导航 › 底部功能菜单",
-            "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 横幅卡片 横幅位置 图片位置 封面样式 专题横幅位置 横幅图片位置 横幅封面 专题封面 平台下拉排序 榜单卡印戳位置",
+            "发现页 MV预览 搜索来源 在线音乐 本地音乐 NAS曲库 拖放排序 横幅卡片 横幅位置 图片位置 封面样式 专题横幅位置 横幅图片位置 横幅封面 专题封面 平台下拉排序 榜单卡印戳位置 榜单更多行 显示更多行",
             SettingsPage.UI_NAV, sectionBase + 6),
         SettingsEntry("歌曲卡片", "设置 › 界面与导航 › 通用",
             "歌曲卡片 合并卡印戳 印戳 来源印戳 合并显示 拆分逐行 多来源 全部歌曲列表",
@@ -2249,7 +2249,8 @@ fun MineScreen(
                         "两行两列为默认：榜单默认 4 个" +
                             "两行两列显示，点「更多」展开" +
                             "其余；横滑为一排左右滑动看" +
-                            "全部榜单，默认不显示「更多」行。",
+                            "全部榜单。下方「更多」行显示" +
+                            "由开关决定，两种展现都生效。",
                         fontSize = tokens.captionSize,
                         color = tokens.onSurfaceMuted,
                     )
@@ -2283,9 +2284,8 @@ fun MineScreen(
                                 )
                             }
                     }
-                    // fix278 横滑「更多」行开关：默认关
-                    // 不显示，打开才在横滑下显示更多
-                    // 胶囊行；两行两列不受影响
+                    // fix280 「更多」行开关：两行两列与
+                    // 横滑都可开关，默认开（显示）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement =
@@ -2296,16 +2296,15 @@ fun MineScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "横滑时显示「更多」行",
+                                "显示「更多」行",
                                 fontSize = tokens.bodySize,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                "关（默认）：横滑看全部榜单，" +
-                                    "下方不显示「更多在线音乐" +
-                                    "平台榜单」行；开：横滑时" +
-                                    "也显示该行。两行两列模式" +
-                                    "始终显示，不受此开关影响。",
+                                "开（默认）：两行两列和横滑" +
+                                    "下方都显示「更多在线音乐" +
+                                    "平台榜单」行；关：两种" +
+                                    "展现都不显示该行。",
                                 fontSize = tokens.captionSize,
                                 color = tokens.onSurfaceMuted,
                             )

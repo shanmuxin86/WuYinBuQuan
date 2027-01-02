@@ -211,10 +211,12 @@ data class DiscoverSourceSettings(
     /** fix276 榜单展现方式，默认两行两列。 */
     val chartDisplayMode: ChartDisplayMode =
         ChartDisplayMode.GRID_2X2,
-    /** fix278 横滑展现时是否显示「更多在线音乐
-     * 平台榜单」胶囊行，默认关（不显示，横滑已
-     * 能滑到全部）；两行两列模式更多行不受影响。 */
-    val chartScrollShowMore: Boolean = false,
+    /** fix278 横滑「更多」行开关；fix280 改为
+     * 两行两列与横滑两种展现都可开关，默认开
+     * （显示「更多在线音乐平台榜单」胶囊行，
+     * 与水平并排+两行两列同为默认组合）。落盘
+     * 键不变：已自定义开/关保留，未设置默认开。 */
+    val chartScrollShowMore: Boolean = true,
     /** fix268 合并卡印戳，默认合并显示。 */
     val mergedStampMode: MergedStampMode =
         MergedStampMode.MERGED,
@@ -437,8 +439,10 @@ class DiscoverSourceSettingsStore(
                 .firstOrNull {
                     it.name == dao.get(KEY_CHART_DISPLAY_MODE)
                 } ?: ChartDisplayMode.GRID_2X2,
+            // fix280 未设置（无落盘值）默认开；
+            // 已明确关过（"false"）保留不覆盖
             chartScrollShowMore =
-                dao.get(KEY_CHART_SCROLL_SHOW_MORE) == "true",
+                dao.get(KEY_CHART_SCROLL_SHOW_MORE) != "false",
             mergedStampMode = MergedStampMode.entries
                 .firstOrNull {
                     it.name == dao.get(KEY_MERGED_STAMP_MODE)

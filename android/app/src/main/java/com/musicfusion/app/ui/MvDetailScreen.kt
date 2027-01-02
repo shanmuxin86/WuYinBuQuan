@@ -218,6 +218,28 @@ fun MvDetailScreen(
 ) {
     val tokens = LocalMusicFusionTokens.current
     var authorPageOpen by remember { mutableStateOf(false) }
+    // fix280 画中画精简小窗口：只留视频区，中间
+    // 恢复详情图标（系统浮层 RemoteAction 同功能，
+    // 小窗口触摸由系统接管、点按浮层中间图标恢复）
+    if (MvPipState.inPip) {
+        val pipContext = LocalContext.current
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            MvVideoSurface(mvPlayer, Modifier.fillMaxSize())
+            ControlIconTipButton(
+                iconRes = R.drawable.ic_pip_restore,
+                description = "恢复详情",
+                onClick = { restoreFromMvPip(pipContext) },
+                tint = Color.White,
+                buttonSize = 48.dp, iconSize = 28.dp,
+                backgroundColor = Color.Black.copy(alpha = 0.45f),
+            )
+        }
+        return
+    }
     // fix156 父层 Scaffold 已消费状态栏内边距，statusBarsPadding()
     // 拿到 0，顶栏钻到状态栏下只露下沿被视频遮住（真机图2）；
     // 改读原始 WindowInsets 高度硬预留，不受消费影响。
@@ -317,48 +339,56 @@ fun MvDetailScreen(
                 .padding(horizontal = tokens.screenPadding),
         ) {
             Spacer(Modifier.height(tokens.itemSpacing))
+            // fix280 标题占满整行（邀请+分享移播放量后），
+            // 长标题每行显示更多字，截断口径不变
+            Text(
+                detail.title.ifBlank { state.title },
+                fontSize = tokens.sectionTitleSize,
+                fontWeight = FontWeight.Bold,
+                color = tokens.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // fix280 歌手+播放量两行高度内，邀请一起看
+            // 与分享图标排在播放量统计数字后面（两图标
+            // 与两行文字垂直居中对齐，等高）
+            val metaLine = listOfNotNull(
+                detail.playCount?.let { formatPlayCount(it) },
+                detail.publishDate?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    detail.title.ifBlank { state.title },
-                    fontSize = tokens.sectionTitleSize,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.onBackground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // fix277 邀请移动作行原设置位，标题行只留
-                // 分享，长标题每行多显字（截断口径不变）
-                // fix251 右上分享图标（印戳移来源行，
-                // 不与来源行重复）
+                Column(modifier = Modifier.weight(1f)) {
+                    if (detail.artistText.isNotBlank()) {
+                        Text(
+                            detail.artistText,
+                            fontSize = tokens.bodySize,
+                            color = tokens.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clickable { authorPageOpen = true }
+                                .padding(vertical = 4.dp),
+                        )
+                    }
+                    if (metaLine.isNotBlank()) {
+                        Text(
+                            metaLine,
+                            fontSize = tokens.captionSize,
+                            color = tokens.onSurfaceMuted,
+                        )
+                    }
+                }
+                InviteTogetherButton(
+                    watch = true, tint = tokens.onSurface,
+                    buttonSize = 48.dp)
                 val shareContext = LocalContext.current
                 ControlIconTipButton(
                     iconRes = R.drawable.ic_share,
                     description = "分享",
                     onClick = { shareMv(shareContext, state, detail) },
                     tint = tokens.onSurface,
-                )
-            }
-            if (detail.artistText.isNotBlank()) {
-                Text(
-                    detail.artistText,
-                    fontSize = tokens.bodySize,
-                    color = tokens.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { authorPageOpen = true }
-                        .padding(vertical = 4.dp),
-                )
-            }
-            val metaLine = listOfNotNull(
-                detail.playCount?.let { formatPlayCount(it) },
-                detail.publishDate?.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            if (metaLine.isNotBlank()) {
-                Text(
-                    metaLine,
-                    fontSize = tokens.captionSize,
-                    color = tokens.onSurfaceMuted,
+                    buttonSize = 48.dp,
                 )
             }
             MvDetailActionRow(
@@ -914,7 +944,7 @@ private fun MvDetailActionRow(
     var downloadMenuOpen by remember { mutableStateOf(false) }
     var calibrationOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
-    // 上行：画质/倍速/睡眠/邀请一起看（fix277）
+    // 上行：画质/倍速/睡眠/画中画（fix280）
     // fix255 两行同四等分格，按钮居中上下同列对齐
     Row(
         modifier = Modifier.fillMaxWidth()
@@ -1004,16 +1034,33 @@ private fun MvDetailActionRow(
             tint = tokens.onSurface,
         )
         }
-        // fix277 原总设置位换邀请一起看纯图标（与分享
-        // 等高 48dp、点按3秒提示；服务器房间未接通
-        // 如实标注，InviteTogetherButton 一份实现）
+        // fix280 原邀请位换画中画小窗口按钮（邀请+
+        // 分享已移播放量后）；不支持/权限被关明示
         Box(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.Center,
         ) {
-        InviteTogetherButton(
-            watch = true, tint = tokens.onSurface,
-            buttonSize = 48.dp)
+        val pipContext = LocalContext.current
+        var pipFailed by remember { mutableStateOf(false) }
+        val pipSupported = remember(pipContext) {
+            mvPipSupported(pipContext)
+        }
+        ControlIconTipButton(
+            iconRes = R.drawable.ic_pip_enter,
+            description = "画中画",
+            tipText = when {
+                !pipSupported -> "此设备不支持画中画"
+                pipFailed -> "画中画未开启，请在系统设置允许"
+                else -> "画中画小窗口"
+            },
+            onClick = {
+                val activity = pipContext.findActivity()
+                pipFailed = activity == null ||
+                    !enterMvPip(activity)
+            },
+            tint = tokens.onSurface,
+            buttonSize = 48.dp,
+        )
         }
     }
     // 下行图标：收藏爱心/桌面歌词/歌词校准/下载
