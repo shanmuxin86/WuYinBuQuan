@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.0"') && b.includes('?: 600000'), 'version 0.6.0');
-ok(s.includes('"0.6.0"') && s.includes('"fix280"'), 'server fix272');
+ok(b.includes('?: "0.6.1"') && b.includes('?: 601000'), 'version 0.6.1');
+ok(s.includes('"0.6.1"') && s.includes('"fix281"'), 'server fix272');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -51,12 +51,12 @@ ok(lib.includes('fix272 重复收藏逐首由用户勾选') &&
 
 // 4 账号登录界面
 ok(mine.includes('val serverUsername: String = ""') &&
-  mine.includes('当前账号：${state.serverUsername}') &&
-  mine.includes('当前账号：${cfg.username}'),
-  'current account rows wuyin+jellyfin');
+  !mine.includes('当前账号：') &&
+  mine.includes('账号登录信息'),
+  'fix281 no duplicate account rows');
 ok(mine.includes('private fun NasLoginForm(') &&
   (mine.match(/NasLoginForm\(/g) || []).length >= 3 &&
-  mine.includes('配置/登录表单常显') &&
+  mine.includes('账号登录信息放前') &&
   mine.includes('登录账号并同步'),
   'login form inline card + dialog shared');
 ok(mine.includes('服务器开放模式，账号仅作') &&

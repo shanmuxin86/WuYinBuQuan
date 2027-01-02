@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.0"') && b.includes('?: 600000'), 'version 0.5.89');
-ok(s.includes('"0.6.0"') && s.includes('"fix280"'), 'server fix261');
+ok(b.includes('?: "0.6.1"') && b.includes('?: 601000'), 'version 0.5.89');
+ok(s.includes('"0.6.1"') && s.includes('"fix281"'), 'server fix261');
 const mile = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mile.includes('TOTAL_DONE = 46') &&
    mile.includes('MilestoneProgress("v0.5", "模块化/发现听歌识曲", 36, 107)'),
@@ -67,11 +67,11 @@ const sync = r('android/app/src/main/java/com/musicfusion/app/sync/SyncManager.k
 const client = r('android/app/src/main/java/com/musicfusion/app/sync/ServerClient.kt');
 const srv = r('server/src/index.ts');
 const ver = r('server/src/version.ts');
-ok(mine.includes('服务器地址：${state.serverUrl}') &&
+ok(!mine.includes('服务器地址：${state.serverUrl}') && mine.includes('数据同步结果') &&
    mine.includes('上次同步时间：') &&
    mine.includes('"歌单", "收藏", "本地"') &&
    mine.includes('nasCounts?.downloadRecordCount'),
-   'nas address sync table');
+   'fix281 sync table no dup address');
 ok(sync.includes('服务器端版本号：') &&
    sync.includes('最低支持客户端版本号') &&
    client.includes('minClientVersion') &&

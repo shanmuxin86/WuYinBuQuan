@@ -4,8 +4,8 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAIL', m); process.exit(1); } };
 const b = r('android/app/build.gradle.kts');
 const s = r('server/src/version.ts');
-ok(b.includes('?: "0.6.0"') && b.includes('?: 600000'), 'version 0.6.0');
-ok(s.includes('"0.6.0"') && s.includes('"fix280"'), 'server fix279');
+ok(b.includes('?: "0.6.1"') && b.includes('?: 601000'), 'version 0.6.1');
+ok(s.includes('"0.6.1"') && s.includes('"fix281"'), 'server fix279');
 const mp = r('android/app/src/main/java/com/musicfusion/app/ui/MilestoneProgress.kt');
 ok(mp.includes('TOTAL_DONE = 46') && mp.includes('46/175=26.3%'), 'about 46/175 unchanged');
 ok(mp.includes(', 36, 107)') && mp.includes('36/107=33.6%'), 'about 36/107 unchanged');
@@ -41,11 +41,11 @@ ok(disc.includes('labels = stampLabels') &&
   'search/recommend labels');
 ok(mv.includes('sortStampLabels(labels)'), 'mv card same sort');
 // 3 账号登录表单常显+密码掩码
-ok(mine.includes('配置 / 重新登录') &&
+ok(mine.includes('账号登录信息') &&
   mine.includes('initialUsername = state.serverUsername') &&
   mine.includes('PasswordVisualTransformation'),
   'account form always visible masked');
-const formAt = mine.indexOf('配置 / 重新登录');
+const formAt = mine.indexOf('账号登录信息');
 ok(mine.indexOf('NasLoginForm(', formAt) > formAt,
-  'form after connected status');
+  'fix281 form before sync result');
 console.log(`fix279-verify ${n} checks ok`);

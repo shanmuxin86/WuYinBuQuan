@@ -4013,18 +4013,32 @@ fun MineScreen(
                         "NAS服务器", expandNasCard,
                     ) { expandNasCard = !expandNasCard }
                     if (expandNasCard) {
+                    // fix281 账号登录信息放前，与同步结果分割
+                    Text(
+                        "账号登录信息",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    NasLoginForm(
+                        initialUrl = state.serverUrl,
+                        initialUsername = state.serverUsername,
+                        onConnectServer = onConnectServer,
+                        onConnectJellyfin = onConnectJellyfin,
+                    )
+                    HorizontalDivider(color = tokens.outline)
+                    Text(
+                        "数据同步结果",
+                        fontSize = tokens.bodySize,
+                        fontWeight = FontWeight.Bold,
+                    )
                     NasStatusRow(state.nasState, onClick = {
                         if (!state.serverConnected) showConnect = true
                     })
                     state.jellyfinConfig?.let { cfg ->
-                        Text("当前账号：${cfg.username}")
                         Text(
-                            "服务器地址：${cfg.baseUrl}" +
-                                "（${cfg.displayName}，只读）",
-                        )
-                        Text(
-                            "浏览/搜索/播放/歌词/MV 只读；" +
-                                "存 NAS、删除、改标签、改歌单不可用",
+                            "${cfg.displayName} 只读：浏览/搜索/" +
+                                "播放/歌词/MV 只读；存 NAS、删除、" +
+                                "改标签、改歌单不可用",
                             fontSize = tokens.captionSize,
                             color = tokens.onSurfaceMuted,
                         )
@@ -4033,12 +4047,6 @@ fun MineScreen(
                         }
                     }
                     if (state.serverConnected) {
-                        // fix256 小修 NAS 显示：服务器地址/
-                        // 服务器端版本号/支持与最低版本/
-                        // 上次同步时间/两行五列统计表
-                        if (state.serverUsername.isNotBlank()) {
-                            Text("当前账号：${state.serverUsername}")
-                        }
                         when (state.serverAuthRequired) {
                             false -> Text(
                                 "服务器开放模式，账号仅作" +
@@ -4053,7 +4061,6 @@ fun MineScreen(
                             )
                             null -> {}
                         }
-                        Text("服务器地址：${state.serverUrl}")
                         state.serverVersionLabel?.let { Text(it) }
                         state.serverSupportLabel?.let { Text(it) }
                         Text(
@@ -4130,26 +4137,12 @@ fun MineScreen(
                             if (state.nasState ==
                                 com.musicfusion.app.sync
                                     .NasConnectionState.DISCONNECTED
-                            ) "已配置但当前连不上。检查服务端地址与网络后重新连接"
-                            else "还没配置 NAS 服务器，在线音乐与本地音乐可直接使用；" +
-                                "配置后可管理 NAS 曲库、下载入库并同步歌单收藏",
+                            ) "未连接：已配置但当前连不上，检查上方" +
+                                "账号登录信息与网络后重新登录"
+                            else "未连接：还没配置 NAS 服务器，填写上方" +
+                                "账号登录信息登录后，这里显示同步结果",
                         )
                     }
-                    // fix279 配置/登录表单常显：没连服务器
-                    // 时是登录入口，连上后也可改地址/账号
-                    // 重新登录（密码不回显，需重输）
-                    Text(
-                        if (state.serverConnected)
-                            "配置 / 重新登录" else "登录账号",
-                        fontSize = tokens.bodySize,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    NasLoginForm(
-                        initialUrl = state.serverUrl,
-                        initialUsername = state.serverUsername,
-                        onConnectServer = onConnectServer,
-                        onConnectJellyfin = onConnectJellyfin,
-                    )
                     }
 
                 }
