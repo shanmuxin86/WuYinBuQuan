@@ -23,6 +23,7 @@ import com.musicfusion.app.player.shouldPauseSongAudio
 import com.musicfusion.app.data.BadgeKind
 import com.musicfusion.app.plugin.LoadedPlugin
 import com.musicfusion.app.plugin.MvCandidate
+import com.musicfusion.app.plugin.MvVirtualPerformanceFilter
 import com.musicfusion.app.plugin.PluginManager
 import com.musicfusion.app.plugin.PluginTrack
 import com.musicfusion.app.plugin.QualityTier
@@ -1261,7 +1262,9 @@ class PlayerViewModel(
             }
             val relatedRaw = relatedDeferred.await()
             var relatedFailed = relatedRaw == null
-            var related = relatedRaw.orEmpty()
+            // fix284 虚拟演奏类过滤（预留演奏页 v0.8 素材）
+            var related = MvVirtualPerformanceFilter
+                .filterMvCandidates(relatedRaw.orEmpty())
                 .filter { it.platformMvId != candidate.platformMvId }
                 .take(12).map { mvCandidateUiOf(plugin, it) }
             // fix192 同歌名相关推荐兜底：插件无 getRelatedMv
@@ -1299,7 +1302,9 @@ class PlayerViewModel(
                     }
                     related = outcomes
                         .flatMap { (p, list) ->
-                            list.orEmpty().filter {
+                            MvVirtualPerformanceFilter
+                                .filterMvCandidates(list.orEmpty())
+                                .filter {
                                 it.platformMvId !=
                                     candidate.platformMvId &&
                                     it.title.contains(core)
@@ -1310,7 +1315,8 @@ class PlayerViewModel(
             }
             val moreRaw = moreDeferred.await()
             val relatedKeys = related.map { it.key }.toSet()
-            val more = moreRaw.orEmpty()
+            val more = MvVirtualPerformanceFilter
+                .filterMvCandidates(moreRaw.orEmpty())
                 .filter { it.platformMvId != candidate.platformMvId }
                 .map { mvCandidateUiOf(plugin, it) }
                 .filter { it.key !in relatedKeys }

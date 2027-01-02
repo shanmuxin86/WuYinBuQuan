@@ -103,8 +103,11 @@ suspend fun synthesizeMvCandidates(
             }
         }
     }
-    fun candidates(): List<MvCandidate> = tracks.values
-        .mapNotNull { it.toSyntheticMvCandidate(name) }
+    // fix284 合成推荐同样过滤虚拟演奏类（预留演奏页素材）
+    fun candidates(): List<MvCandidate> =
+        MvVirtualPerformanceFilter.filterMvCandidates(
+            tracks.values
+                .mapNotNull { it.toSyntheticMvCandidate(name) })
         .distinctBy { it.platformMvId }
         .take(limit)
 
